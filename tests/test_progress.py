@@ -1,31 +1,9 @@
-import os
 from collections import deque
 from io import StringIO
 from unittest import TestCase
 from unittest.mock import patch
 
 from pyinfra import progress
-
-
-class FrameStopEvent:
-    """
-    Stands in for the spinner's stop event so frames render deterministically: each
-    wait queues up the next message, and the spinner stops after the last one.
-    """
-
-    def __init__(self, progress_queue, messages):
-        self.progress_queue = progress_queue
-        self.pending_messages = list(messages[1:])
-        self.frame_count = len(messages)
-        self.frames = 0
-
-    def is_set(self):
-        return self.frames >= self.frame_count
-
-    def wait(self, timeout=None):
-        self.frames += 1
-        if self.pending_messages:
-            self.progress_queue.append(self.pending_messages.pop(0))
 
 
 class RecordingStderr(StringIO):
@@ -44,19 +22,16 @@ class RecordingStderr(StringIO):
 
 
 def render_spinner(messages, is_windows, terminal_width=80):
-    progress_queue = deque(messages[:1])
-    stop_event = FrameStopEvent(progress_queue, messages)
+    progress_queue: deque[str] = deque()
 
     with (
-        patch.object(progress, "IS_TTY", True),
         patch.object(progress, "IS_WINDOWS", is_windows),
         patch.object(progress, "TERMINAL_WIDTH", terminal_width),
         patch.object(progress.sys, "stderr", new_callable=RecordingStderr) as stderr,
-        # The CLI's JSON mode sets this in the process environment, silencing the spinner
-        patch.dict(os.environ),
     ):
-        os.environ.pop("PYINFRA_PROGRESS", None)
-        progress._print_spinner(stop_event, progress_queue)
+        for message in messages:
+            progress_queue.append(message)
+            progress._print_spinner_frame(progress_queue)
 
     return stderr
 

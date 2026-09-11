@@ -1,3 +1,4 @@
+import asyncio
 import json
 from os import path
 from unittest import TestCase
@@ -11,8 +12,12 @@ from pyinfra_cli.cli import (
 )
 from pyinfra_cli.exceptions import CliError
 
-from ..paramiko_util import PatchSSHTestCase
+from ..fake_ssh import PatchSSHTestCase
 from .util import run_cli
+
+
+def run_main(**kwargs):
+    return asyncio.run(_main(**kwargs))
 
 
 class TestCliEagerFlags(TestCase):
@@ -414,7 +419,7 @@ class TestDirectMainExecution(PatchSSHTestCase):
 
     def test_deploy_operation_direct(self):
         with self.assertRaises(SystemExit) as e:
-            _main(
+            run_main(
                 inventory=path.join("tests", "test_cli", "deploy", "inventories", "inventory.py"),
                 operations=["server.shell", "echo hi"],
                 chdir=None,
