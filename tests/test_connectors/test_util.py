@@ -1,5 +1,5 @@
 from io import BytesIO, StringIO
-from unittest import TestCase
+from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import MagicMock, patch
 
 from pyinfra.api import Config, State, HiddenValue
@@ -19,6 +19,7 @@ from pyinfra.connectors.util import (
     reset_stdout_for_retry,
 )
 
+from ..fake_ssh import FakeReader
 from ..util import make_inventory
 
 
@@ -906,15 +907,15 @@ class TestCopyStreamToSink(TestCase):
             copy_stream_to_sink(BytesIO(b"payload"), WouldBlockSink())
 
 
-class TestReadOutputBuffers(TestCase):
-    def test_defaults(self):
+class TestReadOutputBuffers(IsolatedAsyncioTestCase):
+    async def test_defaults(self):
         # Third-party connectors call this with just the buffers (issue #1303),
         # so timeout, print_output and print_prefix must be optional.
-        output = read_output_buffers([b"hello\n"], [])
+        output = await read_output_buffers(FakeReader([b"hello\n"]), FakeReader())
         assert output.stdout_lines == ["hello"]
         assert output.stderr_lines == []
 
-    def test_stderr(self):
-        output = read_output_buffers([], [b"oops\n"])
+    async def test_stderr(self):
+        output = await read_output_buffers(FakeReader(), FakeReader([b"oops\n"]))
         assert output.stdout_lines == []
         assert output.stderr_lines == ["oops"]
