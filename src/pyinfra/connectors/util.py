@@ -1,19 +1,17 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Iterator
+import asyncio
+from collections.abc import AsyncIterable, Callable, Iterable, Iterator
 from dataclasses import dataclass
 from errno import EPIPE
 from getpass import getpass
 from io import TextIOBase
-from queue import Queue
+from threading import RLock
 from typing import Any, TYPE_CHECKING, TypeGuard
-
-import gevent
-from gevent.lock import RLock
-from gevent.subprocess import PIPE, Popen, TimeoutExpired
 
 from pyinfra import logger
 from pyinfra.api import HiddenValue, QuoteString, StringCommand
+from pyinfra.api.concurrency import run_sync
 from pyinfra.api.exceptions import PyinfraError
 from pyinfra.api.output import echo, format_text
 from pyinfra.api.util import memoize
@@ -44,6 +42,9 @@ SUDO_PASSWORD_REQUIRED_LINES = (
     "sudo: interactive authentication is required",
 )
 
+# Longest single output line we will buffer from a local subprocess.
+LOCAL_PROCESS_LINE_LIMIT = 64 * 1024 * 1024
+
 
 ASKPASS_COMMAND = r"""
 temp=$(mktemp "${{TMPDIR:={0}}}/pyinfra-sudo-askpass-XXXXXXXXXXXX")
@@ -73,7 +74,7 @@ echo "$temp"
 SUDO_ASKPASS_INCORRECT_PASSWORD_LINE = "sudo: 1 incorrect password attempt"
 
 
-def run_local_process(
+async def run_local_process_async(
     command: str,
     stdin: StdinPayload | None = None,
     timeout: int | None = None,
@@ -81,14 +82,20 @@ def run_local_process(
     print_prefix: str = "",
     stdout_sink: StdoutSink | None = None,
 ) -> tuple[int, CommandOutput]:
-    process = Popen(command, shell=True, stdout=PIPE, stderr=PIPE, stdin=PIPE)
+    process = await asyncio.create_subprocess_shell(
+        command,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        limit=LOCAL_PROCESS_LINE_LIMIT,
+    )
 
+    assert process.stdin is not None
     assert process.stdout is not None
     assert process.stderr is not None
-    assert process.stdin is not None
 
     try:
-        combined_output = read_output_buffers(
+        combined_output = await read_output_buffers(
             process.stdout,
             process.stderr,
             timeout=timeout,
@@ -100,35 +107,55 @@ def run_local_process(
         )
 
         logger.debug("--> Waiting for exit status...")
-        process.wait()
+        await process.wait()
         logger.debug("--> Command exit status: %i", process.returncode)
-
-        return process.returncode, combined_output
     except BaseException:
         # In particular, a failed stdout sink stops draining the pipe. Terminate the child
         # before re-raising, or it may block forever writing to the now-undrained pipe.
+        await _terminate_process(process)
+        raise
+
+    assert process.returncode is not None
+    return process.returncode, combined_output
+
+
+async def _terminate_process(process: asyncio.subprocess.Process) -> None:
+    try:
+        process.terminate()
+    except OSError:
+        pass
+
+    # Drain what is left, otherwise `wait` never returns for a child with a full pipe
+    assert process.stdout is not None
+    assert process.stderr is not None
+    exited = asyncio.gather(process.stdout.read(), process.stderr.read(), process.wait())
+    try:
+        await asyncio.wait_for(exited, timeout=1)
+    except asyncio.TimeoutError:
         try:
-            process.terminate()
+            process.kill()
         except OSError:
             pass
 
-        try:
-            process.wait(timeout=1)
-        except TimeoutExpired:
-            try:
-                process.kill()
-            except OSError:
-                pass
-            process.wait()
 
-        raise
-    finally:
-        try:
-            process.stdin.close()
-        except BrokenPipeError:
-            pass
-        process.stdout.close()
-        process.stderr.close()
+def run_local_process(
+    command: str,
+    stdin: StdinPayload | None = None,
+    timeout: int | None = None,
+    print_output: bool = False,
+    print_prefix: str = "",
+    stdout_sink: StdoutSink | None = None,
+) -> tuple[int, CommandOutput]:
+    return run_sync(
+        run_local_process_async(
+            command,
+            stdin=stdin,
+            timeout=timeout,
+            print_output=print_output,
+            print_prefix=print_prefix,
+            stdout_sink=stdout_sink,
+        ),
+    )
 
 
 # Command output buffer handling
@@ -173,15 +200,15 @@ class CommandOutput:
         return "\n".join(self.stderr_lines)
 
 
-def read_buffer(
+async def read_buffer(
     name: str,
-    io: Iterable,
-    output_queue: Queue[OutputLine],
+    reader: AsyncIterable[bytes | str],
+    output_lines: list[OutputLine],
     print_output=False,
     print_func=None,
 ) -> None:
     """
-    Reads a file-like buffer object into lines and optionally prints the output.
+    Reads a stream of lines into the shared output list and optionally prints them.
     """
 
     def _print(line):
@@ -190,51 +217,23 @@ def read_buffer(
 
         echo(line, err=True)
 
-    for line in io:
-        # Handle local Popen shells returning list of bytes, not strings
+    async for line in reader:
+        # asyncssh yields one empty chunk at EOF, which is not a line
+        if not line:
+            continue
+
         if not isinstance(line, str):
             line = line.decode("utf-8")
 
         line = line.rstrip("\n")
-        output_queue.put(OutputLine(name, line))
+        output_lines.append(OutputLine(name, line))
 
         if print_output:
             _print(line)
 
 
-def _write_all_to_sink(sink: Any, data: bytes) -> None:
-    """
-    Write every byte of ``data`` to a sink.
-
-    ``shutil.copyfileobj`` ignores the return value of ``write``; a short write from a
-    non-blocking or raw stream would silently truncate the output. Loop until the sink
-    accepts the whole chunk, and fail loudly if it makes no progress.
-    """
-    offset = 0
-    length = len(data)
-    while offset < length:
-        written = sink.write(data[offset:])
-        if written is None or written == 0:
-            raise PyinfraError(
-                "Cannot write to `_stdout`: the sink is non-blocking or made no progress.",
-            )
-        if written < 0 or written > length - offset:
-            raise PyinfraError(f"Invalid `_stdout` sink write count: {written!r}")
-        offset += written
-
-
-def copy_stream_to_sink(source: Any, sink: Any) -> None:
-    """Copy a binary source into a ``_stdout`` sink, handling partial writes."""
-    while True:
-        chunk = source.read(STDOUT_CHUNK_SIZE)
-        if not chunk:
-            return
-        _write_all_to_sink(sink, chunk)
-
-
-def read_output_buffers(
-    # Duck typed file objects: connectors hand us paramiko channel files and gevent file
-    # objects, which are file-like but are not `IO[bytes]`.
+async def read_output_buffers(
+    # Duck typed stream readers: connectors hand us asyncio and asyncssh readers.
     stdout_buffer: Any,
     stderr_buffer: Any,
     timeout: int | None = None,
@@ -247,87 +246,69 @@ def read_output_buffers(
     """
     Drive a command's three streams until it closes its output.
 
-    + param stdin_buffer: the command's stdin, closed once ``stdin`` is written (or at once
-      when there is no payload), so the command sees EOF.
+    + param stdin_buffer: the command's stdin writer, closed once ``stdin`` is written (or
+      at once when there is no payload), so the command sees EOF.
     + param stdin: the ``_stdin`` payload, written concurrently with the output readers - a
       command that emits output while consuming its input must not deadlock on a full pipe.
     """
 
-    output_queue: Queue[OutputLine] = Queue()
+    output_lines: list[OutputLine] = []
 
-    stdin_writer: gevent.Greenlet | None = None
+    # Read both streams concurrently so stdout isn't printed before stderr and neither
+    # pipe fills up while we wait on the other (or write stdin).
+    workers: list[asyncio.Task] = []
     if stdin_buffer is not None:
-        if stdin is None:
-            stdin_buffer.close()
-        else:
-            stdin_writer = gevent.spawn(write_stdin, stdin, stdin_buffer)
+        workers.append(asyncio.ensure_future(write_stdin(stdin, stdin_buffer)))
 
-    # Iterate through outputs to get an exit status and generate desired list
-    # output, done in two greenlets so stdout isn't printed before stderr. Not
-    # attached to state.pool to avoid blocking it with 2x n-hosts greenlets.
     if stdout_sink is not None:
         # Arbitrary bytes cannot be decoded into lines, so stream stdout out untouched
         # and leave it out of the returned output. stderr is still captured as text so
         # that errors remain reportable.
-        stdout_reader = gevent.spawn(copy_stream_to_sink, stdout_buffer, stdout_sink)
+        workers.append(asyncio.ensure_future(copy_stream_to_sink(stdout_buffer, stdout_sink)))
     else:
-        stdout_reader = gevent.spawn(
-            read_buffer,
-            "stdout",
-            stdout_buffer,
-            output_queue,
-            print_output=print_output,
-            print_func=lambda line: f"{print_prefix}{line}",
+        workers.append(
+            asyncio.ensure_future(
+                read_buffer(
+                    "stdout",
+                    stdout_buffer,
+                    output_lines,
+                    print_output=print_output,
+                    print_func=lambda line: f"{print_prefix}{line}",
+                ),
+            ),
         )
-    stderr_reader = gevent.spawn(
-        read_buffer,
-        "stderr",
-        stderr_buffer,
-        output_queue,
-        print_output=print_output,
-        print_func=lambda line: f"{print_prefix}{format_text(line, 'red')}",
+    workers.append(
+        asyncio.ensure_future(
+            read_buffer(
+                "stderr",
+                stderr_buffer,
+                output_lines,
+                print_output=print_output,
+                print_func=lambda line: f"{print_prefix}{format_text(line, 'red')}",
+            ),
+        ),
     )
 
-    workers: list[gevent.Greenlet] = [stdout_reader, stderr_reader]
-    if stdin_writer is not None:
-        workers.insert(0, stdin_writer)
-
-    # A failed worker must wake the wait below: the failing stdin writer or stdout sink
-    # stops draining its pipe, and a command that keeps running would leave the peer
-    # readers blocked until it exits (or forever without a timeout). Kill the peers so
-    # gevent.wait returns and the real exception is raised.
-    def _kill_peers_on_failure(worker: gevent.Greenlet) -> None:
-        if worker.exception is not None:
-            gevent.killall([peer for peer in workers if peer is not worker])
-
-    if stdin_writer is not None:
-        stdin_writer.link(_kill_peers_on_failure)
-
-    if stdout_sink is not None:
-        stdout_reader.link(_kill_peers_on_failure)
-
-    # Wait on output, with our timeout (or None)
-    finished = gevent.wait(workers, timeout=timeout)
-
-    # gevent.wait returns the greenlets that *finished*, not the ones that succeeded. A
-    # failed stdin write (unreadable payload) or sink write (disk full, closed file) leaves
-    # the command with a truncated stream, so it must win over a successful exit status or
-    # over the timeout below.
-    for worker in (stdin_writer, stdout_reader if stdout_sink is not None else None):
-        if worker is not None and worker.exception is not None:
-            gevent.killall(workers)
-
-            raise worker.exception
-
-    # Timeout doesn't raise an exception, but gevent.wait returns the greenlets
-    # which did complete. So if any hasn't completed, we kill them and fail
-    # with a timeout.
-    if len(finished) != len(workers):
-        gevent.killall(workers)
-
+    try:
+        # A failed worker wakes the wait: a failing stdin payload or stdout sink leaves the
+        # command with a truncated stream, so it must win over the exit status or timeout.
+        done, pending = await asyncio.wait(
+            workers,
+            timeout=timeout or None,
+            return_when=asyncio.FIRST_EXCEPTION,
+        )
+        for worker in workers:
+            if worker in done:
+                worker.result()
+        if pending:
+            raise TimeoutError()
+    finally:
+        for worker in workers:
+            worker.cancel()
+        await asyncio.gather(*workers, return_exceptions=True)
         raise TimeoutError()
 
-    return CommandOutput(list(output_queue.queue))
+    return CommandOutput(output_lines)
 
 
 # Connector execution control
@@ -709,36 +690,53 @@ def _write_to_stdin_buffer(buffer: Any, data: bytes) -> bool:
     return True
 
 
+async def _write_to_stdin_buffer(writer: Any, data: bytes) -> bool:
+    """
+    Write a chunk to a command's stdin, returning False once the command has closed it.
+
+    A command that exits before reading all of its input (eg ``false``) closes its stdin
+    pipe; the resulting ``BrokenPipeError`` is normal Unix behaviour, not a payload
+    failure. Its stderr and exit status report the error instead of a raw traceback.
+    """
+    try:
+        writer.write(data)
+        await writer.drain()
+    except OSError as e:
+        if isinstance(e, (BrokenPipeError, ConnectionResetError)) or e.errno == EPIPE:
+            return False
+        raise
+    return True
+
+
 # Loosely annotated for the same reason: a payload outside `StdinPayload` is diagnosed below,
 # with a message naming the offending type, rather than failing as a type error.
-def write_stdin(stdin: Any, buffer: Any) -> None:
+async def write_stdin(stdin: Any, writer: Any) -> None:
     """
-    Write ``stdin`` to a command's input ``buffer``.
+    Write ``stdin`` to a command's input ``writer``.
 
     Text payloads are written line by line, appending a newline to any line missing one; any
     iterable of lines is iterated, so a generator is consumed as it is written. Bytes and binary
     file objects are streamed through verbatim instead, so file contents survive unaltered.
 
     + param stdin: the payload: text, bytes, bytes-like, or a text/binary file object.
-    + param buffer: the binary buffer the command reads stdin from, closed by this function.
+    + param writer: the stream writer for the command's stdin, closed by this function.
     """
     try:
         if isinstance(stdin, (bytes, bytearray, memoryview)):
-            _write_to_stdin_buffer(buffer, bytes(stdin))
+            await _write_to_stdin_buffer(writer, bytes(stdin))
             return
 
         # Binary streams are copied in chunks rather than read into memory; text streams
         # (StringIO, open(..., "r"), ...) fall through to the line based handling below.
         # Duck typed, like `get_file_io`: the binary buffers that reach here are not
-        # necessarily `io` subclasses - tempfile's wrappers, paramiko's file objects and
-        # gevent's file objects all proxy attribute access. Text streams are recognised by
+        # necessarily `io` subclasses - tempfile's wrappers proxy attribute access. Text streams are recognised by
         # `TextIOBase` as well as by `encoding`, because `StringIO` has no `encoding`.
         if _is_stream(stdin) and _is_binary_stream(stdin):
             while True:
                 chunk = stdin.read(STDIN_CHUNK_SIZE)
                 if not chunk:
                     break
-                if not _write_to_stdin_buffer(buffer, chunk):
+                if not await _write_to_stdin_buffer(writer, chunk):
                     break
             return
 
@@ -770,12 +768,12 @@ def write_stdin(stdin: Any, buffer: Any) -> None:
 
             if not line.endswith("\n"):
                 line = f"{line}\n"
-            if not _write_to_stdin_buffer(buffer, line.encode()):
+            if not await _write_to_stdin_buffer(writer, line.encode()):
                 break
     finally:
         try:
-            buffer.close()
-        except BrokenPipeError:
+            writer.write_eof()
+        except OSError:
             pass
 
 

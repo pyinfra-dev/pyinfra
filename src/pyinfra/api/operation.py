@@ -8,11 +8,11 @@ to the deploy state. This is then run later by pyinfra's ``__main__`` or the
 from __future__ import annotations
 
 from functools import wraps
-from inspect import Parameter, signature
+from inspect import Parameter, isasyncgenfunction, signature
 from io import StringIO
 from types import FunctionType
 from typing import TYPE_CHECKING, Any, cast
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import AsyncGenerator, Callable, Generator, Iterator
 
 from typing_extensions import ParamSpec, override
 
@@ -21,6 +21,7 @@ from pyinfra import context, logger
 from pyinfra.connectors.util import prepare_stdin_for_host
 from pyinfra.context import ctx_host, ctx_state
 
+from .concurrency import async_def, iterate_async_generator
 from .arguments import EXECUTION_KWARG_KEYS, AllArguments, pop_global_arguments
 from .arguments_typed import PyinfraOperation
 from .command import PyinfraCommand, StringCommand
@@ -206,7 +207,7 @@ class OperationMeta:
         }
 
 
-def add_op(state: State, op_func, *args, **kwargs):
+async def add_op(state: State, op_func, *args, **kwargs):
     """
     Prepare & add an operation to ``pyinfra.state`` by executing it on all hosts.
 
@@ -229,15 +230,22 @@ def add_op(state: State, op_func, *args, **kwargs):
         hosts = [hosts]
 
     with ctx_state.use(state):
-        results = {}
+        results: dict[Host, OperationMeta] = {}
+        # Parallel preparation could speed up fact loading, but _run_once must first
+        # reserve its host before fact I/O, or deduplicate prepared operations before execution.
         for op_host in hosts:
             with ctx_host.use(op_host):
-                results[op_host] = op_func(*args, **kwargs)
-
-    return results
+                results[op_host] = await async_def(op_func, *args, **kwargs)
+        return results
 
 
 P = ParamSpec("P")
+
+
+OperationFunction = Callable[
+    P,
+    Generator[PyinfraCommand | str, None, None] | AsyncGenerator[PyinfraCommand | str, None],
+]
 
 
 def operation(
@@ -247,19 +255,19 @@ def operation(
     deprecated_for: str | None = None,
     _set_in_op: bool = True,
     _hidden_args: tuple[str, ...] | None = None,
-) -> Callable[[Callable[P, Generator[PyinfraCommand | str, None, None]]], PyinfraOperation[P]]:
+) -> Callable[[OperationFunction[P]], PyinfraOperation[P]]:
     """
     Decorator that takes a simple module function and turn it into the internal
     operation representation that consists of a list of commands + options
-    (sudo, (sudo|su)_user, env).
+    (sudo, (sudo|su)_user, env). The function may be a generator or an async
+    generator; async operations run inside the host greenlet so they can both
+    ``await`` and call the synchronous host APIs.
 
     Arguments listed in ``_hidden_args`` are omitted from displayed operation args,
     whether supplied positionally or by keyword.
     """
 
-    def decorator(
-        f: Callable[P, Generator[PyinfraCommand | str, None, None]],
-    ) -> PyinfraOperation[P]:
+    def decorator(f: OperationFunction[P]) -> PyinfraOperation[P]:
         f.is_idempotent = is_idempotent  # type: ignore[attr-defined]
         f.idempotent_notice = idempotent_notice  # type: ignore[attr-defined]
         f.is_deprecated = is_deprecated  # type: ignore[attr-defined]
@@ -270,7 +278,7 @@ def operation(
 
 
 def _wrap_operation(
-    func: Callable[P, Generator[PyinfraCommand | str, None, None]],
+    func: OperationFunction[P],
     _set_in_op: bool = True,
     _hidden_args: tuple[str, ...] | None = None,
 ) -> PyinfraOperation[P]:
@@ -289,6 +297,13 @@ def _wrap_operation(
     hidden_arg_indices = {
         index for index, key in enumerate(positional_parameters) if key in hidden_args
     }
+
+    def generate_async_commands(*args: P.args, **kwargs: P.kwargs) -> Generator:
+        return iterate_async_generator(func(*args, **kwargs))  # type: ignore[arg-type]
+
+    generate_commands: Callable[P, Generator] = (
+        generate_async_commands if isasyncgenfunction(func) else cast(Callable[P, Generator], func)
+    )
 
     @wraps(func)
     def decorated_func(*args: P.args, **kwargs: P.kwargs) -> OperationMeta:
@@ -381,7 +396,7 @@ def _wrap_operation(
             context.ctx_config.set(current_config)
 
             try:
-                for command in func(*args, **kwargs):
+                for command in generate_commands(*args, **kwargs):
                     if isinstance(command, str):
                         command = StringCommand(command.strip())
                     yield command
@@ -424,7 +439,7 @@ def _wrap_operation(
         # Return result meta for use in deploy scripts
         return operation_meta
 
-    decorated_func._inner = func  # type: ignore[attr-defined]
+    decorated_func._inner = generate_commands  # type: ignore[attr-defined]
     return cast(PyinfraOperation[P], decorated_func)
 
 
