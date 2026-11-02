@@ -1,6 +1,5 @@
 from collections import defaultdict
 from io import BytesIO, RawIOBase, StringIO
-import os
 from os import makedirs, path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
