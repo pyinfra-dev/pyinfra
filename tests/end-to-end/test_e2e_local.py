@@ -158,3 +158,187 @@ def test_int_local_block_marker_with_slash(helpers, tmp_path):
     helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
     helpers.run_check_output(cmd, expected_lines=["@local] No changes"], cwd=tmp_path)
     assert path.read_text() == "# BEGIN spam/eggs\nhello\n# END spam/eggs\n"
+
+
+# Markers that used to break the awk /regex/ literals: a slash, regex metacharacters
+# (including a backslash) and both kinds of quote. Each comes with a "decoy" marker that
+# looks similar (and would match as a regex) but must be left alone by files.block.
+BLOCK_MARKERS = [
+    pytest.param("# {mark} spam/eggs", "# {mark} spam-eggs", id="slash"),
+    pytest.param("# {mark} a.b*[c]^$|(x)\\", "# {mark} aXbbbc^$|(x)\\", id="regex-metachars"),
+    pytest.param('# {mark} it\'s "quoted"', '# {mark} its "quoted"', id="quotes"),
+]
+
+BLOCK_OLD_CONTENT = ["old one", "old two", "old three"]
+BLOCK_NEW_CONTENT = ["new $HOME 'single' \"double\" \\backslash", "new two"]
+
+
+def _write_block_deploy(tmp_path, **kwargs):
+    args = ", ".join(f"{key}={value!r}" for key, value in kwargs.items())
+    (tmp_path / "deploy.py").write_text(
+        f"from pyinfra.operations import files\nfiles.block(path='_testfile', {args})\n",
+    )
+
+
+def _block_lines(marker, content):
+    return [marker.format(mark="BEGIN"), *content, marker.format(mark="END")]
+
+
+def _seed_block_file(path, marker, decoy):
+    path.write_text(
+        "\n".join(
+            [
+                "before",
+                *_block_lines(decoy, ["decoy one"]),
+                "middle",
+                *_block_lines(marker, BLOCK_OLD_CONTENT),
+                "after",
+                *_block_lines(decoy, ["decoy two"]),
+            ],
+        )
+        + "\n",
+    )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize(("marker", "decoy"), BLOCK_MARKERS)
+def test_int_local_block_update_literal_marker(helpers, tmp_path, marker, decoy):
+    path = tmp_path / "_testfile"
+    _seed_block_file(path, marker, decoy)
+    _write_block_deploy(tmp_path, content="\n".join(BLOCK_NEW_CONTENT), marker=marker)
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] Success"], cwd=tmp_path
+    )
+    assert path.read_text().splitlines() == [
+        "before",
+        *_block_lines(decoy, ["decoy one"]),
+        "middle",
+        *_block_lines(marker, BLOCK_NEW_CONTENT),
+        "after",
+        *_block_lines(decoy, ["decoy two"]),
+    ]
+
+    expected = path.read_text()
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] No changes"], cwd=tmp_path
+    )
+    assert path.read_text() == expected
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize(("marker", "decoy"), BLOCK_MARKERS)
+def test_int_local_block_remove_literal_marker(helpers, tmp_path, marker, decoy):
+    path = tmp_path / "_testfile"
+    _seed_block_file(path, marker, decoy)
+    _write_block_deploy(tmp_path, marker=marker, present=False)
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] Success"], cwd=tmp_path
+    )
+    assert path.read_text().splitlines() == [
+        "before",
+        *_block_lines(decoy, ["decoy one"]),
+        "middle",
+        "after",
+        *_block_lines(decoy, ["decoy two"]),
+    ]
+
+    expected = path.read_text()
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] No changes"], cwd=tmp_path
+    )
+    assert path.read_text() == expected
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.xfail(
+    reason="markers are matched as substrings, so `# BEGIN spam` also matches `# BEGIN spammer`",
+    strict=True,
+)
+@pytest.mark.parametrize("present", [True, False], ids=["update", "remove"])
+def test_int_local_block_marker_prefix_of_other_marker(helpers, tmp_path, present):
+    # "# BEGIN spam" is a substring of "# BEGIN spammer": that other block must be untouched
+    path = tmp_path / "_testfile"
+    marker = "# {mark} spam"
+    other = "# {mark} spammer"
+    path.write_text(
+        "\n".join(
+            [
+                *_block_lines(other, ["other"]),
+                *_block_lines(marker, BLOCK_OLD_CONTENT),
+            ],
+        )
+        + "\n",
+    )
+    _write_block_deploy(tmp_path, content="new", marker=marker, present=present)
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] Success"], cwd=tmp_path
+    )
+    assert path.read_text().splitlines() == [
+        *_block_lines(other, ["other"]),
+        *(_block_lines(marker, ["new"]) if present else []),
+    ]
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] No changes"], cwd=tmp_path
+    )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.xfail(
+    reason="without an end marker, everything after the start marker is treated as the block",
+    strict=True,
+)
+@pytest.mark.parametrize("present", [True, False], ids=["update", "remove"])
+def test_int_local_block_missing_end_marker_keeps_rest_of_file(helpers, tmp_path, present):
+    path = tmp_path / "_testfile"
+    path.write_text("before\n# BEGIN PYINFRA BLOCK\nold\nafter one\nafter two\n")
+    _write_block_deploy(tmp_path, content="new", present=present)
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] Success"], cwd=tmp_path
+    )
+    lines = path.read_text().splitlines()
+    assert "after one" in lines
+    assert "after two" in lines
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.xfail(
+    reason="the Block fact joins the content of duplicate blocks, so it never equals `content`",
+    strict=True,
+)
+def test_int_local_block_update_duplicate_blocks_no_changes(helpers, tmp_path):
+    path = tmp_path / "_testfile"
+    marker = "# {mark} PYINFRA BLOCK"
+    path.write_text(
+        "\n".join(
+            [
+                *_block_lines(marker, ["old one"]),
+                "middle",
+                *_block_lines(marker, ["old two"]),
+            ],
+        )
+        + "\n",
+    )
+    _write_block_deploy(tmp_path, content="new")
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] Success"], cwd=tmp_path
+    )
+    assert path.read_text().splitlines() == [
+        *_block_lines(marker, ["new"]),
+        "middle",
+        *_block_lines(marker, ["new"]),
+    ]
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py", expected_lines=["@local] No changes"], cwd=tmp_path
+    )
