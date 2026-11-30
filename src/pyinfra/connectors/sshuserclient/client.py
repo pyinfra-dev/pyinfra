@@ -475,11 +475,17 @@ class SSHClient(ParamikoClient):
                         f"No addresses found for {hostname}: getaddrinfo returned no results",
                     ) from None
 
+            # Only pass timeout when it is set: timeout=None would override a
+            # process-wide default from socket.setdefaulttimeout.
+            create_kwargs = {}
+            if config.get("timeout") is not None:
+                create_kwargs["timeout"] = config["timeout"]
+
             # candidates is non-empty here, so last_error is set if every attempt fails.
             last_error: OSError | None = None
             for candidate in candidates:
                 try:
-                    sock = socket.create_connection(candidate, timeout=config.get("timeout"))
+                    sock = socket.create_connection(candidate, **create_kwargs)
                     break
                 except OSError as error:
                     last_error = error

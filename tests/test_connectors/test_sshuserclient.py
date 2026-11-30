@@ -172,9 +172,29 @@ class TestSSHUserConfigMissing(TestCase):
 
         lookup.assert_called_once_with(hostname, 22, socket.AF_UNSPEC, socket.SOCK_STREAM, 0, 0)
         resolve.assert_called_once_with(hostname)
-        create.assert_called_once_with(("192.0.2.11", 22), timeout=None)
+        create.assert_called_once_with(("192.0.2.11", 22))
         assert connect.call_count == 2
         connect.assert_called_with(hostname, port=22, sock=create.return_value)
+
+    @patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None)
+    @patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect")
+    @patch("socket.create_connection")
+    @patch("socket.gethostbyname", return_value="192.0.2.15")
+    @patch("socket.getaddrinfo", side_effect=socket.gaierror())
+    def test_connect_with_fallback_resolution_passes_timeout(
+        self, lookup, resolve, create, connect, config
+    ):
+        hostname = "node5.example.lan"
+
+        def connect_with_socket(hostname, **kwargs):
+            if "sock" not in kwargs:
+                raise socket.gaierror()
+
+        connect.side_effect = connect_with_socket
+        SSHClient().connect(hostname, timeout=9)
+
+        create.assert_called_once_with(("192.0.2.15", 22), timeout=9)
+        connect.assert_called_with(hostname, port=22, timeout=9, sock=create.return_value)
 
     @patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None)
     @patch("socket.create_connection")
@@ -198,7 +218,7 @@ class TestSSHUserConfigMissing(TestCase):
 
         assert lookup.call_count == 2
         resolve.assert_called_once_with(hostname)
-        create.assert_called_once_with(("192.0.2.12", 22), timeout=None)
+        create.assert_called_once_with(("192.0.2.12", 22))
         assert connect.call_count == 2
         assert connect.call_args.kwargs == {"port": 22, "sock": create.return_value}
 
@@ -233,7 +253,7 @@ class TestSSHUserConfigMissing(TestCase):
         SSHClient().connect(hostname)
 
         resolve.assert_called_once_with(hostname)
-        create.assert_called_once_with(("192.0.2.14", 22), timeout=None)
+        create.assert_called_once_with(("192.0.2.14", 22))
         connect.assert_called_with(hostname, port=22, sock=create.return_value)
 
     @patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None)
