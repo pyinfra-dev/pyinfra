@@ -2,7 +2,6 @@ args:
   - testdir
 kwargs:
   mode: u+rwx,g+rwx,o+rwx
-  recursive: true
 facts:
   files.Directory:
     path=testdir:
@@ -10,4 +9,4 @@ facts:
       user: testuser
       group: testgroup
 commands:
-  - chmod -R u+rwx,g+rwx,o+rwx testdir
+  - chmod u+rwx,g+rwx,o+rwx testdir
