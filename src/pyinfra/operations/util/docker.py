@@ -264,7 +264,7 @@ def _create_container(docker_cmd: str = "docker", **kwargs):
         raise OperationError("Docker image not specified")
 
     command: list[str | QuoteString] = [
-        docker_cmd,
+        QuoteString(docker_cmd),
         "container",
         "create",
         "--name",
@@ -288,15 +288,15 @@ def _stop_container(docker_cmd: str = "docker", **kwargs) -> StringCommand:
 
 
 def _pull_image(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "image", "pull", QuoteString(kwargs["image"]))
+    return StringCommand(QuoteString(docker_cmd), "image", "pull", QuoteString(kwargs["image"]))
 
 
 def _remove_image(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "image", "rm", QuoteString(kwargs["image"]))
+    return StringCommand(QuoteString(docker_cmd), "image", "rm", QuoteString(kwargs["image"]))
 
 
 def _prune_command(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    command: list[str | QuoteString] = [docker_cmd, "system", "prune"]
+    command: list[str | QuoteString] = [QuoteString(docker_cmd), "system", "prune"]
 
     if kwargs["all"]:
         command.append("-a")
@@ -317,7 +317,7 @@ def _create_volume(docker_cmd: str = "docker", **kwargs) -> StringCommand:
     options = kwargs["options"] if kwargs["options"] else []
 
     command: list[str | QuoteString] = [
-        docker_cmd,
+        QuoteString(docker_cmd),
         "volume",
         "create",
         QuoteString(kwargs["volume"]),
@@ -334,7 +334,7 @@ def _create_volume(docker_cmd: str = "docker", **kwargs) -> StringCommand:
 
 
 def _remove_volume(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "volume", "rm", QuoteString(kwargs["volume"]))
+    return StringCommand(QuoteString(docker_cmd), "volume", "rm", QuoteString(kwargs["volume"]))
 
 
 def _create_network(docker_cmd: str = "docker", **kwargs) -> StringCommand:
@@ -344,7 +344,7 @@ def _create_network(docker_cmd: str = "docker", **kwargs) -> StringCommand:
     labels = kwargs["labels"] if kwargs["labels"] else []
 
     command: list[str | QuoteString] = [
-        docker_cmd,
+        QuoteString(docker_cmd),
         "network",
         "create",
         QuoteString(kwargs["network"]),
@@ -388,12 +388,12 @@ def _create_network(docker_cmd: str = "docker", **kwargs) -> StringCommand:
 
 
 def _remove_network(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "network", "rm", QuoteString(kwargs["network"]))
+    return StringCommand(QuoteString(docker_cmd), "network", "rm", QuoteString(kwargs["network"]))
 
 
 def _install_plugin(docker_cmd: str = "docker", **kwargs) -> StringCommand:
     command: list[str | QuoteString] = [
-        docker_cmd,
+        QuoteString(docker_cmd),
         "plugin",
         "install",
         QuoteString(kwargs["plugin"]),
@@ -415,11 +415,11 @@ def _install_plugin(docker_cmd: str = "docker", **kwargs) -> StringCommand:
 
 
 def _remove_plugin(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "plugin", "rm -f", QuoteString(kwargs["plugin"]))
+    return StringCommand(QuoteString(docker_cmd), "plugin", "rm -f", QuoteString(kwargs["plugin"]))
 
 
 def _enable_plugin(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "plugin", "enable", QuoteString(kwargs["plugin"]))
+    return StringCommand(QuoteString(docker_cmd), "plugin", "enable", QuoteString(kwargs["plugin"]))
 
 
 def _disable_plugin(docker_cmd: str = "docker", **kwargs) -> StringCommand:

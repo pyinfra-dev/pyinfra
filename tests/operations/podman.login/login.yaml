@@ -2,7 +2,8 @@ kwargs:
   username: ci
   password: s3cret
 facts:
-  docker.DockerAuths: []
+  docker.DockerAuths:
+    "docker_cmd=podman": []
 commands:
   - raw: "printf '%s' s3cret | podman login --username ci --password-stdin"
     masked: "printf '%s' '*MASKED*' | podman login --username ci --password-stdin"

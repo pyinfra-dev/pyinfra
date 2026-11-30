@@ -3,7 +3,7 @@
         "server": "myregistry.io:5000"
     },
     "facts": {
-        "docker.DockerAuths": []
+        "docker.DockerAuths": {"docker_cmd=docker": []}
     },
     "commands": [],
     "noop_description": "Not logged in to Docker registry myregistry.io:5000"

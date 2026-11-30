@@ -6,6 +6,7 @@ as inventory directly.
 
 from __future__ import annotations
 
+import shlex
 from pyinfra import host
 from pyinfra.api import HiddenValue, OperationError, QuoteString, StringCommand, operation
 from pyinfra.facts.docker import (
@@ -374,7 +375,7 @@ def build(
         )
     """
     if build_cmd is None:
-        build_cmd = f"{docker_cmd} build"
+        build_cmd = f"{shlex.quote(docker_cmd)} build"
 
     if not path:
         raise OperationError("docker.build requires a context path")
@@ -755,10 +756,11 @@ def login(
     + server: registry server to log in to (defaults to Docker Hub)
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
-    Idempotency is checked against the ``auths`` section of
-    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``: if the server is already
-    present, the operation is a no-op. Use ``force=True`` to re-run the login command
-    (e.g. after rotating credentials).
+    Idempotency is checked against the auths section of the CLI's config file:
+    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker,
+    ``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json`` for Podman.
+    If the server is already present, the operation is a no-op. Use
+    ``force=True`` to re-run the login command (e.g. after rotating credentials).
 
     The password is piped to the `login --password-stdin` subcommand so it is not
     exposed on the command line, and is masked in pyinfra's command log.
@@ -792,7 +794,7 @@ def login(
     target_server = server or DOCKER_HUB_SERVER
 
     if not force:
-        existing_auths = host.get_fact(DockerAuths)
+        existing_auths = host.get_fact(DockerAuths, docker_cmd=docker_cmd)
         if target_server in existing_auths:
             host.noop(f"Already logged in to Docker registry {target_server}")
             return
@@ -800,7 +802,10 @@ def login(
     command_bits: list = [
         "printf '%s'",
         QuoteString(HiddenValue(password)),
-        f"| {docker_cmd} login --username",
+        "|",
+        QuoteString(docker_cmd),
+        "login",
+        "--username",
         QuoteString(username),
         "--password-stdin",
     ]
@@ -818,8 +823,9 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
     + server: registry server to log out of (defaults to Docker Hub)
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
-    No-ops when the server is not present in
-    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``.
+    No-ops when the server is not present in the CLI's auth config file:
+    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker,
+    ``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json`` for Podman.
 
     **Examples:**
 
@@ -838,12 +844,12 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
     """
     target_server = server or DOCKER_HUB_SERVER
 
-    existing_auths = host.get_fact(DockerAuths)
+    existing_auths = host.get_fact(DockerAuths, docker_cmd=docker_cmd)
     if target_server not in existing_auths:
         host.noop(f"Not logged in to Docker registry {target_server}")
         return
 
-    command_bits: list = [f"{docker_cmd} logout"]
+    command_bits: list = [QuoteString(docker_cmd), "logout"]
     if server:
         command_bits.append(QuoteString(server))
 
@@ -977,6 +983,7 @@ def container_exec(
     detach: bool = False,
     privileged: bool = False,
     tty: bool = False,
+    docker_cmd: str = "docker",
 ):
     """
     Run a command inside an existing Docker container (``docker exec``).
@@ -991,6 +998,7 @@ def container_exec(
     + detach: run in the background (maps to ``--detach``)
     + privileged: give extended privileges to the command (maps to ``--privileged``)
     + tty: allocate a pseudo-TTY (maps to ``--tty``)
+    + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
     This operation is not idempotent: it always runs the command. The target
     container must already exist and be running.
@@ -1024,7 +1032,7 @@ def container_exec(
     if not command:
         raise OperationError("docker.container_exec requires a command")
 
-    command_bits: list[str | QuoteString] = ["docker exec"]
+    command_bits: list[str | QuoteString] = [QuoteString(docker_cmd), "exec"]
 
     if detach:
         command_bits.append("--detach")

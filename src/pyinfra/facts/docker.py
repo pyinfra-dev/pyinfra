@@ -405,6 +405,8 @@ class DockerAuths(FactBase[list[str]]):
     """
     Returns the list of registry servers the current user is authenticated
     against, read from ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``.
+    With ``docker_cmd="podman"`` the Podman auth file
+    (``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json``) is read instead.
 
     Returns an empty list if no config file exists or no auths are stored.
     """
