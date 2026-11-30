@@ -276,15 +276,21 @@ def _create_container(docker_cmd: str = "docker", **kwargs):
 
 
 def _remove_container(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "container", "rm -f", QuoteString(kwargs["container"]))
+    return StringCommand(
+        QuoteString(docker_cmd), "container", "rm -f", QuoteString(kwargs["container"])
+    )
 
 
 def _start_container(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "container", "start", QuoteString(kwargs["container"]))
+    return StringCommand(
+        QuoteString(docker_cmd), "container", "start", QuoteString(kwargs["container"])
+    )
 
 
 def _stop_container(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "container", "stop", QuoteString(kwargs["container"]))
+    return StringCommand(
+        QuoteString(docker_cmd), "container", "stop", QuoteString(kwargs["container"])
+    )
 
 
 def _pull_image(docker_cmd: str = "docker", **kwargs) -> StringCommand:
@@ -423,11 +429,18 @@ def _enable_plugin(docker_cmd: str = "docker", **kwargs) -> StringCommand:
 
 
 def _disable_plugin(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    return StringCommand(docker_cmd, "plugin", "disable", QuoteString(kwargs["plugin"]))
+    return StringCommand(
+        QuoteString(docker_cmd), "plugin", "disable", QuoteString(kwargs["plugin"])
+    )
 
 
 def _set_plugin_options(docker_cmd: str = "docker", **kwargs) -> StringCommand:
-    command: list[str | QuoteString] = [docker_cmd, "plugin", "set", QuoteString(kwargs["plugin"])]
+    command: list[str | QuoteString] = [
+        QuoteString(docker_cmd),
+        "plugin",
+        "set",
+        QuoteString(kwargs["plugin"]),
+    ]
     existent_options = kwargs.get("existing_options", {})
     required_options = kwargs.get("required_options", {})
     options_to_set = existent_options | required_options

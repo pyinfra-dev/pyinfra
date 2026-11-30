@@ -265,8 +265,27 @@ def network(
     ``--attachable`` or ``--aux-address``; passing any of them raises an
     ``OperationError``.
     """
-    kwargs["docker_cmd"] = "podman"
-    yield from docker.network._inner(*args, **kwargs)
+    if scope or ingress or attachable or aux_addresses:
+        raise OperationError(
+            "podman.network does not support --scope, --ingress, --attachable or --aux-address",
+        )
+    yield from docker.network._inner(
+        network=network,
+        driver=driver,
+        gateway=gateway,
+        ip_range=ip_range,
+        ipam_driver=ipam_driver,
+        subnet=subnet,
+        scope=scope,
+        aux_addresses=aux_addresses,
+        opts=opts,
+        ipam_opts=ipam_opts,
+        labels=labels,
+        ingress=ingress,
+        attachable=attachable,
+        present=present,
+        docker_cmd="podman",
+    )
 
 
 @operation(is_idempotent=False)

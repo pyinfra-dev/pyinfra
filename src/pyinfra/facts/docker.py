@@ -5,8 +5,8 @@ inventory directly.
 """
 
 from __future__ import annotations
-
 import json
+import shlex
 
 from typing_extensions import override
 
@@ -14,7 +14,9 @@ from pyinfra.api import FactBase, ShortFactBase
 
 
 def _docker_cmd(kwargs: dict) -> str:
-    return kwargs.get("docker_cmd") or "docker"
+    # Shell-quote the executable so a hostile ``docker_cmd`` value cannot inject
+    # syntax into fact commands or the ``command -v`` precondition check.
+    return shlex.quote(kwargs.get("docker_cmd") or "docker")
 
 
 def _docker_inspect_all(docker_cmd: str, resource: str, list_command: str) -> str:
@@ -146,7 +148,7 @@ class DockerPlugins(DockerFactBase):
 class DockerSingleMixin(DockerFactBase):
     @override
     def command(self, object_id, docker_cmd: str = "docker") -> str:
-        return f"{docker_cmd} {self.docker_type} inspect {object_id} 2>&- || true"
+        return f"{shlex.quote(docker_cmd)} {self.docker_type} inspect {object_id} 2>&- || true"
 
 
 class DockerContainer(DockerSingleMixin):
@@ -340,7 +342,7 @@ class DockerContainerFsChanges(DockerFactBase):
 
     @override
     def command(self, container_id, docker_cmd: str = "docker") -> str:
-        return f"{docker_cmd} container diff {container_id} 2>&- || true"
+        return f"{shlex.quote(docker_cmd)} container diff {container_id} 2>&- || true"
 
     @override
     def process(self, output):
@@ -362,7 +364,7 @@ class DockerContainerProcesses(DockerFactBase):
 
     @override
     def command(self, container_id, docker_cmd: str = "docker") -> str:
-        return f"{docker_cmd} container top {container_id} 2>&- || true"
+        return f"{shlex.quote(docker_cmd)} container top {container_id} 2>&- || true"
 
     @override
     def process(self, output):
@@ -412,11 +414,13 @@ class DockerAuths(FactBase[list[str]]):
     """
 
     @override
-    def command(self) -> str:
-        return (
-            'config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"; '
-            '[ -r "$config" ] && cat "$config" || echo "{}"'
-        )
+    def command(self, docker_cmd: str = "docker") -> str:
+        if docker_cmd == "podman":
+            # Podman stores registry auth in its own containers auth file.
+            auth_file = "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json"
+        else:
+            auth_file = "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+        return f'config="{auth_file}"; [ -r "$config" ] && cat "$config" || echo "{{}}"'
 
     @override
     def process(self, output: list[str]) -> list[str]:
