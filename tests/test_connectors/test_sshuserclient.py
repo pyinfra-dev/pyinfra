@@ -7,6 +7,7 @@ from unittest.mock import mock_open, patch
 import pytest
 from packaging.requirements import Requirement
 from paramiko import PKey, ProxyCommand, SSHException
+from paramiko import SSHClient as ParamikoClient
 from paramiko.ed25519key import Ed25519Key
 
 from pyinfra.connectors.sshuserclient import SSHClient
@@ -174,6 +175,84 @@ class TestSSHUserConfigMissing(TestCase):
         create.assert_called_once_with(("192.0.2.11", 22), timeout=None)
         assert connect.call_count == 2
         connect.assert_called_with(hostname, port=22, sock=create.return_value)
+
+    @patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None)
+    @patch("socket.create_connection")
+    @patch("socket.gethostbyname", return_value="192.0.2.12")
+    @patch("socket.getaddrinfo", return_value=[])
+    def test_connect_empty_getaddrinfo_paramiko_index_error(self, lookup, resolve, create, config):
+        hostname = "node2.example.lan"
+        real_connect = ParamikoClient.connect
+
+        def connect_with_socket(client, hostname, **kwargs):
+            if "sock" not in kwargs:
+                # Real Paramiko: an empty getaddrinfo result raises IndexError.
+                return real_connect(client, hostname, **kwargs)
+
+        with patch(
+            "pyinfra.connectors.sshuserclient.client.ParamikoClient.connect",
+            autospec=True,
+            side_effect=connect_with_socket,
+        ) as connect:
+            SSHClient().connect(hostname)
+
+        assert lookup.call_count == 2
+        resolve.assert_called_once_with(hostname)
+        create.assert_called_once_with(("192.0.2.12", 22), timeout=None)
+        assert connect.call_count == 2
+        assert connect.call_args.kwargs == {"port": 22, "sock": create.return_value}
+
+    @patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None)
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.ParamikoClient.connect",
+        side_effect=IndexError(),
+    )
+    @patch("socket.create_connection")
+    @patch("socket.gethostbyname", side_effect=socket.gaierror())
+    @patch("socket.getaddrinfo", return_value=[])
+    def test_connect_empty_getaddrinfo_no_fallback(self, lookup, resolve, create, connect, config):
+        with pytest.raises(socket.gaierror, match="getaddrinfo returned no results"):
+            SSHClient().connect("node3.example.lan")
+
+        create.assert_not_called()
+        assert connect.call_count == 1
+
+    @patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None)
+    @patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect")
+    @patch("socket.create_connection")
+    @patch("socket.gethostbyname", return_value="192.0.2.14")
+    @patch("socket.getaddrinfo", return_value=[])
+    def test_connect_gaierror_then_empty_retry(self, lookup, resolve, create, connect, config):
+        hostname = "node4.example.lan"
+
+        def connect_with_socket(hostname, **kwargs):
+            if "sock" not in kwargs:
+                raise socket.gaierror()
+
+        connect.side_effect = connect_with_socket
+        SSHClient().connect(hostname)
+
+        resolve.assert_called_once_with(hostname)
+        create.assert_called_once_with(("192.0.2.14", 22), timeout=None)
+        connect.assert_called_with(hostname, port=22, sock=create.return_value)
+
+    @patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None)
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.ParamikoClient.connect",
+        side_effect=IndexError("unrelated"),
+    )
+    @patch("socket.create_connection")
+    @patch(
+        "socket.getaddrinfo",
+        return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.15", 22))],
+    )
+    def test_connect_index_error_with_addresses_is_not_masked(
+        self, lookup, create, connect, config
+    ):
+        with pytest.raises(IndexError, match="unrelated"):
+            SSHClient().connect("node5.example.lan")
+
+        create.assert_not_called()
 
     @patch(
         "pyinfra.connectors.sshuserclient.client.Path.exists",

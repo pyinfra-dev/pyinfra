@@ -432,7 +432,9 @@ class SSHClient(ParamikoClient):
             os.environ["SSH_AUTH_SOCK"] = identity_agent
         try:
             super().connect(hostname, **config)
-        except socket.gaierror as original_error:
+        except (socket.gaierror, IndexError) as original_error:
+            # Paramiko 3.5.1 raises IndexError (from NoValidConnectionsError({}))
+            # when getaddrinfo returns an empty list instead of raising gaierror.
             if config.get("sock") is not None:
                 raise
 
@@ -442,26 +444,39 @@ class SSHClient(ParamikoClient):
                     hostname, port, socket.AF_UNSPEC, socket.SOCK_STREAM, 0, 0
                 )
             except OSError:
-                try:
-                    ip = socket.gethostbyname(hostname)
-                except OSError:
-                    raise original_error from None
-                candidates = [(ip, port)]
-            else:
-                candidates = []
-                for family, _, _, _, address in addresses:
-                    # sockaddr is IPv4 (host, port), IPv6 (host, port, flow, scope), or other.
-                    raw_host = address[0]
-                    if not isinstance(raw_host, str):
-                        continue
-                    ip = raw_host
-                    if family == socket.AF_INET6 and len(address) == 4:
-                        scope_id: int = address[3]
-                        if scope_id and "%" not in ip:
-                            ip = f"{ip}%{scope_id}"
-                    candidates.append((ip, port))
+                addresses = []
 
-            last_error: OSError = original_error
+            if isinstance(original_error, IndexError) and addresses:
+                # The resolver returns addresses, so this IndexError is not the
+                # empty result case: do not mask it.
+                raise
+
+            candidates = []
+            for family, _, _, _, address in addresses:
+                # sockaddr is IPv4 (host, port), IPv6 (host, port, flow, scope), or other.
+                raw_host = address[0]
+                if not isinstance(raw_host, str):
+                    continue
+                ip = raw_host
+                if family == socket.AF_INET6 and len(address) == 4:
+                    scope_id: int = address[3]
+                    if scope_id and "%" not in ip:
+                        ip = f"{ip}%{scope_id}"
+                candidates.append((ip, port))
+
+            if not candidates:
+                try:
+                    candidates = [(socket.gethostbyname(hostname), port)]
+                except OSError:
+                    if isinstance(original_error, socket.gaierror):
+                        raise original_error from None
+                    raise socket.gaierror(
+                        socket.EAI_NONAME,
+                        f"No addresses found for {hostname}: getaddrinfo returned no results",
+                    ) from None
+
+            # candidates is non-empty here, so last_error is set if every attempt fails.
+            last_error: OSError | None = None
             for candidate in candidates:
                 try:
                     sock = socket.create_connection(candidate, timeout=config.get("timeout"))
@@ -469,6 +484,7 @@ class SSHClient(ParamikoClient):
                 except OSError as error:
                     last_error = error
             else:
+                assert last_error is not None
                 raise last_error
 
             try:
