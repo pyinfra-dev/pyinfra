@@ -2,11 +2,11 @@ import socket
 from base64 import b64decode
 from pathlib import Path
 from unittest import TestCase
-from unittest.mock import mock_open, patch
+from unittest.mock import MagicMock, mock_open, patch
 
 import pytest
 from packaging.requirements import Requirement
-from paramiko import PKey, ProxyCommand, SSHException
+from paramiko import BadHostKeyException, ECDSAKey, HostKeys, PKey, ProxyCommand, SSHException
 from paramiko import SSHClient as ParamikoClient
 from paramiko.ed25519key import Ed25519Key
 
@@ -963,3 +963,162 @@ def test_paramiko_floor_supports_ssh_client():
     )
     assert not spec.specifier.contains("3.1.0")
     assert spec.specifier.contains("3.2.0")
+
+
+class _FallbackTransport:
+    """Socket-level stand-in for paramiko.Transport, passed to the real
+    paramiko.SSHClient.connect through its transport_factory argument."""
+
+    def __init__(self, server_key, start_error=None):
+        self.server_key = server_key
+        self.start_error = start_error
+        self.socks = []
+        self.instance = MagicMock(gss_kex_used=False)
+        self.instance.get_remote_server_key.return_value = server_key
+        if start_error is not None:
+            self.instance.start_client.side_effect = start_error
+
+    def __call__(self, sock, **kwargs):
+        self.socks.append(sock)
+        return self.instance
+
+
+def _fallback_host_keys(hostname, port, key):
+    host_keys = HostKeys()
+    host_keys.add(f"[{hostname}]:{port}", key.get_name(), key)
+    return host_keys
+
+
+def _connect_real_paramiko(hostname, transport, **kwargs):
+    client = SSHClient()
+    client.connect(
+        hostname,
+        port=2222,
+        username="deploy",
+        password="secret",
+        allow_agent=False,
+        look_for_keys=False,
+        transport_factory=transport,
+        **kwargs,
+    )
+    return client
+
+
+@pytest.fixture
+def fallback_host_key():
+    key = ECDSAKey.generate()
+    with (
+        patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None),
+        patch(
+            "pyinfra.connectors.sshuserclient.client.get_host_keys",
+            return_value=_fallback_host_keys("node.example.lan", 2222, key),
+        ),
+    ):
+        yield key
+
+
+def test_real_paramiko_fallback_connects_over_ipv4(fallback_host_key):
+    transport = _FallbackTransport(fallback_host_key)
+    sock = MagicMock()
+    with (
+        patch("socket.getaddrinfo", side_effect=socket.gaierror()) as lookup,
+        patch("socket.gethostbyname", return_value="192.0.2.21") as resolve,
+        patch("socket.create_connection", return_value=sock) as create,
+    ):
+        _connect_real_paramiko("node.example.lan", transport, timeout=7)
+
+    # Paramiko's own lookup, then the fallback's getaddrinfo retry.
+    assert lookup.call_count == 2
+    resolve.assert_called_once_with("node.example.lan")
+    create.assert_called_once_with(("192.0.2.21", 2222), timeout=7)
+    assert transport.socks == [sock]
+    transport.instance.start_client.assert_called_once_with(timeout=7)
+    transport.instance.auth_password.assert_called_once_with("deploy", "secret")
+    sock.close.assert_not_called()
+
+
+def test_real_paramiko_fallback_tries_next_candidate(fallback_host_key):
+    transport = _FallbackTransport(fallback_host_key)
+    sock = MagicMock()
+    addresses = [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::21", 2222, 0, 0)),
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.21", 2222)),
+    ]
+    with (
+        patch("socket.getaddrinfo", side_effect=[socket.gaierror(), addresses]),
+        patch("socket.gethostbyname") as resolve,
+        patch("socket.create_connection", side_effect=[OSError("unreachable"), sock]) as create,
+    ):
+        _connect_real_paramiko("node.example.lan", transport)
+
+    resolve.assert_not_called()
+    assert [c.args for c in create.call_args_list] == [
+        (("2001:db8::21", 2222),),
+        (("192.0.2.21", 2222),),
+    ]
+    assert transport.socks == [sock]
+
+
+def test_real_paramiko_fallback_all_candidates_fail(fallback_host_key):
+    transport = _FallbackTransport(fallback_host_key)
+    last_error = OSError("no route to host")
+    with (
+        patch("socket.getaddrinfo", side_effect=socket.gaierror()),
+        patch("socket.gethostbyname", return_value="192.0.2.21"),
+        patch("socket.create_connection", side_effect=last_error),
+    ):
+        with pytest.raises(OSError) as raised:
+            _connect_real_paramiko("node.example.lan", transport)
+
+    assert raised.value is last_error
+    assert transport.socks == []
+
+
+def test_real_paramiko_fallback_closes_socket_on_handshake_failure(fallback_host_key):
+    transport = _FallbackTransport(
+        fallback_host_key, start_error=SSHException("Error reading SSH protocol banner")
+    )
+    sock = MagicMock()
+    with (
+        patch("socket.getaddrinfo", side_effect=socket.gaierror()),
+        patch("socket.gethostbyname", return_value="192.0.2.21"),
+        patch("socket.create_connection", return_value=sock),
+    ):
+        with pytest.raises(SSHException, match="banner"):
+            _connect_real_paramiko("node.example.lan", transport)
+
+    assert transport.socks == [sock]
+    sock.close.assert_called_once_with()
+
+
+def test_real_paramiko_fallback_rejects_mismatched_host_key(fallback_host_key):
+    transport = _FallbackTransport(ECDSAKey.generate())
+    sock = MagicMock()
+    with (
+        patch("socket.getaddrinfo", side_effect=socket.gaierror()),
+        patch("socket.gethostbyname", return_value="192.0.2.21"),
+        patch("socket.create_connection", return_value=sock),
+    ):
+        with pytest.raises(BadHostKeyException):
+            _connect_real_paramiko("node.example.lan", transport)
+
+    transport.instance.auth_password.assert_not_called()
+    sock.close.assert_called_once_with()
+
+
+def test_real_paramiko_explicit_sock_skips_fallback(fallback_host_key):
+    transport = _FallbackTransport(fallback_host_key, start_error=socket.gaierror())
+    given_sock = MagicMock()
+    with (
+        patch("socket.getaddrinfo") as lookup,
+        patch("socket.gethostbyname") as resolve,
+        patch("socket.create_connection") as create,
+    ):
+        with pytest.raises(socket.gaierror):
+            _connect_real_paramiko("node.example.lan", transport, sock=given_sock)
+
+    assert transport.socks == [given_sock]
+    lookup.assert_not_called()
+    resolve.assert_not_called()
+    create.assert_not_called()
+    given_sock.close.assert_not_called()
