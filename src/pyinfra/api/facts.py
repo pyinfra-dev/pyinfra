@@ -527,11 +527,6 @@ class ShortcutFact(FactCore[T]):
         return data
 
 
-# Backwards compatibility aliases
-FactBase = ShellFact
-ShortFactBase = ShortcutFact
-
-
 def _make_command(command_attribute, host_args):
     if callable(command_attribute):
         host_args.pop("self", None)
@@ -582,3 +577,23 @@ def get_facts(state, *args, **kwargs):
             progress(host)
 
     return results
+
+
+# Backwards compatibility aliases
+FactBase = ShellFact
+ShortFactBase = ShortcutFact
+
+
+def get_fact(
+    state: State,
+    host: Host,
+    cls: type[FactCore],
+    args: Any | None = None,
+    kwargs: Any | None = None,
+    apply_failed_hosts: bool = True,
+) -> Any:
+    return cls.get(state, host, args, kwargs, apply_failed_hosts)
+
+
+def get_short_facts(state: State, host: Host, short_fact: type[ShortcutFact], **kwargs):
+    return short_fact.get(state, host, **kwargs)

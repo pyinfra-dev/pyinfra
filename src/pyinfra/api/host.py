@@ -360,7 +360,7 @@ class Host:
 
     T = TypeVar("T")
 
-    def get_fact(self, name_or_cls: type[FactCore[T]], *args, **kwargs):
+    def get_fact(self, name_or_cls: type[FactCore[T]], *args, **kwargs) -> T:
         """
         Get a fact for this host. Facts are not cached, so the fact's command runs on
         the host each time this is called.
