@@ -185,6 +185,8 @@ def fact(
 
         module_name = fact_func.__module__.replace("pyinfra.facts.", "")
         DecoratedFact.name = f"{module_name}.{fact_func.__name__}"
+        DecoratedFact.__name__ = fact_func.__name__
+        DecoratedFact.__module__ = module_name
         DecoratedFact.__doc__ = fact_func.__doc__
 
         return DecoratedFact

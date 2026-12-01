@@ -15,6 +15,8 @@ class TestFactDecorator(unittest.TestCase):
         assert "abstract" in basic_fact.__dict__
         assert basic_fact.abstract is False
         assert basic_fact.name == f"{self.__module__}.basic_fact"
+        assert basic_fact.__name__ == "basic_fact"
+        assert basic_fact.__module__ == self.__module__
         assert basic_fact.__doc__ == "A simple test fact"
         assert isclass(basic_fact)
         assert issubclass(basic_fact, FactCore)
