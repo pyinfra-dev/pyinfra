@@ -117,6 +117,46 @@ class TestFactDecorator(unittest.TestCase):
                 == "hello"
             )
 
+    def test_function_returns_none(self):
+        fake_state = mock.MagicMock(name="fake_state")
+        fake_host = mock.MagicMock(name="fake_host")
+
+        @fact()
+        def fact_that_returns_none() -> None:
+            return None
+
+        result = fact_that_returns_none.get(fake_state, fake_host)
+        assert result is None
+
+    def test_function_raises_exception(self):
+        fake_state = mock.MagicMock(name="fake_state")
+        fake_host = mock.MagicMock(name="fake_host")
+
+        @fact()
+        def fact_that_raises() -> None:
+            raise Exception("test")
+
+        try:
+            fact_that_raises.get(fake_state, fake_host)
+            assert False, "Exception was not raised"
+        except Exception as e:
+            assert str(e) == "test"
+
+    def test_result_is_not_cached(self):
+        fake_state = mock.MagicMock(name="fake_state")
+        fake_host = mock.MagicMock(name="fake_host")
+
+        current_result = 0
+
+        @fact()
+        def fact_that_returns_changing_value() -> int:
+            nonlocal current_result
+            current_result += 1
+            return current_result
+
+        assert 1 == fact_that_returns_changing_value.get(fake_state, fake_host)
+        assert 2 == fact_that_returns_changing_value.get(fake_state, fake_host)
+
     def test_client_cannot_provide_state_or_host_arg(self):
         fake_state = mock.MagicMock(name="fake_state")
         fake_host = mock.MagicMock(name="fake_host")
