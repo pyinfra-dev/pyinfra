@@ -3,7 +3,13 @@ from os import path
 from unittest import TestCase
 
 from pyinfra.api import Host, Inventory
-from pyinfra_cli.cli import _apply_inventory_exclude, _apply_inventory_limit, _main
+from pyinfra_cli.cli import (
+    _apply_inventory_exclude,
+    _apply_inventory_limit,
+    _main,
+    _set_override_data,
+)
+from pyinfra_cli.exceptions import CliError
 
 from ..paramiko_util import PatchSSHTestCase
 from .util import run_cli
@@ -100,7 +106,7 @@ class TestOperationCli(PatchSSHTestCase):
     def test_deploy_operation_with_all(self):
         result = run_cli(
             "-y",
-            path.join("tests", "test_cli", "deploy", "inventory_all.py"),
+            path.join("tests", "test_cli", "deploy", "inventories", "inventory_all.py"),
             "server.shell",
             "echo hi",
         )
@@ -109,7 +115,7 @@ class TestOperationCli(PatchSSHTestCase):
     def test_deploy_operation_json_args(self):
         result = run_cli(
             "-y",
-            path.join("tests", "test_cli", "deploy", "inventory_all.py"),
+            path.join("tests", "test_cli", "deploy", "inventories", "inventory_all.py"),
             "server.shell",
             '[["echo hi"], {}]',
         )
@@ -297,6 +303,24 @@ class TestJsonOutput(PatchSSHTestCase):
         assert operation["success"] == ["anotherhost"]
 
 
+class TestCliOverrideData(TestCase):
+    def test_data_argument_without_equals_errors(self):
+        with self.assertRaises(CliError) as context:
+            _set_override_data(("no_equals_sign",), None, None, None, None, None)
+
+        assert context.exception.message == (
+            "Invalid data argument: `no_equals_sign`, should be in the format `key=value`"
+        )
+
+    def test_data_argument_key_value(self):
+        assert _set_override_data(("foo=bar",), None, None, None, None, None) == {"foo": "bar"}
+
+    def test_data_argument_value_with_equals(self):
+        assert _set_override_data(("foo=bar=baz",), None, None, None, None, None) == {
+            "foo": "bar=baz"
+        }
+
+
 class TestCliLimitExclude(TestCase):
     def setUp(self):
         self.inventory = Inventory(
@@ -391,7 +415,7 @@ class TestDirectMainExecution(PatchSSHTestCase):
     def test_deploy_operation_direct(self):
         with self.assertRaises(SystemExit) as e:
             _main(
-                inventory=path.join("tests", "test_deploy", "inventories", "inventory.py"),
+                inventory=path.join("tests", "test_cli", "deploy", "inventories", "inventory.py"),
                 operations=["server.shell", "echo hi"],
                 chdir=None,
                 group_data=None,

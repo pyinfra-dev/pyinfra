@@ -1,5 +1,7 @@
 import shlex
+from pathlib import Path
 from subprocess import PIPE
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import MagicMock, mock_open, patch
 
@@ -174,3 +176,30 @@ class TestChrootConnector(TestCase):
 
         with self.assertRaises(IOError):
             host.get_file("not-a-file", "not-another-file", print_output=True)
+
+
+class TestChrootConnectorGetFileFailure(TestCase):
+    def setUp(self):
+        self.fake_popen_patch = patch("pyinfra.connectors.util.Popen")
+        self.fake_popen_mock = self.fake_popen_patch.start()
+
+    def tearDown(self):
+        self.fake_popen_patch.stop()
+
+    @patch("pyinfra.connectors.chroot.local.shell", fake_chroot_shell)
+    def test_get_file_failure_leaves_local_file_alone(self):
+        inventory = make_inventory(hosts=("@chroot/not-a-chroot",))
+        State(inventory, Config())
+        host = inventory.get_host("@chroot/not-a-chroot")
+        host.connect()
+
+        self.fake_popen_mock.return_value = MagicMock(returncode=1)
+
+        with TemporaryDirectory() as temp_dir:
+            local_file = Path(temp_dir) / "existing-file"
+            local_file.write_bytes(b"do not truncate me")
+
+            with self.assertRaises(IOError):
+                host.get_file("not-a-file", str(local_file))
+
+            assert local_file.read_bytes() == b"do not truncate me"

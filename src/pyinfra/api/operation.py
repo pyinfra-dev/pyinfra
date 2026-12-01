@@ -23,7 +23,8 @@ from pyinfra.context import ctx_host, ctx_state
 from .arguments import EXECUTION_KWARG_KEYS, AllArguments, pop_global_arguments
 from .arguments_typed import PyinfraOperation
 from .command import PyinfraCommand, StringCommand
-from .exceptions import NestedOperationError, OperationValueError, PyinfraError
+from .exceptions import ArgumentTypeError, NestedOperationError, OperationValueError, PyinfraError
+from .facts import FactBase, ShortFactBase
 from .host import Host
 from .operations import run_host_op
 from .state import State, StateOperationHostData, StateOperationMeta, StateStage
@@ -244,14 +245,16 @@ def operation(
     is_deprecated: bool = False,
     deprecated_for: str | None = None,
     _set_in_op: bool = True,
-) -> Callable[[Callable[P, Generator]], PyinfraOperation[P]]:
+) -> Callable[[Callable[P, Generator[PyinfraCommand | str, None, None]]], PyinfraOperation[P]]:
     """
     Decorator that takes a simple module function and turn it into the internal
     operation representation that consists of a list of commands + options
     (sudo, (sudo|su)_user, env).
     """
 
-    def decorator(f: Callable[P, Generator]) -> PyinfraOperation[P]:
+    def decorator(
+        f: Callable[P, Generator[PyinfraCommand | str, None, None]],
+    ) -> PyinfraOperation[P]:
         f.is_idempotent = is_idempotent  # type: ignore[attr-defined]
         f.idempotent_notice = idempotent_notice  # type: ignore[attr-defined]
         f.is_deprecated = is_deprecated  # type: ignore[attr-defined]
@@ -261,7 +264,9 @@ def operation(
     return decorator
 
 
-def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> PyinfraOperation[P]:
+def _wrap_operation(
+    func: Callable[P, Generator[PyinfraCommand | str, None, None]], _set_in_op: bool = True
+) -> PyinfraOperation[P]:
     named_parameters = {
         key
         for key, parameter in signature(func).parameters.items()
@@ -297,6 +302,15 @@ def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> Py
         #
         # Get the meta kwargs (globals that apply to all hosts)
         global_arguments, global_argument_keys = pop_global_arguments(state, host, kwargs)
+
+        conditions = global_arguments.get("_if")
+        for condition in conditions if isinstance(conditions, list) else (conditions,):
+            if isinstance(condition, type) and issubclass(condition, (FactBase, ShortFactBase)):
+                raise ArgumentTypeError(
+                    "Invalid argument `_if`: bare fact classes are not conditions. "
+                    "Use any_fact(MyFact), all_fact(MyFact), or "
+                    "lambda: bool(host.get_fact(MyFact, ...)) for facts with arguments."
+                )
 
         names, add_args = generate_operation_name(func, host, kwargs, global_arguments)
         op_order, op_hash = solve_operation_consistency(names, args, kwargs, state, host)

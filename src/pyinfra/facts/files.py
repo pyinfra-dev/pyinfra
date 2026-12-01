@@ -253,9 +253,9 @@ class File(FactBase[FileDict | Literal[False] | None]):
         return make_formatted_string_command(
             (
                 # only stat if the path exists (file or symlink)
-                "! (test -e {0} || test -L {0} ) || "
-                "( {linux_stat_command} {0} 2> /dev/null || "
-                "{bsd_stat_command} {0} || {ls_command} {0} )"
+                "! {{ test -e {0} || test -L {0}; }} || "
+                "{{ {linux_stat_command} {0} 2> /dev/null || "
+                "{bsd_stat_command} {0} || {ls_command} {0}; }}"
             ),
             path,
             linux_stat_command=LINUX_STAT_COMMAND,
@@ -704,7 +704,7 @@ class Block(FactBase):
         return output
 
 
-class FileContents(FactBase):
+class FileContents(FactBase[list[str] | None]):
     """
     Returns the contents of a file as a list of lines, or ``None`` if the file does not exist.
     """
@@ -719,7 +719,7 @@ class FileContents(FactBase):
         )
 
     @override
-    def process(self, output):
+    def process(self, output) -> list[str] | None:
         # If output is the missing flag, the file doesn't exist
         if output and output[0] == self.missing_flag:
             return None
