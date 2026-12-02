@@ -13,7 +13,7 @@ If you want to pass an argument to a fact, pass it with `key=value`. For example
 
 ```sh
 # See if the package 'openssh-server' is installed servers myhost.com and myhost2.com
-pyinfra myhost.com,myhost2.com fact deb.DebPackage name=openssh-server
+pyinfra myhost.com,myhost2.com fact deb.DebPackage package=openssh-server
 ```
 
 Multiple facts with arguments may be called like so:
