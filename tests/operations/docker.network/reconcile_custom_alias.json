@@ -1,0 +1,8 @@
+{
+    "kwargs": {"network": "app", "driver": "bridge", "internal": true, "reconcile_config": true},
+    "facts": {
+        "docker.DockerNetworks": [{"Name": "app", "Driver": "bridge", "Internal": false, "Containers": {"id": {"Name": "web"}}}],
+        "docker.DockerContainer": {"object_id=web": [{"Id": "1234567890123456", "NetworkSettings": {"Networks": {"app": {"Aliases": ["api"]}}}}]}
+    },
+    "exception": {"name": "OperationError", "message": "Network endpoint for web has custom configuration"}
+}

@@ -1,0 +1,8 @@
+{
+    "kwargs": {"network": "app", "driver": "bridge", "internal": true, "reconcile_config": true, "labels": ["purpose=app"]},
+    "facts": {
+        "docker.DockerNetworks": [{"Name": "app", "Driver": "bridge", "Internal": false, "Containers": {"id": {"Name": "web"}}}],
+        "docker.DockerContainer": {"object_id=web": [{"Id": "1234567890123456", "NetworkSettings": {"Networks": {"app": {"Aliases": ["web", "123456789012"]}}}}]}
+    },
+    "commands": ["docker network disconnect --force app web", "docker network rm app", "docker network create app -d bridge --internal --label purpose=app", "docker network connect app web"]
+}
