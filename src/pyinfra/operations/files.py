@@ -1019,7 +1019,7 @@ def _canonicalize_timespec(field: MetadataTimeField, local_file, timespec):
                         assert ref_file["mtime"] is not None
                         return ref_file["mtime"].replace(tzinfo=timezone.utc)
                 else:
-                    ValueError(f"Bad argument for `timesspec`: {timespec}")
+                    raise ValueError(f"Bad argument for `timespec`: {timespec}")
 
 
 # returns True for a visible difference in the second field between the datetime values
