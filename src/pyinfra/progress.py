@@ -33,6 +33,9 @@ def _print_spinner(stop_event, progress_queue):
     if not IS_TTY or os.environ.get("PYINFRA_PROGRESS") == "off":
         return
 
+    # Imported here as nothing else in the core API imports Rich at import time
+    from rich.cells import cell_len
+
     progress = ""
     text = ""
 
@@ -49,9 +52,8 @@ def _print_spinner(stop_event, progress_queue):
             pass
 
         text = f"    {' '.join((WAIT_CHARS[0], progress))}"
-        text = f"{text}\r"
 
-        sys.stderr.write(text)
+        sys.stderr.write(f"{text}\r")
         sys.stderr.flush()
 
         # In pyinfra_cli's __main__ we set stdout & stderr to be line buffered,
@@ -59,6 +61,12 @@ def _print_spinner(stop_event, progress_queue):
         # such that any next print/log/etc clear the line first.
         if not IS_WINDOWS:
             sys.stderr.write("\033[K")
+        else:
+            # Older Windows consoles print escape codes literally, so blank the line with
+            # spaces and step back over them instead (a "\r" would flush the buffer).
+            # Counted in terminal cells, as wide (e.g. CJK) characters take up two.
+            width = cell_len(text)
+            sys.stderr.write(" " * width + "\b" * width)
 
         stop_event.wait(timeout=WAIT_TIME)
 
