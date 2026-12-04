@@ -66,6 +66,11 @@ def _print_spinner(stop_event, progress_queue):
             # spaces and step back over them instead (a "\r" would flush the buffer).
             # Counted in terminal cells, as wide (e.g. CJK) characters take up two.
             width = cell_len(text)
+            if TERMINAL_WIDTH > 0:
+                # Stay on the current row: if the line wrapped, the "\r" only went back
+                # to the start of its last row, and spaces past it would spill onto the
+                # next one.
+                width = min(width, TERMINAL_WIDTH - 1)
             sys.stderr.write(" " * width + "\b" * width)
 
         stop_event.wait(timeout=WAIT_TIME)
