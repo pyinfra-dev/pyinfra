@@ -686,9 +686,16 @@ class Block(FactBase):
             QuoteString(f"{MISSING}{path}"),
         )
 
+        # The markers are passed to awk as arguments and matched as plain text with index(),
+        # so regex characters in them (``(``, ``.``, ``*``, ``/``...) are not special.
         cmd = StringCommand(
-            f"awk '/{end}/{{ f=0}} f; /{start}/{{ f=1}} ' ",
+            'awk \'BEGIN { s=ARGV[2]; e=ARGV[3]; ARGV[2]=""; ARGV[3]="" } '
+            "index($0, e) { f=0 } f; index($0, s) { f=1 }' ",
             QuoteString(path),
+            " ",
+            QuoteString(start),
+            " ",
+            QuoteString(end),
             " || ",
             backstop,
             _separator="",
