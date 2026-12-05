@@ -54,7 +54,7 @@ Now you can install pyinfra as a tool, or add it to your project's dependencies.
 
 ### Using pipx
 
-First install [pipx](https://pipx.pypa.io/stable/installation/) if you haven't already.
+First install [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html) if you haven't already.
 
 #### Install pyinfra via pipx
 
