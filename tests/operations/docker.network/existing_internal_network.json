@@ -1,0 +1,13 @@
+{
+    "kwargs": {
+        "network": "app-internal",
+        "internal": true
+    },
+    "facts": {
+        "docker.DockerNetwork": {
+            "object_id=app-internal": [{"Name": "app-internal", "Internal": false}]
+        }
+    },
+    "commands": [],
+    "noop_description": "Network app-internal already exists!"
+}
