@@ -5,6 +5,7 @@ from collections.abc import Callable, Generator, Iterable, Mapping
 
 from typing_extensions import ParamSpec, Protocol
 
+from pyinfra.api.arguments import StdinPayload, StdoutSink
 from pyinfra.api.hiddenvalue import HiddenValue
 
 if TYPE_CHECKING:
@@ -54,7 +55,8 @@ class PyinfraCallable(Generic[P, R_co], Protocol):
         _success_exit_codes: Iterable[int] = (0,),
         _timeout: None | int = None,
         _get_pty: bool = False,
-        _stdin: None | str | list[str] | Iterable[str] = None,
+        _stdin: None | StdinPayload = None,
+        _stdout: None | StdoutSink = None,
         # Retry arguments
         _retries: None | int = None,
         _retry_delay: None | int | float = None,
