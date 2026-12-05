@@ -1,0 +1,7 @@
+{
+    "arg": {"docker_cmd": "podman"},
+    "command": "podman volume inspect `podman volume ls -q`",
+    "requires_command": "podman",
+    "output": ["[{\"Name\": \"vol1\"}]"],
+    "fact": [{"Name": "vol1"}]
+}

@@ -1,0 +1,6 @@
+kwargs:
+  container: app
+  command: "touch /tmp/a && touch /tmp/b"
+  docker_cmd: podman
+commands:
+  - "podman exec app sh -c 'touch /tmp/a && touch /tmp/b'"

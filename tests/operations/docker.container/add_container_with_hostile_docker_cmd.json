@@ -1,0 +1,17 @@
+{
+    "kwargs": {
+        "container": "myapp",
+        "image": "myapp:latest",
+        "present": "true",
+        "start": false,
+        "docker_cmd": "podman; rm -rf /"
+    },
+    "facts": {
+        "docker.DockerContainer": {
+            "docker_cmd=podman; rm -rf /, object_id=myapp": []
+        }
+    },
+    "commands": [
+        "'podman; rm -rf /' container create --name myapp myapp:latest"
+    ]
+}
