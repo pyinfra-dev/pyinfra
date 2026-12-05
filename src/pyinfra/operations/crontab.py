@@ -32,7 +32,6 @@ def crontab(
     + present: whether this cron command should exist
     + user: the user whose crontab to manage
     + cron_name: name the cronjob so future changes to the command will overwrite
-    + modify_cron_name: modify the cron name
     + minute: which minutes to execute the cron
     + hour: which hours to execute the cron
     + month: which months to execute the cron
@@ -42,9 +41,9 @@ def crontab(
     + interpolate_variables: whether to interpolate variables in ``command``
 
     Cron commands:
-        Unless ``name`` is specified the command is used to identify crontab entries.
+        Unless ``cron_name`` is specified the command is used to identify crontab entries.
         This means commands must be unique within a given users crontab. If you require
-        multiple identical commands, provide a different name argument for each.
+        multiple identical commands, provide a different ``cron_name`` for each.
 
     Cron schedule:
         The values for ``minute``, ``hour``, ``month``, ``day_of_week``,

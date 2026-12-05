@@ -172,6 +172,7 @@ class BrewTaps(FactBase[BrewTapList]):
     Returns a list of brew taps.
 
     .. code:: python
+
         {
             "@local": [
                 "homebrew/cask",
@@ -205,6 +206,7 @@ class BrewTrusted(FactBase[BrewTrustMapping]):
     been marked as trusted
 
     .. code:: python
+
         {
             "@local": {
                 "taps": [

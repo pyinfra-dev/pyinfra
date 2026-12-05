@@ -5,7 +5,7 @@ pyinfra is an extremely powerful tool for ad-hoc execution and management of rem
 
 ## CLI arguments & options
 
-As described in the [getting started page](./getting-started), pyinfra needs an **inventory** and some **operations**. These are used with the CLI as below:
+As described in the [getting started page](./getting-started.md), pyinfra needs an **inventory** and some **operations**. These are used with the CLI as below:
 
 ```sh
 Usage: pyinfra [OPTIONS] INVENTORY OPERATIONS...
@@ -61,7 +61,7 @@ pyinfra inventory.py deploy.py --retry 2 --retry-delay 10
 
 ## Inventory
 
-When using pyinfra inventory can be provided directly via the command line or [defined in a file](./inventory-data). Both support the full range of [connectors](./connectors) and multiple hosts. Some CLI examples:
+When using pyinfra inventory can be provided directly via the command line or [defined in a file](./inventory-data.md). Both support the full range of [connectors](./connectors.md) and multiple hosts. Some CLI examples:
 
 ```sh
 # Load inventory hosts from a file
