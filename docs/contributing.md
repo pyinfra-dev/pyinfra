@@ -6,10 +6,10 @@ Third party pull requests help expand pyinfra's functionality and are essential 
 
 ## Guides
 
-+ [How to write operations](api/operations)
-+ [How to write facts](api/facts)
-+ [How to write connectors](api/connectors) - note that new connectors **will not be merged to pyinfra**, instead they should be provided as a separate installable package. PR's that link to these packages in the docs very welcome.
-+ Low level [API reference](api/reference) - this is pyinfra's internal APIs and does not come with the same compatibility guarantees as facts & operations - ie expect breaking changes on non-major versions.
++ [How to write operations](api/operations.md)
++ [How to write facts](api/facts.md)
++ [How to write connectors](api/connectors.md) - note that new connectors **will not be merged to pyinfra**, instead they should be provided as a separate installable package. PR's that link to these packages in the docs very welcome.
++ Low level [API reference](api/reference.md) - this is pyinfra's internal APIs and does not come with the same compatibility guarantees as facts & operations - ie expect breaking changes on non-major versions.
 
 ## Branches
 
