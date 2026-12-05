@@ -39,7 +39,7 @@ Deploys accept the same [global arguments as operations](../arguments.md) and th
 
 ```py
 from packaged_deploy import install_mariadb
-install_mariadb(sudo=True)
+install_mariadb(_sudo=True)
 ```
 
 ## Data in Deploys
