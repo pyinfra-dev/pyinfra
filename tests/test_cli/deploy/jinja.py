@@ -6,7 +6,11 @@ files.template(
     dest="/jinja-configured",
 )
 
-config.JINJA_GLOBALS = {**config.JINJA_GLOBALS, "application": host.name}
+# In-place changes must affect neither earlier operations nor other hosts.
+config.JINJA_GLOBALS["application"] = host.name
+config.JINJA_FILTERS["shout"] = str.lower
+config.JINJA_TESTS["positive"] = lambda value: value > 1
+config.JINJA_ENV_KWARGS["keep_trailing_newline"] = True
 files.template(
     src="jinja.j2",
     dest="/jinja-local",

@@ -251,4 +251,11 @@ class Config(ConfigDefaults):
         self.set_current_state(self._locked_config)
 
     def copy(self) -> "Config":
-        return Config(**dict(self.get_current_state()))
+        config = dict(self.get_current_state())
+        # Host configs and lazy operation snapshots must own their registrations.
+        # Keep the values (callables, loaders, and user objects) unchanged.
+        for key in ("JINJA_ENV_KWARGS", "JINJA_FILTERS", "JINJA_GLOBALS", "JINJA_TESTS"):
+            value = config[key]
+            if value is not None:
+                config[key] = value.copy()
+        return Config(**config)

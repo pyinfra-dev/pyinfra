@@ -1351,7 +1351,7 @@ def _read_template_lines(src, jinja_env_kwargs) -> list[str]:
         return f.readlines()
 
 
-@operation()
+@operation(_hidden_args=("jinja_globals",))
 def template(
     src: str | IO[Any],
     dest: str,
