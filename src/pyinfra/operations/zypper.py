@@ -52,7 +52,7 @@ def repo(
         # Create the repository file from baseurl/etc
         zypper.repo(
             name="Install container virtualization repo",
-            src=="Virtualization:containers (openSUSE_Tumbleweed)",
+            src="Virtualization:containers (openSUSE_Tumbleweed)",
             baseurl="https://download.opensuse.org/repositories/Virtualization:/containers/openSUSE_Tumbleweed/",
         )
     """
