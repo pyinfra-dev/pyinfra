@@ -37,7 +37,7 @@ Now you can install pyinfra as a tool, or add it to your project's dependencies.
    ```sh
    # install pyinfra
    uv tool install pyinfra
-   
+
    # verify installation
    pyinfra --version
    ```
@@ -47,7 +47,7 @@ Now you can install pyinfra as a tool, or add it to your project's dependencies.
    ```sh
    # add pyinfra to your project dependencies
    uv add pyinfra
-   
+
    # verify installation
    uv run pyinfra --version
    ```
