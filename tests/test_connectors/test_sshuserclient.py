@@ -1,3 +1,5 @@
+import os
+import sys
 from base64 import b64decode
 from pathlib import Path
 from unittest import TestCase
@@ -15,7 +17,7 @@ from pyinfra.connectors.sshuserclient.client import (
     get_host_keys,
     get_ssh_config,
 )
-from pyinfra.connectors.sshuserclient.config import SSHConfig
+from pyinfra.connectors.sshuserclient.config import FakeInvoke, SSHConfig
 
 CERT_KEY_TYPE = "ssh-ed25519-cert-v01@openssh.com"
 
@@ -114,6 +116,17 @@ SSH_CONFIG_IDENTITY_AGENT_NONE = """
 Host 10.0.0.2
     User agentuser
     IdentityAgent none
+"""
+
+SSH_CONFIG_MATCH_EXEC_SUCCESS = """
+Match exec true
+    User match_exec_success
+"""
+
+SSH_CONFIG_MATCH_EXEC_FAILURE = """
+User default_user
+Match exec false
+    User match_exec_failure
 """
 
 BAD_SSH_CONFIG_DATA = """
@@ -275,6 +288,42 @@ class TestSSHUserConfig(TestCase):
         assert config.get("key_filename") == ["/id_rsa"]
         assert config.get("username") == "testuser"
         assert config.get("port") == 33
+
+    @pytest.mark.skipif(
+        sys.platform.startswith("win"),
+        reason="Match exec needs a unix shell",
+    )
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.open",
+        mock_open(read_data=SSH_CONFIG_MATCH_EXEC_SUCCESS),
+        create=True,
+    )
+    @patch.dict(os.environ, {"SHELL": "/bin/sh"})
+    def test_load_ssh_config_match_exec_success(self):
+        """Test that successful `Match exec` block contents are applied."""
+        client = SSHClient()
+
+        (_, config, _, _, _, _, _) = client.parse_config("any-host")
+
+        assert config.get("username") == "match_exec_success"
+
+    @pytest.mark.skipif(
+        sys.platform.startswith("win"),
+        reason="Match exec needs a unix shell",
+    )
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.open",
+        mock_open(read_data=SSH_CONFIG_MATCH_EXEC_FAILURE),
+        create=True,
+    )
+    @patch.dict(os.environ, {"SHELL": "/bin/sh"})
+    def test_load_ssh_config_match_exec_failure(self):
+        """Test that unsuccessful `Match exec` block contents are not applied."""
+        client = SSHClient()
+
+        (_, config, _, _, _, _, _) = client.parse_config("any-host")
+
+        assert config.get("username") == "default_user"
 
     @patch(
         "pyinfra.connectors.sshuserclient.client.open",
@@ -827,6 +876,14 @@ def test_parse_config_keeps_key_filename_when_no_real_identityfile(
 
     assert "pkey" not in cfg
     assert cfg["key_filename"] == [str(tmp_path / "does-not-exist")]
+
+
+@patch("pyinfra.connectors.sshuserclient.config.check_call", return_value=0)
+def test_fake_invoke_uses_shell(fake):
+    with patch.dict(os.environ, {"SHELL": "/bin/dash"}):
+        result = FakeInvoke.run("true")
+    assert result.ok is True
+    fake.assert_called_with("true", shell=True, executable="/bin/dash")
 
 
 def test_paramiko_floor_supports_ssh_client():
