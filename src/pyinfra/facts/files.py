@@ -565,7 +565,7 @@ class FindFilesBase(FactBase):
 
             if size is not None:
                 command.append("-size")
-                command.append(f"{size}c")
+                command.append(f"{parse_size(size)}c")
 
         if maxdepth is not None and "-maxdepth" not in args:
             command.append("-maxdepth")

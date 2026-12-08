@@ -20,7 +20,11 @@ def parse_human_readable_size(size: str) -> int:
     size = size.upper()
     if not re.match(r" ", size):
         size = re.sub(r"([KMGT]?I?[B])", r" \1", size)
-    number, unit = [string.strip() for string in size.split()]
+    bits = size.split()
+    if len(bits) == 1:
+        # No unit given: the value is already a number of bytes.
+        return int(float(bits[0]))
+    number, unit = bits
     return int(float(number) * units[unit])
 
 
