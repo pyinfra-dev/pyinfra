@@ -42,6 +42,16 @@ def extract_callable_datas(
         yield data
 
 
+def _condition_list(
+    conditions: list[Callable[[], bool]] | Callable[[], bool] | None,
+) -> list[Callable[[], bool]]:
+    if conditions is None:
+        return []
+    if callable(conditions):
+        return [conditions]
+    return list(conditions)
+
+
 class HostData:
     """
     Combines multiple AttrData's to search for attributes.
@@ -265,10 +275,9 @@ class Host:
 
         # Combine any old _ifs with the new ones
         if old_deploy_kwargs and kwargs:
-            old_ifs = old_deploy_kwargs["_if"]
-            new_ifs = kwargs["_if"]
-            if old_ifs and new_ifs:
-                kwargs["_if"] = old_ifs + new_ifs
+            old_ifs = _condition_list(old_deploy_kwargs.get("_if"))
+            if old_ifs:
+                kwargs["_if"] = old_ifs + _condition_list(kwargs.get("_if"))
 
         # Set the new values
         self.current_deploy_name = name
