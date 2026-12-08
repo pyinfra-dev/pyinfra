@@ -1,0 +1,6 @@
+{
+    "kwargs": {"network": "app", "driver": "bridge", "internal": true, "reconcile_config": true, "opts": ["example=value"], "labels": ["purpose=app"]},
+    "facts": {"docker.DockerNetworks": [{"Name": "app", "Driver": "bridge", "Internal": true, "EnableIPv6": false, "Options": {"example": "value", "extra": "allowed"}, "Labels": {"purpose": "app", "other": "allowed"}}]},
+    "commands": [],
+    "noop_description": "Network app already exists!"
+}

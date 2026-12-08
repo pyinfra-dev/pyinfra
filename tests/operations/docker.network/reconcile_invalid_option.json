@@ -1,0 +1,4 @@
+{
+    "kwargs": {"network": "app", "driver": "bridge", "internal": true, "reconcile_config": true, "opts": ["invalid"]},
+    "exception": {"name": "OperationError", "message": "network reconciliation requires KEY=VALUE options and labels"}
+}
