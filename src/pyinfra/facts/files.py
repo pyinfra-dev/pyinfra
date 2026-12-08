@@ -432,7 +432,7 @@ class HashFileFactBase(FactBaseOptionalStr):
 class Sha1File(HashFileFactBase, digits=40, cmds=["sha1sum", "shasum", "sha1"]):
     """
     Returns a SHA1 hash of a file. Works with both sha1sum and sha1. Returns
-    ``None`` if the file doest not exist.
+    ``None`` if the file does not exist.
     """
 
 

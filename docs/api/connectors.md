@@ -1,6 +1,6 @@
 # Writing Connectors
 
-[Connectors](../connectors) enable pyinfra to directly integrate with other tools and systems. Connectors are written as Python classes.
+[Connectors](../connectors.md) enable pyinfra to directly integrate with other tools and systems. Connectors are written as Python classes.
 
 Connectors come in three variations:
 
@@ -130,7 +130,7 @@ class MyConnector(BaseConnector):
 
 ## Where to make changes
 
-Connectors enable pyinfra to expand work done [in its 5 stages](../deploy-process) by providing methods which can be called at
+Connectors enable pyinfra to expand work done [in its 5 stages](../deploy-process.md) by providing methods which can be called at
 appropriate times.
 
 To hook in to the various steps with the methods outlined below.

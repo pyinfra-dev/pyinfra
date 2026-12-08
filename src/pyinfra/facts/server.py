@@ -817,7 +817,7 @@ class Users(FactBase):
             "user_name": {
                 "comment": "Full Name",
                 "home": "/home/user_name",
-                "shell": "/bin/bash,
+                "shell": "/bin/bash",
                 "group": "main_user_group",
                 "groups": [
                     "other",
