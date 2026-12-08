@@ -1,0 +1,5 @@
+facts:
+  docker.DockerAuths:
+    "docker_cmd=podman": ["https://index.docker.io/v1/"]
+commands:
+  - "podman logout"

@@ -1,0 +1,7 @@
+{
+    "arg": {"docker_cmd": "podman"},
+    "command": "ids=$(podman ps -qa) && [ -n \"$ids\" ] && podman container inspect $ids || echo \"[]\"",
+    "requires_command": "podman",
+    "output": ["{\"hello\": \"world\"}"],
+    "fact": {"hello": "world"}
+}

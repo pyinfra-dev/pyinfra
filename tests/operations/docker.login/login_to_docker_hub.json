@@ -4,7 +4,7 @@
         "password": "s3cret"
     },
     "facts": {
-        "docker.DockerAuths": []
+        "docker.DockerAuths": {"docker_cmd=docker": []}
     },
     "commands": [
         {

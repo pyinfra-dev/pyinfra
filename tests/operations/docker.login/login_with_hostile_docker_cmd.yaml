@@ -1,0 +1,11 @@
+kwargs:
+  username: ci
+  password: s3cret
+  server: myregistry.io:5000
+  docker_cmd: "podman; rm -rf /"
+facts:
+  docker.DockerAuths:
+    "docker_cmd=podman; rm -rf /": []
+commands:
+  - raw: "printf '%s' s3cret | 'podman; rm -rf /' login --username ci --password-stdin myregistry.io:5000"
+    masked: "printf '%s' '*MASKED*' | 'podman; rm -rf /' login --username ci --password-stdin myregistry.io:5000"
