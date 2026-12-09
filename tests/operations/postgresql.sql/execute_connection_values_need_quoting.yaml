@@ -1,0 +1,10 @@
+args:
+  - SELECT 1
+kwargs:
+  psql_database: my db
+  psql_user: x$(reboot)
+  psql_host: h; rm -rf /
+  psql_port: 5432
+commands:
+  - "psql -d 'my db' -U 'x$(reboot)' -h 'h; rm -rf /' -p 5432 -Ac 'SELECT 1'"
+idempotent: false
