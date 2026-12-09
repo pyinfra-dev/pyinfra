@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from copy import copy
 from typing import (
     TYPE_CHECKING,
@@ -9,7 +9,7 @@ from typing import (
     cast,
     overload,
 )
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Iterable
 from uuid import uuid4
 
 from typing_extensions import Unpack, override
@@ -29,6 +29,8 @@ if TYPE_CHECKING:
     from pyinfra.api.arguments import AllArguments
     from pyinfra.api.inventory import Inventory
     from pyinfra.api.state import State
+
+LoopItem = TypeVar("LoopItem")
 
 
 def extract_callable_datas(
@@ -59,7 +61,7 @@ class HostData:
 
     override_datas: dict[str, Any]
 
-    def __init__(self, host: Host, *datas):
+    def __init__(self, host: Host, *datas: dict[str, Any] | Callable[[], dict[str, Any]]):
         self.__dict__["host"] = host
 
         parsed_datas = list(datas)
@@ -70,7 +72,7 @@ class HostData:
 
         self.__dict__["datas"] = tuple(parsed_datas)
 
-    def __getattr__(self, key: str):
+    def __getattr__(self, key: str) -> Any:
         for data in extract_callable_datas(self.datas):
             try:
                 # Take a shallow copy of the object here, we don't want modifications
@@ -83,18 +85,18 @@ class HostData:
         raise AttributeError(f"Host `{self.host}` has no data `{key}`")
 
     @override
-    def __setattr__(self, key: str, value: Any):
+    def __setattr__(self, key: str, value: Any) -> None:
         self.override_datas[key] = value
 
     @override
-    def __str__(self):
+    def __str__(self) -> str:
         return str(self.datas)
 
-    def get(self, key: str, default=None):
+    def get(self, key: str, default: Any = None) -> Any:
         return getattr(self, key, default)
 
-    def dict(self):
-        out = {}
+    def dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {}
 
         # Copy and reverse data objects (such that the first items override
         # the last, matching __getattr__ output).
@@ -127,7 +129,7 @@ class Host:
     # Current context inside a @deploy function which become part of the op data
     in_deploy: bool = False
     current_deploy_name: str | None = None
-    current_deploy_kwargs = None
+    current_deploy_kwargs: AllArguments | None = None
 
     # @deploy decorator data is a bit different - we need to handle the case
     # where we're evaluating an operation at runtime (current_op_) but also
@@ -144,7 +146,7 @@ class Host:
     # Arbitrary data dictionary connectors may use
     connector_data: dict[str, Any]
 
-    def loop(self, iterable):
+    def loop(self, iterable: Iterable[LoopItem]) -> Generator[LoopItem, None, None]:
         self.loop_position.append(0)
         for i, item in enumerate(iterable):
             self.loop_position[-1] = i
@@ -155,15 +157,15 @@ class Host:
         self,
         name: str,
         inventory: Inventory,
-        groups,
-        connector_cls=None,
-    ):
+        groups: list[str],
+        connector_cls: type[BaseConnector] | None = None,
+    ) -> None:
         if connector_cls is None:
             connector_cls = get_execution_connector("ssh")
-        self.inventory = inventory
-        self.groups = groups
+        self.inventory: Inventory = inventory
+        self.groups: list[str] = groups
         self.connector_cls = connector_cls
-        self.name = name
+        self.name: str = name
 
         self.loop_position = []
 
@@ -190,22 +192,22 @@ class Host:
 
         longest_name_len = max([len(host.name) for host in self.inventory])
         padding_diff = longest_name_len - len(self.name)
-        self.print_prefix_padding = "".join(" " for _ in range(0, padding_diff))
+        self.print_prefix_padding: str = "".join(" " for _ in range(0, padding_diff))
 
     @override
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.name}"
 
     @override
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"Host({self.name})"
 
     @property
-    def host_data(self):
+    def host_data(self) -> dict[str, Any]:
         return self.inventory.get_host_data(self.name)
 
     @property
-    def group_data(self):
+    def group_data(self) -> dict[str, Any]:
         return self.inventory.get_groups_data(self.groups)
 
     @property
@@ -215,19 +217,19 @@ class Host:
 
         return f"{format_text('')}[{format_text(self.name, bold=True)}]{self.print_prefix_padding} "
 
-    def style_print_prefix(self, *args, **kwargs) -> str:
+    def style_print_prefix(self, *args: Any, **kwargs: Any) -> str:
         return f"{format_text('')}[{format_text(self.name, *args, **kwargs)}]{self.print_prefix_padding} "
 
     def log(self, message: str, log_func: Callable[[str], Any] = logger.info) -> None:
         log_func(f"{self.print_prefix}{message}")
 
     def log_styled(
-        self, message: str, log_func: Callable[[str], Any] = logger.info, **kwargs
+        self, message: str, log_func: Callable[[str], Any] = logger.info, **kwargs: Any
     ) -> None:
         message_styled = format_text(message, **kwargs)
         self.log(message_styled, log_func=log_func)
 
-    def get_deploy_data(self):
+    def get_deploy_data(self) -> dict[str, Any]:
         return self.current_op_deploy_data or self.current_deploy_data or {}
 
     def noop(self, description: str) -> None:
@@ -238,7 +240,7 @@ class Host:
         handler = logger.info if self.state.print_noop_info else logger.debug
         handler(f"{self.print_prefix}noop: {description}")
 
-    def when(self, condition: Callable[[], bool]):
+    def when(self, condition: Callable[[], bool]) -> AbstractContextManager[None]:
         return self.deploy(
             "",
             cast("AllArguments", {"_if": [condition]}),
@@ -246,7 +248,7 @@ class Host:
             in_deploy=False,
         )
 
-    def arguments(self, **arguments: Unpack[AllArguments]):
+    def arguments(self, **arguments: Unpack[AllArguments]) -> AbstractContextManager[None]:
         return self.deploy("", arguments, {}, in_deploy=False)
 
     @contextmanager
@@ -254,9 +256,9 @@ class Host:
         self,
         name: str,
         kwargs: AllArguments | None,
-        data: dict | None,
+        data: dict[str, Any] | None,
         in_deploy: bool = True,
-    ):
+    ) -> Generator[None, None, None]:
         """
         Wraps a group of operations as a deploy, this should not be used
         directly, instead use ``pyinfra.api.deploy.deploy``.
@@ -326,7 +328,7 @@ class Host:
 
         return temp_directory
 
-    def get_temp_dir_config(self):
+    def get_temp_dir_config(self) -> str:
         # Deploy files mutate the per-deploy `ctx_config` copy, not
         # `state.config` (see pyinfra.context), so prefer an explicit
         # override there: `config.TEMP_DIR = ...` inside a deploy must
@@ -350,7 +352,7 @@ class Host:
         hash_filename: bool = True,
         *,
         temp_directory: str | None = None,
-    ):
+    ) -> str:
         """
         Generate a temporary filename for this deploy.
         """
@@ -371,12 +373,12 @@ class Host:
     T = TypeVar("T")
 
     @overload
-    def get_fact(self, name_or_cls: type[FactBase[T]], *args, **kwargs) -> T: ...
+    def get_fact(self, name_or_cls: type[FactBase[T]], *args: Any, **kwargs: Any) -> T: ...
 
     @overload
-    def get_fact(self, name_or_cls: type[ShortFactBase[T]], *args, **kwargs) -> T: ...
+    def get_fact(self, name_or_cls: type[ShortFactBase[T]], *args: Any, **kwargs: Any) -> T: ...
 
-    def get_fact(self, name_or_cls, *args, **kwargs):
+    def get_fact(self, name_or_cls: Any, *args: Any, **kwargs: Any) -> Any:
         """
         Get a fact for this host. Facts are not cached, so the fact's command runs on
         the host each time this is called.
@@ -390,7 +392,12 @@ class Host:
         if not self.state:
             raise TypeError("Cannot call this function with no state!")
 
-    def connect(self, reason=None, show_errors: bool = True, raise_exceptions: bool = False):
+    def connect(
+        self,
+        reason: str | None = None,
+        show_errors: bool = True,
+        raise_exceptions: bool = False,
+    ) -> None:
         """
         Connect to the host using it's configured connector.
         """
@@ -436,21 +443,21 @@ class Host:
         self.state.trigger_callbacks("host_disconnect", self)
         self.connected = False
 
-    def run_shell_command(self, *args, **kwargs) -> tuple[bool, CommandOutput]:
+    def run_shell_command(self, *args: Any, **kwargs: Any) -> tuple[bool, CommandOutput]:
         """
         Low level method to execute a shell command on the host via it's configured connector.
         """
         self._check_state()
         return self.connector.run_shell_command(*args, **kwargs)
 
-    def put_file(self, *args, **kwargs) -> bool:
+    def put_file(self, *args: Any, **kwargs: Any) -> bool:
         """
         Low level method to upload a file to the host via it's configured connector.
         """
         self._check_state()
         return self.connector.put_file(*args, **kwargs)
 
-    def get_file(self, *args, **kwargs) -> bool:
+    def get_file(self, *args: Any, **kwargs: Any) -> bool:
         """
         Low level method to download a file from the host via it's configured connector.
         """
@@ -463,6 +470,6 @@ class Host:
         self._check_state()
         return self.connector.check_can_rsync()
 
-    def rsync(self, *args, **kwargs) -> bool:
+    def rsync(self, *args: Any, **kwargs: Any) -> bool:
         self._check_state()
         return self.connector.rsync(*args, **kwargs)
