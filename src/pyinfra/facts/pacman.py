@@ -65,3 +65,33 @@ class PacmanPackages(FactBase):
     @override
     def process(self, output):
         return parse_packages(PACMAN_REGEX, output)
+
+
+class PacmanUpgradeablePackages(FactBase):
+    """
+    Simulate 'pacman -Su' and returns a dict of packages and new versions it would install.
+
+    .. code:: python
+
+        {
+            "package_name": ["new_version"],
+        }
+    """
+
+    @override
+    def command(self) -> str:
+        # LC_ALL=C: Ensure the output is in english, as we want to parse it
+        # echo '##PYINFRA_END##' ensures some output even if no packages are upgradeable.
+        # This causes process() to run which turns the Fact into {} instead of default (None).
+        # None means the fact failed to run. {} means the fact worked and there are no upgrades.
+        return "LC_ALL=C pacman -Su --color never --print --print-format '%n %v' && echo '##PYINFRA_END##'"
+
+    @override
+    def requires_command(self) -> str:
+        return "pacman"
+
+    @override
+    def process(self, output):
+        if output[-1] != "##PYINFRA_END##":
+            raise Exception("Did not get expected end marker")
+        return parse_packages(PACMAN_REGEX, output[:-1])

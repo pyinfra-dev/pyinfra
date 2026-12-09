@@ -10,11 +10,14 @@
         },
         "pacman.PacmanPackages": {
             "curl": ["1"]
+        },
+        "pacman.PacmanUpgradeablePackages": {
+            "curl": ["2"]
         }
     },
     "commands": [
-        "pacman -Sy",
-        "pacman --noconfirm -Su"
+        "pacman --color never --noprogressbar -Sy",
+        "pacman --noconfirm --noprogressbar --color never -Su"
     ],
     "idempotent": false,
     "disable_idempotent_warning_reason": "package upgrades are always executed"

@@ -6,18 +6,27 @@ from __future__ import annotations
 
 from pyinfra import host
 from pyinfra.api import operation
-from pyinfra.facts.pacman import PacmanPackages, PacmanUnpackGroup
+from pyinfra.facts.pacman import PacmanPackages, PacmanUnpackGroup, PacmanUpgradeablePackages
 
 from .util.packaging import ensure_packages
 
 
-@operation(is_idempotent=False)
+@operation()
 def upgrade():
     """
     Upgrades all pacman packages.
     """
 
-    yield "pacman --noconfirm -Su"
+    changes = host.get_fact(PacmanUpgradeablePackages)
+    if changes is None:
+        # Simulating pacman command failed, so the actual
+        # operation will probably fail too:
+        yield "pacman --noconfirm --noprogressbar --color never -Su"
+    elif len(dict(changes)) == 0:
+        host.noop("pacman -Su skipped, no changes would be performed")
+        return
+    else:
+        yield "pacman --noconfirm --noprogressbar --color never -Su"
 
 
 _upgrade = upgrade._inner  # noqa: E305
@@ -29,7 +38,7 @@ def update():
     Updates pacman repositories.
     """
 
-    yield "pacman -Sy"
+    yield "pacman --color never --noprogressbar -Sy"
 
 
 _update = update._inner  # noqa: E305
