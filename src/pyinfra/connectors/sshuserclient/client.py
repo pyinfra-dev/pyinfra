@@ -12,10 +12,12 @@ from pathlib import Path
 from time import time
 
 from gevent.lock import BoundedSemaphore
+from gevent.socket import wait_write
 from paramiko import (
     HostKeys,
     MissingHostKeyPolicy,
     ProxyCommand,
+    ProxyCommandFailure,
     SSHClient as ParamikoClient,
     SSHException,
 )
@@ -23,7 +25,7 @@ from paramiko.agent import AgentRequestHandler
 from paramiko.hostkeys import HostKeyEntry
 from paramiko.message import Message
 from paramiko.pkey import PKey, UnknownKeyType
-from typing_extensions import override
+from typing_extensions import Buffer, override
 
 from pyinfra import logger
 from pyinfra.api.exceptions import PyinfraError
@@ -38,6 +40,37 @@ from .config import SSHConfig
 HOST_KEYS_LOCK = BoundedSemaphore()
 
 CertAuthority = tuple[tuple[str, ...], PKey]
+
+
+class _ProxyCommand(ProxyCommand):
+    """
+    paramiko's ``ProxyCommand.send`` writes to the proxy's stdin once and returns
+    ``len(content)`` whatever was written. Under gevent that pipe is non-blocking,
+    so once it is full the rest of the packet is silently dropped and the SSH
+    stream is corrupted (issue #2146). Write until every byte is sent instead.
+    """
+
+    @override
+    def send(self, content: Buffer) -> int:
+        command = " ".join(self.cmd)
+        stdin = self.process.stdin
+        if stdin is None:
+            raise ProxyCommandFailure(command, "proxy command has no stdin")
+
+        fd = stdin.fileno()
+        view = memoryview(content)
+        size = len(view)
+        try:
+            while view:
+                try:
+                    written = os.write(fd, view)
+                except BlockingIOError:
+                    wait_write(fd)
+                    continue
+                view = view[written:]
+        except OSError as e:
+            raise ProxyCommandFailure(command, e.strerror or str(e))
+        return size
 
 
 class StrictPolicy(MissingHostKeyPolicy):
@@ -539,7 +572,7 @@ class SSHClient(ParamikoClient):
         proxyjump = host_config.get("proxyjump")
 
         if "proxycommand" in host_config:
-            cfg["sock"] = ProxyCommand(host_config["proxycommand"])
+            cfg["sock"] = _ProxyCommand(host_config["proxycommand"])
 
         # ``ProxyJump none`` disables jumping entirely (issue #1445), the same as
         # OpenSSH - without this we'd jump via a host literally called "none".
