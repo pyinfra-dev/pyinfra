@@ -216,7 +216,12 @@ def packages(
 
 
 @operation()
-def module(module: str, stream: str | None = None, enabled: bool = True):
+def module(
+    module: str,
+    stream: str | None = None,
+    enabled: bool = True,
+    switch: bool = False,
+):
     """
     Manage a dnf module (application stream).
 
@@ -224,6 +229,8 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
     + stream: name of the stream, required when ``enabled=True``, ignored \
               when ``enabled=False``
     + enabled: ``True`` (default) to enable the stream, ``False`` to disable the module
+    + switch: switch to ``stream`` when another stream of the module is enabled, \
+              ignored when ``enabled=False``
 
     Application streams let you install multiple parallel versions of the same
     component. Only one stream of a module can be enabled at a time.
@@ -263,8 +270,9 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
         if enabled_modules.get(module) == stream:
             host.noop(f"dnf module {module}:{stream} is already enabled")
             return
+        action = "switch-to" if switch and module in enabled_modules else "enable"
         yield StringCommand(
-            "dnf module enable -y",
+            f"dnf module {action} -y",
             QuoteString(f"{module}:{stream}"),
         )
         return
