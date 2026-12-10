@@ -573,6 +573,9 @@ class SSHClient(ParamikoClient):
                     target_config = {"port": cfg["port"]}
                 else:
                     target, target_config = self.derive_shorthand(ssh_config, hops[i + 1])
+                    # The current hop opens this channel, so it needs the next hop's
+                    # real address, not its ssh_config alias (issue #2145).
+                    target = ssh_config.lookup(target).get("hostname", target)
 
                 sock = c.gateway(
                     hostname,
@@ -617,7 +620,7 @@ class SSHClient(ParamikoClient):
         base_config = ssh_config.lookup(hostname)
 
         config = {
-            "port": base_config.get("port", 22),
+            "port": int(base_config.get("port", 22)),
             "username": base_config.get("user"),
         }
         if "connecttimeout" in base_config:

@@ -94,6 +94,28 @@ Host target
     ProxyJump hop
 """
 
+SSH_CONFIG_PROXYJUMP_ALIAS_HOPS = """
+Host first
+    HostName 10.10.10.1
+    User network
+
+Host second
+    HostName 10.20.20.2
+    User network
+
+Host relay
+    HostName 127.0.0.1
+    User core
+    Port 22205
+    ProxyJump network@first,network@second
+
+Host target
+    HostName 127.0.0.1
+    User z
+    Port 13395
+    ProxyJump network@first,network@second,core@relay
+"""
+
 SSH_CONFIG_CONNECTTIMEOUT = """
 Host slowhost
     HostName slow.example.com
@@ -440,7 +462,7 @@ class TestSSHUserConfig(TestCase):
         fake_ssh_connect.assert_called_once_with(
             "127.0.0.1",
             _pyinfra_ssh_config_file="other_file",
-            port="33",
+            port=33,
             sock=None,
             username="nottestuser",
         )
@@ -535,6 +557,35 @@ class TestSSHUserConfig(TestCase):
 
         assert fake_paramiko_connect.call_args_list[1].args == ("127.0.0.1",)
         assert fake_paramiko_connect.call_args_list[1].kwargs["sock"] == "inner-sock"
+
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.open",
+        mock_open(read_data=SSH_CONFIG_PROXYJUMP_ALIAS_HOPS),
+        create=True,
+    )
+    @patch(
+        "pyinfra.connectors.sshuserclient.config.open",
+        mock_open(read_data=SSH_CONFIG_PROXYJUMP_ALIAS_HOPS),
+        create=True,
+    )
+    @patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect")
+    @patch("pyinfra.connectors.sshuserclient.SSHClient.gateway")
+    def test_connect_proxyjump_through_alias_hops(self, fake_gateway, fake_paramiko_connect):
+        """Regression test for #2145: each ProxyJump channel must be opened to the
+        next hop's ``HostName`` and to its ``Port`` as an integer, not to the alias."""
+        client = SSHClient()
+        client.connect("target")
+
+        channel_targets = [call.args[2:4] for call in fake_gateway.call_args_list]
+        assert channel_targets == [
+            ("10.20.20.2", 22),
+            ("127.0.0.1", 22205),
+            # relay's own ProxyJump chain
+            ("10.20.20.2", 22),
+            ("127.0.0.1", 22205),
+            ("127.0.0.1", 13395),
+        ]
+        assert all(type(port) is int for _, port in channel_targets)
 
     @patch("pyinfra.connectors.sshuserclient.client.open", mock_open(), create=True)
     @patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect")
