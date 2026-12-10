@@ -1358,6 +1358,7 @@ def template(
     group: str | None = None,
     mode: int | str | None = None,
     create_remote_dir: bool = True,
+    force: bool = False,
     jinja_env_kwargs: dict[str, Any] | None = None,
     **data,
 ):
@@ -1370,6 +1371,7 @@ def template(
     + group: group to own the files
     + mode: permissions of the files
     + create_remote_dir: create the remote directory if it doesn't exist
+    + force: always upload the generated template file, even if the remote copy matches
     + jinja_env_kwargs: keyword arguments to be passed into the jinja Environment()
 
     ``create_remote_dir``:
@@ -1532,6 +1534,7 @@ def template(
         mode=mode,
         add_deploy_dir=False,
         create_remote_dir=create_remote_dir,
+        force=force,
     )
 
 
