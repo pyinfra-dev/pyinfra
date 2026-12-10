@@ -216,7 +216,12 @@ def packages(
 
 
 @operation()
-def module(module: str, stream: str | None = None, enabled: bool = True):
+def module(
+    module: str,
+    stream: str | None = None,
+    enabled: bool = True,
+    switch: bool = False,
+):
     """
     Manage a dnf module (application stream).
 
@@ -224,14 +229,20 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
     + stream: name of the stream, required when ``enabled=True``, ignored \
               when ``enabled=False``
     + enabled: ``True`` (default) to enable the stream, ``False`` to disable the module
+    + switch: switch to ``stream`` when another stream of the module is enabled, \
+              ignored when ``enabled=False``
 
     Application streams let you install multiple parallel versions of the same
     component. Only one stream of a module can be enabled at a time.
 
     Stream switching:
         ``dnf module enable`` will refuse to switch streams when packages from
-        the currently-active stream are installed. In that case, remove the
-        installed packages (or ``dnf module reset``) before switching.
+        the currently-active stream are installed. Pass ``switch=True`` to run
+        ``dnf module switch-to`` instead, which enables the new stream and moves
+        the installed packages over to it. This replaces installed packages with
+        the versions from the new stream, so it is off by default.
+
+        ``dnf module switch-to`` is not available in dnf5.
 
     **Examples:**
 
@@ -244,6 +255,15 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
             name="Enable PostgreSQL 16 module stream",
             module="postgresql",
             stream="16",
+            _sudo=True,
+        )
+
+        # Switch an already enabled module to another stream
+        dnf.module(
+            name="Switch the PHP module to the remi-8.4 stream",
+            module="php",
+            stream="remi-8.4",
+            switch=True,
             _sudo=True,
         )
 
@@ -263,8 +283,9 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
         if enabled_modules.get(module) == stream:
             host.noop(f"dnf module {module}:{stream} is already enabled")
             return
+        action = "switch-to" if switch and module in enabled_modules else "enable"
         yield StringCommand(
-            "dnf module enable -y",
+            f"dnf module {action} -y",
             QuoteString(f"{module}:{stream}"),
         )
         return
