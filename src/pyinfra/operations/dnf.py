@@ -237,8 +237,12 @@ def module(
 
     Stream switching:
         ``dnf module enable`` will refuse to switch streams when packages from
-        the currently-active stream are installed. In that case, remove the
-        installed packages (or ``dnf module reset``) before switching.
+        the currently-active stream are installed. Pass ``switch=True`` to run
+        ``dnf module switch-to`` instead, which enables the new stream and moves
+        the installed packages over to it. This replaces installed packages with
+        the versions from the new stream, so it is off by default.
+
+        ``dnf module switch-to`` is not available in dnf5.
 
     **Examples:**
 
@@ -251,6 +255,15 @@ def module(
             name="Enable PostgreSQL 16 module stream",
             module="postgresql",
             stream="16",
+            _sudo=True,
+        )
+
+        # Switch an already enabled module to another stream
+        dnf.module(
+            name="Switch the PHP module to the remi-8.4 stream",
+            module="php",
+            stream="remi-8.4",
+            switch=True,
             _sudo=True,
         )
 
