@@ -253,9 +253,9 @@ class File(FactBase[FileDict | Literal[False] | None]):
         return make_formatted_string_command(
             (
                 # only stat if the path exists (file or symlink)
-                "! (test -e {0} || test -L {0} ) || "
-                "( {linux_stat_command} {0} 2> /dev/null || "
-                "{bsd_stat_command} {0} || {ls_command} {0} )"
+                "! {{ test -e {0} || test -L {0}; }} || "
+                "{{ {linux_stat_command} {0} 2> /dev/null || "
+                "{bsd_stat_command} {0} || {ls_command} {0}; }}"
             ),
             path,
             linux_stat_command=LINUX_STAT_COMMAND,
@@ -432,7 +432,7 @@ class HashFileFactBase(FactBaseOptionalStr):
 class Sha1File(HashFileFactBase, digits=40, cmds=["sha1sum", "shasum", "sha1"]):
     """
     Returns a SHA1 hash of a file. Works with both sha1sum and sha1. Returns
-    ``None`` if the file doest not exist.
+    ``None`` if the file does not exist.
     """
 
 
@@ -565,7 +565,7 @@ class FindFilesBase(FactBase):
 
             if size is not None:
                 command.append("-size")
-                command.append(f"{size}c")
+                command.append(f"{parse_size(size)}c")
 
         if maxdepth is not None and "-maxdepth" not in args:
             command.append("-maxdepth")
@@ -686,9 +686,16 @@ class Block(FactBase):
             QuoteString(f"{MISSING}{path}"),
         )
 
+        # markers are passed as arguments and matched literally (not as regexes) so that
+        # characters like ``/`` or ``'`` in them can't break the awk program
         cmd = StringCommand(
-            f"awk '/{end}/{{ f=0}} f; /{start}/{{ f=1}} ' ",
+            'awk \'BEGIN {s=ARGV[2]; e=ARGV[3]; ARGV[2]=ARGV[3]=""} '
+            "index($0, e) {f=0} f; index($0, s) {f=1}' ",
             QuoteString(path),
+            " ",
+            QuoteString(start),
+            " ",
+            QuoteString(end),
             " || ",
             backstop,
             _separator="",

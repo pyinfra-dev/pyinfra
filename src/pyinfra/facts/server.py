@@ -138,12 +138,14 @@ class Uptime(FactBase[int]):
         self._kernel = host.get_fact(Kernel)
         if self._kernel in ("Darwin", "FreeBSD"):
             return "date +%s; sysctl -n kern.boottime | awk '{print $4}' | tr -d ','"
+        if self._kernel == "OpenBSD":
+            return "date +%s; sysctl -n kern.boottime"
 
         return "cut -d. -f1 /proc/uptime"
 
     @override
     def process(self, output: list[str]) -> int:
-        if self._kernel in ("Darwin", "FreeBSD"):
+        if self._kernel in ("Darwin", "FreeBSD", "OpenBSD"):
             return int(output[0]) - int(output[1])
 
         return int(output[0])
@@ -815,7 +817,7 @@ class Users(FactBase):
             "user_name": {
                 "comment": "Full Name",
                 "home": "/home/user_name",
-                "shell": "/bin/bash,
+                "shell": "/bin/bash",
                 "group": "main_user_group",
                 "groups": [
                     "other",

@@ -1,3 +1,58 @@
+# v3.11.3
+
+Core:
+
+- api: preserve deploy function return types in @deploy (#2105) (@orshih6)
+
+Operations/facts:
+
+- operations.apt: look up the package itself as well as its providers (#2107) (@TohruSu)
+- operations.git: compare config keys the way git normalises them (#2110) (@orshih6)
+- operations.files: clear a directory's setgid when files.directory sets a numeric mode (#2117) (@susheelg1197)
+- operations.apt: skip the provider lookup for installed packages (#2115) (@TohruSu)
+- operations.files: raise when a put time reference file is missing (#2127) (@itzzdev09)
+
+Connectors:
+
+- connectors: don't truncate the local file when get_file fails (#2123) (@qianeric-backup)
+
+CLI:
+
+- cli: report a --data value without "=" as a usage error (#2121) (@qianeric-backup)
+
+Docs/meta:
+
+- docs: fix deb.DebPackage example in facts.md (#2129) (@samuelmalpin)
+
+# v3.11.2
+
+Core:
+
+- api: declare `FactBase.command` as a method to prevent `ty` errors (#2074) (@karlicoss)
+
+Operations/facts:
+
+- operations.apt: idempotency for virtual packages (#2010) (@wowi42)
+
+Connectors:
+
+- connectors.ssh: allow including the same ssh config file more than once (#2076)
+- connectors: add Docker image tag option (#2062) (@wowi42)
+- connectors.local: fragile sudo handling resulting in faillocks and premature errors. (#1689) (@Dexmachi)
+
+CLI:
+
+- cli: allow Cyclopts 5 (#2077) (@wowi42)
+
+Docs/meta:
+
+- ci: check operation argument collisions (#2061) (@wowi42)
+- ci: remove macOS 15 from CI (#2079) (@wowi42)
+
+Other:
+
+- fix: define __all__ for the public API packages (#2058) (@SparkDrago05)
+
 # v3.11.1
 
 Core:

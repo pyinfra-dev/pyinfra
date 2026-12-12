@@ -26,7 +26,7 @@ def agent(server: str | None = None, port: int | None = None):
         # 0=no changes or 2=changes applied
         puppet.agent(
             name="Run the puppet agent",
-            success_exit_codes=[0, 2],
+            _success_exit_codes=[0, 2],
         )
 
     """

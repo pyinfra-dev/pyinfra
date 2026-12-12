@@ -118,4 +118,4 @@ Some good next documentation pages:
 - [Using the CLI](cli.md) - detailed CLI usage
 - [Frequently Asked Questions](faq.md)
 
-Or, if you prefer to dive right in and learn from real examples, see [the `pyinfra-examples`](https://github.com/pyinfra-dev/pyinfra-examples) repository. 
+Or, if you prefer to dive right in and learn from real examples, see [the `pyinfra-examples`](https://github.com/pyinfra-dev/pyinfra-examples) repository.

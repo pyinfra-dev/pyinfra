@@ -42,6 +42,16 @@ def extract_callable_datas(
         yield data
 
 
+def _condition_list(
+    conditions: list[Callable[[], bool]] | Callable[[], bool] | None,
+) -> list[Callable[[], bool]]:
+    if conditions is None:
+        return []
+    if callable(conditions):
+        return [conditions]
+    return list(conditions)
+
+
 class HostData:
     """
     Combines multiple AttrData's to search for attributes.
@@ -265,10 +275,9 @@ class Host:
 
         # Combine any old _ifs with the new ones
         if old_deploy_kwargs and kwargs:
-            old_ifs = old_deploy_kwargs["_if"]
-            new_ifs = kwargs["_if"]
-            if old_ifs and new_ifs:
-                kwargs["_if"] = old_ifs + new_ifs
+            old_ifs = _condition_list(old_deploy_kwargs.get("_if"))
+            if old_ifs:
+                kwargs["_if"] = old_ifs + _condition_list(kwargs.get("_if"))
 
         # Set the new values
         self.current_deploy_name = name
@@ -299,15 +308,18 @@ class Host:
             )
 
     @memoize
-    def _get_temp_directory(self):
+    def _get_temp_directory(self) -> str:
         temp_directory = self.state.config.TEMP_DIR
 
         if temp_directory is None:
-            # Unfortunate, but very hard to avoid, circular dependency, this method is memoized so
-            # performance isn't a concern.
+            # Local import avoids a circular dependency with the server fact module.
             from pyinfra.facts.server import TmpDir
 
-            temp_directory = self.get_fact(TmpDir)
+            # Temp files cross the privilege boundary (eg uploads are written by the SSH
+            # user then copied w/sudo), so resolve as the connecting user, not the calling op.
+            temp_directory = self.get_fact(
+                TmpDir, _sudo=False, _su_user=None, _doas=False, _dzdo=False
+            )
 
         if not temp_directory:
             temp_directory = self.state.config.DEFAULT_TEMP_DIR
