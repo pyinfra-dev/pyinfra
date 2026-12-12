@@ -56,3 +56,35 @@ def test_include_glob_lexical_order(tmp_path):
             options = asyncssh.SSHClientConnectionOptions(host="target", config=config)
 
     assert options.username == "first"
+
+
+def test_string_config_path(tmp_path):
+    included = tmp_path / "included"
+    included.write_text("Host target\n User included\n", encoding="utf-8")
+    config_file = tmp_path / "config"
+    config_file.write_text("Include included\n", encoding="utf-8")
+
+    with expand_ssh_config(str(config_file)) as config:
+        options = asyncssh.SSHClientConnectionOptions(host="target", config=config)
+
+    assert options.username == "included"
+
+
+def test_default_config_path_with_nested_include(tmp_path):
+    config_dir = tmp_path / ".ssh"
+    nested = config_dir / "nested"
+    nested.mkdir(parents=True)
+    default_config = config_dir / "config"
+    default_config.write_text("Include nested/first.conf\n", encoding="utf-8")
+    (nested / "first.conf").write_text(
+        "Include second.conf\nHost target\n User first\n",
+        encoding="utf-8",
+    )
+    (nested / "second.conf").write_text("Host target\n Port 2222\n", encoding="utf-8")
+
+    with patch("pyinfra.connectors.ssh_util.DEFAULT_SSH_CONFIG_FILE", str(default_config)):
+        with expand_ssh_config(()) as config:
+            options = asyncssh.SSHClientConnectionOptions(host="target", config=config)
+
+    assert options.username == "first"
+    assert options.port == 2222

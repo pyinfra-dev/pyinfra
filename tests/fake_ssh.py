@@ -6,6 +6,7 @@ on top of it, without any network access.
 from __future__ import annotations
 
 import asyncio
+import os
 from inspect import isclass
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase, TestCase, mock
@@ -222,6 +223,7 @@ class PatchSSHTestCase(TestCase):
             ),
             ("pyinfra.connectors.ssh_util.read_private_key", self.fake_ssh.read_private_key),
             ("pyinfra.connectors.ssh_util.read_certificate", self.fake_ssh.read_certificate),
+            ("pyinfra.connectors.ssh_util.DEFAULT_SSH_CONFIG_FILE", os.devnull),
         ):
             patcher = mock.patch(target, replacement)
             patcher.start()
