@@ -5,6 +5,7 @@ import shlex
 from collections.abc import Iterator
 from contextlib import contextmanager
 from getpass import getpass
+from os import PathLike
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from pyinfra.api.state import State
 
 KeyWithCertificate = tuple[SSHKey, SSHCertificate | None]
+DEFAULT_SSH_CONFIG_FILE = "~/.ssh/config"
 
 
 def raise_connect_error(host: Host, message, data):
@@ -81,13 +83,21 @@ def _expand_ssh_config_file(path: Path, parents: tuple[Path, ...] = ()) -> tuple
 def expand_ssh_config(config_paths: Any) -> Iterator[Any]:
     """Expand Include directives while AsyncSSH loads the temporary config files."""
 
-    if not isinstance(config_paths, list) or not config_paths:
+    paths: list[Any]
+    if config_paths == ():
+        paths = [DEFAULT_SSH_CONFIG_FILE]
+    elif isinstance(config_paths, (str, PathLike)):
+        paths = [config_paths]
+    elif isinstance(config_paths, (list, tuple)) and config_paths:
+        paths = list(config_paths)
+    else:
         yield config_paths
         return
 
+    expanded_any = False
     with TemporaryDirectory(prefix="pyinfra-ssh-config-") as temp_dir:
         expanded_paths = []
-        for index, config_path in enumerate(config_paths):
+        for index, config_path in enumerate(paths):
             path = Path(config_path).expanduser()
             if not path.is_file():
                 expanded_paths.append(config_path)
@@ -98,11 +108,15 @@ def expand_ssh_config(config_paths: Any) -> Iterator[Any]:
                 expanded_paths.append(config_path)
                 continue
 
+            expanded_any = True
             expanded_path = Path(temp_dir) / f"config-{index}"
             expanded_path.write_text("".join(lines), encoding="utf-8")
             expanded_paths.append(str(expanded_path))
 
-        yield expanded_paths
+        if expanded_any:
+            yield expanded_paths
+        else:
+            yield config_paths
 
 
 def _needs_passphrase(e: KeyImportError) -> bool:
