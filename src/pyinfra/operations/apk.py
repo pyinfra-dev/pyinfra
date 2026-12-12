@@ -57,7 +57,7 @@ def packages(
     + latest: whether to upgrade packages without a specified version
     + update: run ``apk update`` before installing packages
     + upgrade: run ``apk upgrade`` before installing packages
-    + allow_untrusted: allow installing packages with untrusted or missing signatures
+    + allow_untrusted: pass ``--allow-untrusted`` to apk, disabling package signature verification
 
     Versions:
         Package versions can be pinned like apk: ``<pkg>=<version>``.
