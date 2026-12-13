@@ -372,6 +372,8 @@ def get_host_keys(filenames):
 
 def _copy_host_keys(host_keys: HostKeys) -> HostKeys:
     copied_host_keys = HostKeys()
+    # Copy Paramiko's private entries directly to preserve their order and keep
+    # distinct plain and hashed records that a hostname lookup may combine.
     copied_host_keys._entries = [  # type: ignore[attr-defined]
         HostKeyEntry(list(entry.hostnames or []), entry.key)
         for entry in host_keys._entries  # type: ignore[attr-defined]
@@ -429,6 +431,7 @@ class HostKeyAliasHostKeys(HostKeys):
     @override
     def lookup(self, hostname):
         if hostname == self._server_hostkey_name:
+            # Look up the host key by HostKeyAlias, without falling back to the connection name.
             hostname = self._host_key_alias
         return super().lookup(hostname)
 
@@ -453,6 +456,7 @@ class HostKeyAliasHostKeys(HostKeys):
 
             if any(entry_hostname.startswith("|1|") for entry_hostname in entry_hostnames):
                 for hostname in plain_hostnames:
+                    # Reuse Paramiko's private matcher to keep its hashed-name semantics.
                     if HostKeys._hostname_matches(  # type: ignore[attr-defined]
                         self, hostname, entry
                     ):
