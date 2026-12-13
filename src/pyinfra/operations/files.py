@@ -158,10 +158,12 @@ def download(
     # download if old
     else:
         if cache_time:
-            # Time on files is not tz-aware, and will be the same tz as the server's time,
-            # so we can safely remove the tzinfo from the Date fact before comparison.
+            server_date = host.get_fact(Date)
+            server_date_utc = (
+                server_date.astimezone(timezone.utc) if server_date.tzinfo else server_date
+            )
             try:
-                ctime = host.get_fact(Date).replace(tzinfo=None) - timedelta(
+                ctime = server_date_utc.replace(tzinfo=None) - timedelta(
                     seconds=cache_time,
                 )
             except OverflowError:
