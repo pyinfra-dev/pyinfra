@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pyinfra import host
 from pyinfra.api import operation
-from pyinfra.facts.pacman import PacmanPackages, PacmanUnpackGroup
+from pyinfra.facts.pacman import PacmanInstalledGroups, PacmanPackages, PacmanUnpackGroup
 
 from .util.packaging import ensure_packages
 
@@ -50,6 +50,8 @@ def packages(
     + update: run ``pacman -Sy`` before installing packages
     + upgrade: run ``pacman -Su`` before installing packages
 
+    Removals match installed package names or local groups, not virtual package aliases.
+
     Versions:
         Package versions can be pinned like pacman: ``<pkg>=<version>``.
 
@@ -71,12 +73,21 @@ def packages(
     if upgrade:
         yield from _upgrade()
 
+    installed_packages = host.get_fact(PacmanPackages)
+
+    def expand_package(package: str) -> list[str | list[str]]:
+        if present:
+            return host.get_fact(PacmanUnpackGroup, package=package)
+        if package in installed_packages:
+            return []
+        return host.get_fact(PacmanInstalledGroups).get(package, [])
+
     yield from ensure_packages(
         host,
         packages,
-        host.get_fact(PacmanPackages),
+        installed_packages,
         present,
         install_command="pacman --noconfirm -S",
         uninstall_command="pacman --noconfirm -R",
-        expand_package_fact=lambda package: host.get_fact(PacmanUnpackGroup, package=package),
+        expand_package_fact=expand_package,
     )
