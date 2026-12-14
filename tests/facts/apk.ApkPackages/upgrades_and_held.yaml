@@ -5,6 +5,7 @@ output: |
   curl-8.5.0-r0 x86_64 {curl} (MIT) [installed]
   musl-1.2.5-r10 x86_64 {musl} (MIT) [installed]
   vim-9.1.0-r0 x86_64 {vim} (Vim) [installed]
+  swconfig-12 x86_64 {swconfig} (GPL-2.0) [installed]
   __pyinfra_apk_upgradeable__
   Installed:                                Available:
   busybox-1.37.0-r19                      < 1.37.0-r21
@@ -37,3 +38,8 @@ fact:
     installed_versions: ["9.1.0-r0"]
     available_version: "9.1.1-r0"
     status: held
+  swconfig:
+    name: swconfig
+    installed_versions: ["12"]
+    available_version: null
+    status: installed

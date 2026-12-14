@@ -10,9 +10,12 @@ Gather the information provided by
 
 from pyinfra.facts.openwrt.opkg import (
     OpkgConf as OpenWrtConf,
+    OpkgConfInfo as OpkgConfInfo,
     OpkgFeeds as OpenWrtFeeds,
+    OpkgFeedInfo as OpkgFeedInfo,
     OpkgInstallableArchitectures as OpenWrtInstallableArchitectures,
     OpkgPackages as OpenWrtPackages,
+    OpkgPkgUpgradeInfo as OpkgPkgUpgradeInfo,
     OpkgUpgradeablePackages as OpenWrtUpgradeablePackages,
 )
 

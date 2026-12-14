@@ -8,9 +8,8 @@ from pyinfra.api import FactBase
 
 from .util.packages import PackageInfo, build_package_map
 
-# Source: https://superuser.com/a/1472405
-# Modified to return version and release inside a single group and removed extra capturing groups
-APK_REGEX = r"(.+)-([^-]+-r[^-]+) \S+ \{\S+\} \(.+?\)"
+# APK versions begin with a digit and may omit the release suffix (e.g. swconfig-12).
+APK_REGEX = re.compile(r"^(\S+)-(\d[^\s-]*(?:-r\d+)?)\s")
 APK_UPGRADEABLE_REGEX = re.compile(r"^(.+)-(\d\S*)\s+<\s+(\S+)$")
 APK_WORLD_PIN_REGEX = re.compile(r"^([^=~<>\s]+)[=~<>]")
 
@@ -69,7 +68,7 @@ class ApkPackages(FactBase[dict[str, PackageInfo]]):
                 continue
 
             if section == "installed":
-                match = re.match(APK_REGEX, line)
+                match = APK_REGEX.match(stripped_line)
                 if match:
                     installed.setdefault(match.group(1), set()).add(match.group(2))
             elif section == "upgradeable":

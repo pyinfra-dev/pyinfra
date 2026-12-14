@@ -1,5 +1,5 @@
 """
-Manage packages on OpenWrt using ``apk`` or ``opkg`` depending on the release.
+Manage packages on OpenWrt using ``apk`` or ``opkg`` according to the installed package manager.
 
 See https://openwrt.org/docs/guide-user/additional-software/apk and
 https://openwrt.org/docs/guide-user/additional-software/opkg.
@@ -48,7 +48,7 @@ def packages(
     update: bool = False,
 ):
     """
-    Add/remove/update packages using ``apk`` or ``opkg``  depending on the OpenWrt release.
+    Add/remove/update packages using ``apk`` or ``opkg`` depending on the installed package manager.
 
     + packages: package or list of packages to ensure
     + present: whether the package(s) should be installed or removed (default ``True``).

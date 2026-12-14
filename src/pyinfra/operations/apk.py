@@ -27,13 +27,11 @@ def upgrade(available: bool = False, allow_untrusted: bool = False):
     + available: force all packages to be upgraded (recommended on whole Alpine version upgrades)
     + allow_untrusted: pass ``--allow-untrusted`` to apk, disabling package signature verification
 
-    Noops when no installed package has an upgrade available.
+    With ``available=True``, always run apk to allow repository downgrades.
     """
 
-    current_packages = _get_apk_packages()
-
-    if not any(
-        package.status is PackageStatus.UPGRADEABLE for package in current_packages.values()
+    if not available and not any(
+        package.status is PackageStatus.UPGRADEABLE for package in _get_apk_packages().values()
     ):
         host.noop("all packages are up to date")
         return
@@ -82,8 +80,9 @@ def packages(
     + upgrade: run ``apk upgrade`` when upgrades are available before installing packages
     + allow_untrusted: pass ``--allow-untrusted`` to apk, disabling package signature verification
 
-    Packages with version constraints in ``/etc/apk/world`` are unchanged when
-    ``present=True``, including with ``latest=True``. Explicit removal is still allowed.
+    With a versionless request, packages constrained in ``/etc/apk/world`` are
+    kept at their installed version, including with ``latest=True``. Requesting
+    a different explicit version replaces the pin. Explicit removal is also allowed.
 
     Versions:
         Package versions can be pinned like apk: ``<pkg>=<version>``.

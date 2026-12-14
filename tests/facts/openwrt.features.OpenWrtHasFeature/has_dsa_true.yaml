@@ -1,0 +1,4 @@
+arg: [has_dsa]
+command: test -r /etc/openwrt_release && if ls /sys/class/net/*/dsa/tagging >/dev/null 2>&1; then echo true; else echo false; fi
+output: ["true"]
+fact: true
