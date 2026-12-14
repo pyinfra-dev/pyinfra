@@ -72,6 +72,7 @@ from .util import files as file_utils
 from .util.files import (
     MetadataTimeField,
     adjust_regex,
+    apply_symbolic_mode,
     ensure_mode_int,
     generate_color_diff,
     get_timestamp,
@@ -157,10 +158,12 @@ def download(
     # download if old
     else:
         if cache_time:
-            # Time on files is not tz-aware, and will be the same tz as the server's time,
-            # so we can safely remove the tzinfo from the Date fact before comparison.
+            server_date = host.get_fact(Date)
+            server_date_utc = (
+                server_date.astimezone(timezone.utc) if server_date.tzinfo else server_date
+            )
             try:
-                ctime = host.get_fact(Date).replace(tzinfo=None) - timedelta(
+                ctime = server_date_utc.replace(tzinfo=None) - timedelta(
                     seconds=cache_time,
                 )
             except OverflowError:
@@ -1019,7 +1022,7 @@ def _canonicalize_timespec(field: MetadataTimeField, local_file, timespec):
                         assert ref_file["mtime"] is not None
                         return ref_file["mtime"].replace(tzinfo=timezone.utc)
                 else:
-                    ValueError(f"Bad argument for `timesspec`: {timespec}")
+                    raise ValueError(f"Bad argument for `timespec`: {timespec}")
 
 
 # returns True for a visible difference in the second field between the datetime values
@@ -1871,6 +1874,26 @@ def file(
             host.noop(f"file {path} already exists")
 
 
+def _directory_chmod_mode(current_mode: int | str | None, mode: int | str) -> int | str:
+    """
+    GNU chmod keeps a directory's setuid and setgid bits when given a numeric
+    mode such as ``755``; only an extra leading zero (``00755``) clears them.
+    So when the directory has either bit and the wanted numeric mode has
+    neither, write the mode that way, or the bits stay and every run changes
+    the directory again. Other chmods (BSD, busybox) read ``00755`` as ``755``.
+    """
+
+    special_bits = 6  # setuid (4) and setgid (2): the thousands digit
+    if (
+        isinstance(current_mode, int)
+        and isinstance(mode, int)
+        and (current_mode // 1000) & special_bits
+        and not (mode // 1000) & special_bits
+    ):
+        return f"0{mode:04d}"
+    return mode
+
+
 @operation()
 def directory(
     path: str,
@@ -1966,10 +1989,23 @@ def directory(
         if _no_check_owner_mode:
             return
 
+        # Skip a symbolic mode (eg "g+w") that wouldn't change the directory. Not
+        # when recursive, as files inside could still need it.
+        if (
+            not recursive
+            and isinstance(mode, str)
+            and apply_symbolic_mode(info["mode"], mode) == info["mode"]
+        ):
+            mode = None
+
         changed = False
 
         if mode and (not info or info["mode"] != mode):
-            yield file_utils.chmod(path, mode, recursive=recursive)
+            yield file_utils.chmod(
+                path,
+                _directory_chmod_mode(info["mode"], mode),
+                recursive=recursive,
+            )
             changed = True
 
         if (user and info["user"] != user) or (group and info["group"] != group):
@@ -2260,14 +2296,17 @@ def block(
                 not all(lines[0] == lines[1] for lines in zip(content, current, strict=True))
             ):  # marked_block found but text is different
                 prog = (
-                    'awk \'BEGIN {{f=1; x=ARGV[2]; ARGV[2]=""}}'
-                    f"/{mark_1}/ {{print; print x; f=0}} /{mark_2}/ {{print; f=1; next}} f'"
+                    "awk 'BEGIN {f=1; x=ARGV[2]; s=ARGV[3]; e=ARGV[4]; "
+                    'ARGV[2]=ARGV[3]=ARGV[4]=""} '
+                    "index($0, s) {print; print x; f=0} index($0, e) {print; f=1; next} f'"
                 )
                 cmd = StringCommand(
                     out_prep,
                     prog,
                     q_path,
                     QuoteString(block_content),
+                    QuoteString(mark_1),
+                    QuoteString(mark_2),
                     '> "$OUT"',
                     real_out,
                 )
@@ -2284,8 +2323,19 @@ def block(
         elif current == []:
             host.noop("no remove required: markers not found")
         else:
-            cmd = StringCommand(f"awk '/{mark_1}/,/{mark_2}/ {{next}} 1'")
-            yield StringCommand(out_prep, cmd, q_path, "> $OUT", real_out)
+            prog = (
+                'awk \'BEGIN {s=ARGV[2]; e=ARGV[3]; ARGV[2]=ARGV[3]=""} '
+                "index($0, s), index($0, e) {next} 1'"
+            )
+            yield StringCommand(
+                out_prep,
+                prog,
+                q_path,
+                QuoteString(mark_1),
+                QuoteString(mark_2),
+                "> $OUT",
+                real_out,
+            )
 
 
 _TAR_FORMATS = {
@@ -2313,7 +2363,13 @@ def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
     return None
 
 
-@operation()
+@operation(
+    is_idempotent=False,
+    idempotent_notice=(
+        "This operation will always extract the archive unless the ``creates`` "
+        "argument is provided."
+    ),
+)
 def unarchive(
     src: str,
     dest: str,

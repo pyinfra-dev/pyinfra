@@ -125,3 +125,22 @@ class TestDeploysApi(PatchSSHTestCase):
         assert state.ops[somehost][third_op_hash].operation_meta._commands == [
             StringCommand("echo second command"),
         ]
+
+    def test_nested_host_conditions_are_combined(self):
+        inventory = make_inventory()
+        State(inventory, Config())
+        host = inventory.get_host("somehost")
+
+        def outer():
+            return True
+
+        def inner():
+            return True
+
+        with host.when(outer):
+            with host.arguments(_sudo=True):
+                assert host.current_deploy_kwargs == {"_sudo": True, "_if": [outer]}
+
+        with host.arguments(_if=outer):
+            with host.when(inner):
+                assert host.current_deploy_kwargs["_if"] == [outer, inner]

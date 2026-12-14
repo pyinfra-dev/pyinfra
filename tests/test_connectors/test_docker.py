@@ -1,5 +1,7 @@
 import shlex
+from pathlib import Path
 from subprocess import PIPE
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import MagicMock, mock_open, patch
 
@@ -402,6 +404,54 @@ def fake_podman_shell(command, splitlines=None):
 @patch("pyinfra.connectors.docker.open", mock_open(read_data="test!"), create=True)
 @patch("pyinfra.api.util.open", mock_open(read_data="test!"), create=True)
 class TestPodmanConnector(TestContainerConnector):
+    __test__ = True
+    cli_cmd = "podman"
+    connector_name = "podman"
+
+
+class TestContainerConnectorGetFileFailure(TestCase):
+    __test__ = False  # template, like TestContainerConnector
+
+    cli_cmd = "docker"
+    connector_name = "docker"
+
+    def setUp(self):
+        self.fake_popen_patch = patch("pyinfra.connectors.util.Popen")
+        self.fake_popen_mock = self.fake_popen_patch.start()
+
+        fake_shell = fake_docker_shell if self.cli_cmd == "docker" else fake_podman_shell
+        self.shell_patch = patch("pyinfra.connectors.docker.local.shell", fake_shell)
+        self.shell_patch.start()
+
+    def tearDown(self):
+        self.shell_patch.stop()
+        self.fake_popen_patch.stop()
+
+    def test_get_file_failure_leaves_local_file_alone(self):
+        inventory = make_inventory(hosts=(f"@{self.connector_name}/not-an-image",))
+        State(inventory, Config())
+        host = inventory.get_host(f"@{self.connector_name}/not-an-image")
+        host.connect()
+
+        self.fake_popen_mock.return_value = MagicMock(returncode=1)
+
+        with TemporaryDirectory() as temp_dir:
+            local_file = Path(temp_dir) / "existing-file"
+            local_file.write_bytes(b"do not truncate me")
+
+            with self.assertRaises(IOError):
+                host.get_file("not-a-file", str(local_file))
+
+            assert local_file.read_bytes() == b"do not truncate me"
+
+
+class TestDockerConnectorGetFileFailure(TestContainerConnectorGetFileFailure):
+    __test__ = True
+    cli_cmd = "docker"
+    connector_name = "docker"
+
+
+class TestPodmanConnectorGetFileFailure(TestContainerConnectorGetFileFailure):
     __test__ = True
     cli_cmd = "podman"
     connector_name = "podman"

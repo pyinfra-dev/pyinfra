@@ -29,9 +29,8 @@ class FakeInvoke:
         result = FakeInvokeResult()
 
         try:
-            cmd = [environ["SHELL"], cmd]
             try:
-                code = check_call(cmd)
+                code = check_call(cmd, shell=True, executable=environ["SHELL"])
             except CalledProcessError as e:
                 code = e.returncode
             result.ok = code == 0

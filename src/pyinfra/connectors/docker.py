@@ -337,6 +337,9 @@ class DockerConnector(BaseConnector):
                 print_input=print_input,
             )
 
+            if not status:
+                raise OSError(output.stderr)
+
             # Load the temporary file and write it to our file or IO object
             with open(temp_filename, "rb") as temp_f:
                 with get_file_io(filename_or_io, "wb") as file_io:
@@ -345,9 +348,6 @@ class DockerConnector(BaseConnector):
         finally:
             os.close(fd)
             os.remove(temp_filename)
-
-        if not status:
-            raise OSError(output.stderr)
 
         if print_output:
             echo(

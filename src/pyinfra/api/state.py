@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 # Work out the max parallel we can achieve with the open files limit of the user/process,
 # take 10 for opening Python files and /3 for ~3 files per host during op runs.
-# See: https://github.com/Fizzadar/pyinfra/issues/44
+# See: https://github.com/pyinfra-dev/pyinfra/issues/44
 try:
     from resource import RLIMIT_NOFILE, getrlimit
 
