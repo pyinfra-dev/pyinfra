@@ -2361,7 +2361,13 @@ def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
     return None
 
 
-@operation()
+@operation(
+    is_idempotent=False,
+    idempotent_notice=(
+        "This operation will always extract the archive unless the ``creates`` "
+        "argument is provided."
+    ),
+)
 def unarchive(
     src: str,
     dest: str,
