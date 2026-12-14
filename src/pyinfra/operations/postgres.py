@@ -101,8 +101,8 @@ def role(
 
     .. code:: python
 
-        from pyinfra.operations import postgresql
-        postgresql.role(
+        from pyinfra.operations import postgres
+        postgres.role(
             name="Create the pyinfra PostgreSQL role",
             role="pyinfra",
             password="somepassword",
@@ -260,7 +260,7 @@ def database(
 
     .. code:: python
 
-        postgresql.database(
+        postgres.database(
             name="Create the pyinfra_stuff database",
             database="pyinfra_stuff",
             owner="pyinfra",
@@ -379,10 +379,10 @@ def dump(
 
     .. code:: python
 
-        postgresql.dump(
+        postgres.dump(
             name="Dump the pyinfra_stuff database",
             dest="/tmp/pyinfra_stuff.dump",
-            sudo_user="postgres",
+            _sudo_user="postgres",
         )
 
     """
@@ -421,10 +421,10 @@ def load(
 
     .. code:: python
 
-        postgresql.load(
+        postgres.load(
             name="Import the pyinfra_stuff dump into pyinfra_stuff_copy",
             src="/tmp/pyinfra_stuff.dump",
-            sudo_user="postgres",
+            _sudo_user="postgres",
         )
 
     """
