@@ -1,0 +1,4 @@
+args:
+  - [null]
+commands: []
+noop_description: empty package list provided to openwrt.packages
