@@ -1,0 +1,10 @@
+args:
+  - [cron]
+kwargs:
+  present: false
+facts:
+  pacman.PacmanPackages:
+    cronie: ['1.7.2-2']
+  pacman.PacmanInstalledGroups: {}
+commands: []
+noop_description: package cron is not installed
