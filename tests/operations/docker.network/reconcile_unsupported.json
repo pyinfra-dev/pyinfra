@@ -1,0 +1,4 @@
+{
+    "kwargs": {"network": "app", "driver": "bridge", "internal": true, "reconcile_config": true, "subnet": "10.0.0.0/24"},
+    "exception": {"name": "OperationError", "message": "network reconciliation supports only present internal bridge networks"}
+}

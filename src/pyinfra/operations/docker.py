@@ -6,6 +6,8 @@ as inventory directly.
 
 from __future__ import annotations
 
+import shlex
+
 from pyinfra import host
 from pyinfra.api import HiddenValue, OperationError, QuoteString, StringCommand, operation
 from pyinfra.facts.docker import (
@@ -13,6 +15,7 @@ from pyinfra.facts.docker import (
     DockerContainer,
     DockerImage,
     DockerNetwork,
+    DockerNetworks,
     DockerPlugin,
     DockerVolume,
 )
@@ -488,6 +491,8 @@ def network(
     ingress: bool = False,
     attachable: bool = False,
     present: bool = True,
+    internal: bool = False,
+    reconcile_config: bool = False,
 ):
     """
     Manage docker networks
@@ -506,6 +511,17 @@ def network(
     + ingress: Create swarm routing-mesh network
     + attachable: Enable manual container attachment
     + present: whether the Docker network should exist
+    + internal: restrict external connectivity for the network
+
+    + reconcile_config: recreate an internal bridge network if its explicitly specified options differ
+
+    By default, existing networks are not reconfigured when their options differ.
+    With ``reconcile_config=True``, a changed network is recreated and its connected
+    containers are disconnected and reconnected. This interrupts connectivity.
+    Reconciliation only supports internal bridge networks without explicit IPAM or
+    scope options and rejects endpoints with custom IPs, aliases, links or driver options.
+    Recreating the network can change automatically assigned addresses and loses
+    unspecified network options and labels. Failures can leave endpoints disconnected.
 
     **Examples:**
 
@@ -518,7 +534,87 @@ def network(
             present=True,
         )
     """
-    existent_network = host.get_fact(DockerNetwork, object_id=network)
+    attached = []
+    if reconcile_config:
+        if (
+            not present
+            or driver != "bridge"
+            or not internal
+            or any(
+                (
+                    gateway,
+                    ip_range,
+                    ipam_driver,
+                    subnet,
+                    scope,
+                    aux_addresses,
+                    ipam_opts,
+                    ingress,
+                    attachable,
+                )
+            )
+        ):
+            raise OperationError(
+                "network reconciliation supports only present internal bridge networks"
+            )
+        requested_options: dict[str, str] = {}
+        requested_labels: dict[str, str] = {}
+        for entries, target in ((opts or [], requested_options), (labels or [], requested_labels)):
+            for entry in entries:
+                key, separator, value = entry.partition("=")
+                if not separator or not key:
+                    raise OperationError(
+                        "network reconciliation requires KEY=VALUE options and labels"
+                    )
+                target[key] = value
+        all_networks = host.get_fact(DockerNetworks)
+        if all_networks is None:
+            raise OperationError("Could not inspect Docker networks")
+        current = next((item for item in all_networks if item["Name"] == network), None)
+        existent_network = [current] if current else None
+        if current:
+            options = current.get("Options") or {}
+            existing_labels = current.get("Labels") or {}
+            changed = (
+                current["Driver"] != driver
+                or not current.get("Internal", False)
+                or current.get("EnableIPv6", False)
+                or any(options.get(key) != value for key, value in requested_options.items())
+                or any(existing_labels.get(key) != value for key, value in requested_labels.items())
+            )
+            if changed:
+                attached = [
+                    endpoint["Name"] for endpoint in (current.get("Containers") or {}).values()
+                ]
+                for container in attached:
+                    info = host.get_fact(DockerContainer, object_id=shlex.quote(container))
+                    if not info:
+                        raise OperationError(f"Could not inspect connected container {container}")
+                    endpoint = info[0].get("NetworkSettings", {}).get("Networks", {}).get(network)
+                    if endpoint is None:
+                        raise OperationError(
+                            f"Could not inspect endpoint for container {container}"
+                        )
+                    default_aliases = {container, info[0].get("Id", "")[:12]}
+                    if (
+                        endpoint.get("IPAMConfig")
+                        or endpoint.get("Links")
+                        or endpoint.get("DriverOpts")
+                        or set(endpoint.get("Aliases") or ()) - default_aliases
+                    ):
+                        raise OperationError(
+                            f"Network endpoint for {container} has custom configuration"
+                        )
+                for container in attached:
+                    yield StringCommand(
+                        "docker network disconnect --force",
+                        QuoteString(network),
+                        QuoteString(container),
+                    )
+                yield StringCommand("docker network rm", QuoteString(network))
+                existent_network = None
+    else:
+        existent_network = host.get_fact(DockerNetwork, object_id=network)
 
     if present:
         if existent_network:
@@ -541,8 +637,13 @@ def network(
             labels=labels,
             ingress=ingress,
             attachable=attachable,
+            internal=internal,
             present=present,
         )
+        for container in attached:
+            yield StringCommand(
+                "docker network connect", QuoteString(network), QuoteString(container)
+            )
 
     else:
         if existent_network is None:

@@ -1,0 +1,5 @@
+{
+    "kwargs": {"network": "app", "driver": "bridge", "internal": true, "reconcile_config": true},
+    "facts": {"docker.DockerNetworks": []},
+    "commands": ["docker network create app -d bridge --internal"]
+}

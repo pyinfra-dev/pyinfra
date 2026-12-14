@@ -1,0 +1,8 @@
+{
+    "kwargs": {"network": "app", "driver": "bridge", "internal": true, "reconcile_config": true},
+    "facts": {
+        "docker.DockerNetworks": [{"Name": "app", "Driver": "bridge", "Internal": false, "Containers": {"id": {"Name": "web"}}}],
+        "docker.DockerContainer": {"object_id=web": []}
+    },
+    "exception": {"name": "OperationError", "message": "Could not inspect connected container web"}
+}
