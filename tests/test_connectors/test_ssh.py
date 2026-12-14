@@ -654,8 +654,10 @@ class TestSSHConnector(TestCase):
         first_fake_stdout = mock.MagicMock()
         second_fake_stdout = mock.MagicMock()
         third_fake_stdout = mock.MagicMock()
+        probe_fake_stdout = mock.MagicMock()
 
         first_fake_stdout.__iter__.return_value = ["sudo: a password is required\r"]
+        probe_fake_stdout.__iter__.return_value = ["sudo: a password is required"]
         second_fake_stdout.__iter__.return_value = ["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"]
 
         fake_ssh.exec_command.side_effect = [
@@ -664,6 +666,11 @@ class TestSSHConnector(TestCase):
                 first_fake_stdout,
                 mock.MagicMock(),
             ),  # command w/o sudo password
+            (
+                mock.MagicMock(),
+                probe_fake_stdout,
+                mock.MagicMock(),
+            ),  # C locale sudo password probe
             (
                 mock.MagicMock(),
                 second_fake_stdout,
@@ -686,6 +693,7 @@ class TestSSHConnector(TestCase):
 
         command = "echo Šablony"
         first_fake_stdout.channel.recv_exit_status.return_value = 1
+        probe_fake_stdout.channel.recv_exit_status.return_value = 0
         second_fake_stdout.channel.recv_exit_status.return_value = 0
         third_fake_stdout.channel.recv_exit_status.return_value = 0
 
@@ -696,6 +704,9 @@ class TestSSHConnector(TestCase):
         assert status is True
 
         fake_ssh.exec_command.assert_any_call(("sudo -H -n sh -c 'echo Šablony'"), get_pty=False)
+        fake_ssh.exec_command.assert_any_call(
+            "sh -c 'env LC_ALL=C sudo -n true || true'", get_pty=False
+        )
 
         fake_ssh.exec_command.assert_called_with(
             (
@@ -717,8 +728,10 @@ class TestSSHConnector(TestCase):
         first_fake_stdout = mock.MagicMock()
         second_fake_stdout = mock.MagicMock()
         third_fake_stdout = mock.MagicMock()
+        probe_fake_stdout = mock.MagicMock()
 
         first_fake_stdout.__iter__.return_value = ["sudo: a password is required\r"]
+        probe_fake_stdout.__iter__.return_value = ["sudo: a password is required"]
         second_fake_stdout.__iter__.return_value = ["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"]
 
         fake_ssh.exec_command.side_effect = [
@@ -727,6 +740,11 @@ class TestSSHConnector(TestCase):
                 first_fake_stdout,
                 mock.MagicMock(),
             ),  # command w/o sudo password
+            (
+                mock.MagicMock(),
+                probe_fake_stdout,
+                mock.MagicMock(),
+            ),  # C locale sudo password probe
             (
                 mock.MagicMock(),
                 second_fake_stdout,
@@ -749,6 +767,7 @@ class TestSSHConnector(TestCase):
 
         command = "echo Šablony"
         first_fake_stdout.channel.recv_exit_status.return_value = 1
+        probe_fake_stdout.channel.recv_exit_status.return_value = 0
         second_fake_stdout.channel.recv_exit_status.return_value = 0
         third_fake_stdout.channel.recv_exit_status.return_value = 0
 
@@ -759,6 +778,9 @@ class TestSSHConnector(TestCase):
         assert status is True
 
         fake_ssh.exec_command.assert_any_call(("sudo -H -n sh -c 'echo Šablony'"), get_pty=False)
+        fake_ssh.exec_command.assert_any_call(
+            "sh -c 'env LC_ALL=C sudo -n true || true'", get_pty=False
+        )
 
         fake_ssh.exec_command.assert_called_with(
             (
@@ -796,13 +818,16 @@ class TestSSHConnector(TestCase):
         host.connector_data["sudo_askpass_path__/tmp"] = "/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"
 
         command = "echo hi"
-        return_values = [1, 0]  # return 0 on the second call
+        return_values = [1, 0, 0]  # fail, then the sudo password probe and the retry succeed
         fake_stdout.channel.recv_exit_status.side_effect = lambda: return_values.pop(0)
 
         out = host.run_shell_command(command, _sudo=True)
         assert len(out) == 2
         assert out[0] is True
         assert fake_getpass.called
+        fake_ssh.exec_command.assert_any_call(
+            "sh -c 'env LC_ALL=C sudo -n true || true'", get_pty=False
+        )
         fake_ssh.exec_command.assert_called_with(
             "env SUDO_ASKPASS=/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX "
             "PYINFRA_SUDO_PASSWORD=PASSWORD sudo -H -A -k sh -c 'echo hi'",
@@ -835,13 +860,16 @@ class TestSSHConnector(TestCase):
         host.connector_data["sudo_askpass_path__/tmp"] = "/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"
 
         command = "echo hi"
-        return_values = [1, 0]  # return 0 on the second call
+        return_values = [1, 0, 0]  # fail, then the sudo password probe and the retry succeed
         fake_stdout.channel.recv_exit_status.side_effect = lambda: return_values.pop(0)
 
         out = host.run_shell_command(command, _sudo=True)
         assert len(out) == 2
         assert out[0] is True
         assert fake_getpass.called
+        fake_ssh.exec_command.assert_any_call(
+            "sh -c 'env LC_ALL=C sudo -n true || true'", get_pty=False
+        )
         fake_ssh.exec_command.assert_called_with(
             "env SUDO_ASKPASS=/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX "
             "PYINFRA_SUDO_PASSWORD=PASSWORD sudo -H -A -k sh -c 'echo hi'",
