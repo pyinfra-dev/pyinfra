@@ -1,0 +1,4 @@
+command: apk list --installed && echo __pyinfra_apk_upgradeable__ && apk version -v -l '<' && echo __pyinfra_apk_world__ && if test -e /etc/apk/world; then cat /etc/apk/world; fi
+requires_command: apk
+output: []
+fact: {}

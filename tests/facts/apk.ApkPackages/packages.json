@@ -1,5 +1,5 @@
 {
-    "command": "apk list --installed",
+    "command": "apk list --installed && echo __pyinfra_apk_upgradeable__ && apk version -v -l '<' && echo __pyinfra_apk_world__ && if test -e /etc/apk/world; then cat /etc/apk/world; fi",
     "requires_command": "apk",
     "output": [
         "WARNING: Ignoring APKINDEX.00740ba1.tar.gz: No such file or directory",
@@ -9,26 +9,60 @@
         "apk-tools-2.10.4-r2 x86_64 {apk-tools} (GPL2) [installed]",
         "musl-utils-1.1.22-r3 x86_64 {musl} (MIT BSD GPL2+) [installed]",
         "iproute2-5.17.0-r0 x86_64 {iproute2} (GPL-2.0-or-later) [installed]",
-        "linux-firmware-rtl_nic-20220509-r1 x86_64 {linux-firmware} (custom:multiple) [installed]"
+        "linux-firmware-rtl_nic-20220509-r1 x86_64 {linux-firmware} (custom:multiple) [installed]",
+        "__pyinfra_apk_upgradeable__",
+        "Installed:                                Available:",
+        "__pyinfra_apk_world__",
+        "musl"
     ],
     "fact": {
-        "musl": [
-            "1.1.22-r3"
-        ],
-        "zlib": [
-            "1.2.11-r1"
-        ],
-        "apk-tools": [
-            "2.10.4-r2"
-        ],
-        "musl-utils": [
-            "1.1.22-r3"
-        ],
-        "iproute2": [
-            "5.17.0-r0"
-        ],
-        "linux-firmware-rtl_nic": [
-            "20220509-r1"
-        ]
+        "musl": {
+            "name": "musl",
+            "installed_versions": [
+                "1.1.22-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "zlib": {
+            "name": "zlib",
+            "installed_versions": [
+                "1.2.11-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "apk-tools": {
+            "name": "apk-tools",
+            "installed_versions": [
+                "2.10.4-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "musl-utils": {
+            "name": "musl-utils",
+            "installed_versions": [
+                "1.1.22-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "iproute2": {
+            "name": "iproute2",
+            "installed_versions": [
+                "5.17.0-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "linux-firmware-rtl_nic": {
+            "name": "linux-firmware-rtl_nic",
+            "installed_versions": [
+                "20220509-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        }
     }
 }
