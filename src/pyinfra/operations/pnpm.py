@@ -43,10 +43,17 @@ def _drop_version(name: str, operator: str, version: str) -> str:
     return name
 
 
-def _in_directory(directory: str) -> list[str | QuoteString]:
+def _in_directory(
+    directory: str, selectors: str | list[str] | None = None
+) -> list[str | QuoteString]:
     """Start a pnpm command that runs *in* ``directory`` - see the module docstring."""
 
-    return ["cd", QuoteString(directory), "&&", PNPM_CMD]
+    parts: list[str | QuoteString] = ["cd", QuoteString(directory), "&&", PNPM_CMD]
+    if isinstance(selectors, str):
+        selectors = [selectors]
+    for selector in selectors or []:
+        parts.extend(("--filter", QuoteString(selector)))
+    return parts
 
 
 @operation()
@@ -130,11 +137,15 @@ def install(
     frozen_lockfile: bool | None = None,
     ignore_scripts: bool = False,
     package_import_method: Literal["auto", "clone", "copy", "hardlink"] | None = None,
+    filter: str | list[str] | None = None,
+    force: bool = False,
 ):
     """
     Install every dependency a project declares, as resolved by its lockfile.
 
     + directory: project directory holding ``package.json`` and ``pnpm-lock.yaml``
+    + filter: workspace selector or list of selectors to install
+    + force: pass ``--force`` to reinstall dependencies
     + frozen_lockfile: fail rather than update an outdated lockfile, defaults to pnpm's own
       behaviour of doing so on CI only
     + ignore_scripts: don't run lifecycle scripts of the project or the installed packages
@@ -145,6 +156,8 @@ def install(
         The install is skipped when ``node_modules`` was already built from the lockfile
         now in the directory, so ``package.json`` edits not yet written to
         ``pnpm-lock.yaml`` are missed - deploy both files together.
+        Forced and filtered installs always run. The lockfile check in
+        ``directory`` does not cover individual workspace selections.
 
     **Example:**
 
@@ -157,12 +170,14 @@ def install(
         )
     """
 
-    if host.get_fact(PnpmModulesUpToDate, directory=directory):
+    if not force and not filter and host.get_fact(PnpmModulesUpToDate, directory=directory):
         host.noop(f"node_modules in {directory} is up to date")
         return
 
-    install_parts: list[str | QuoteString] = [*_in_directory(directory), "install"]
+    install_parts: list[str | QuoteString] = [*_in_directory(directory, filter), "install"]
 
+    if force:
+        install_parts.append("--force")
     if frozen_lockfile is not None:
         install_parts.append("--frozen-lockfile" if frozen_lockfile else "--no-frozen-lockfile")
     if ignore_scripts:
@@ -180,6 +195,7 @@ def run(
     *,
     args: str | list[str] | None = None,
     if_present: bool = False,
+    filter: str | list[str] | None = None,
 ):
     """
     Run one of a project's ``package.json`` scripts.
@@ -188,6 +204,7 @@ def run(
     + directory: project directory holding ``package.json``
     + args: argument(s) to append to the script's own command line, one per item
     + if_present: succeed quietly when the project has no such script, instead of failing
+    + filter: workspace selector or list of selectors to run the script in
 
     Not idempotent: the script runs on every deploy. To build only when something new
     arrived, gate it with ``_if`` on whatever delivered the source - the checkout, not
@@ -208,7 +225,7 @@ def run(
         )
     """
 
-    run_parts: list[str | QuoteString] = [*_in_directory(directory), "run"]
+    run_parts: list[str | QuoteString] = [*_in_directory(directory, filter), "run"]
 
     # pnpm forwards everything after the script name to the script, so its flags come first.
     if if_present:
