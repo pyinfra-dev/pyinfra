@@ -177,10 +177,10 @@ def role(
         current_role = roles[role]
         should_execute = False
         sql_bits = [f'ALTER ROLE "{role}"']
-        if login and "login" in current_role and current_role["login"] != login:
+        if login and "canlogin" in current_role and current_role["canlogin"] != login:
             sql_bits.append("LOGIN")
             should_execute = True
-        if superuser and "superuser" in current_role and current_role["superuser"] != superuser:
+        if superuser and "super" in current_role and current_role["super"] != superuser:
             sql_bits.append("SUPERUSER")
             should_execute = True
         if inherit and "inherit" in current_role and current_role["inherit"] != inherit:
@@ -194,8 +194,8 @@ def role(
             should_execute = True
         if (
             connection_limit
-            and "connection_limit" in current_role
-            and roles[role]["connection_limit"] != connection_limit
+            and "connlimit" in current_role
+            and current_role["connlimit"] != connection_limit
         ):
             sql_bits.append(f"CONNECTION LIMIT {connection_limit}")
             should_execute = True
