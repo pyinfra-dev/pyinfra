@@ -4,10 +4,8 @@
         "present": false
     },
     "facts": {
-        "pacman.PacmanUnpackGroup": {
-            "package=curl": ["curl"],
-            "package=i-dont-exist": [],
-            "package=xorg-fonts": ["xorg-font-util", "xorg-font-encodings"]
+        "pacman.PacmanInstalledGroups": {
+            "xorg-fonts": ["xorg-font-util"]
         },
         "pacman.PacmanPackages": {
             "curl": ["1"],
