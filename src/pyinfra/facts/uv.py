@@ -269,6 +269,48 @@ class UvTools(FactBase[PackageVersionDict]):
         return result
 
 
+class UvToolEntrypoints(FactBase[dict[str, set[str]]]):
+    """
+    Provides the executable(s) each installed tool installs.
+
+    **Example:**
+
+    .. code:: python
+
+        {
+            "pyinfra": ["pyinfra"]
+        }
+    """
+
+    @override
+    @staticmethod
+    def default() -> dict[str, set[str]]:
+        return cast("dict[str, set[str]]", {})
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self) -> StringCommand | str:
+        return f"{UV_CMD} tool list 2>/dev/null"
+
+    @override
+    def process(self, output: Iterable[str]) -> dict[str, set[str]]:
+        result: dict[str, set[str]] = {}
+        current = ""
+        for line in output:
+            if line.startswith("- "):
+                if current:
+                    result[current].add(line[2:])
+            elif len(pieces := line.split(" ")) > 1:
+                current = pieces[0]
+                result[current] = set()
+            else:
+                logger.warning(f"ignoring unexpected output from {self.command()}: {line}")
+        return result
+
+
 class UvVersion(FactBase[str]):
     """
     Provides the version of uv installed.
