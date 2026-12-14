@@ -14,6 +14,7 @@ from pyinfra.connectors.sshuserclient import SSHClient
 from pyinfra.connectors.sshuserclient.client import (
     AskPolicy,
     StrictPolicy,
+    _ProxyCommand,
     get_host_keys,
     get_ssh_config,
 )
@@ -899,3 +900,21 @@ def test_paramiko_floor_supports_ssh_client():
     )
     assert not spec.specifier.contains("3.1.0")
     assert spec.specifier.contains("3.2.0")
+
+
+@pytest.mark.skipif(
+    sys.platform.startswith("win"),
+    reason="Needs a non-blocking pipe to the proxy command",
+)
+def test_proxy_command_send_writes_past_full_pipe():
+    # Under gevent the proxy's stdin is non-blocking, so a single write stops
+    # once the pipe is full. send must still deliver every byte (#2146).
+    data = b"x" * (1024 * 1024)
+    proxy = _ProxyCommand(f"{sys.executable} -c 'import sys; print(len(sys.stdin.buffer.read()))'")
+    os.set_blocking(proxy.process.stdin.fileno(), False)
+
+    assert proxy.send(data) == len(data)
+
+    proxy.process.stdin.close()
+    assert proxy.process.stdout.read().strip() == str(len(data)).encode()
+    proxy.close()
