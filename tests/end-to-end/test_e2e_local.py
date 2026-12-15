@@ -355,29 +355,70 @@ def _git(*args, cwd):
     ).stdout.strip()
 
 
-@pytest.mark.end_to_end
-@pytest.mark.end_to_end_local
-def test_int_local_git_repo_shallow_branch_switch(helpers, tmp_path):
+def _git_commit(message, cwd):
+    _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", message, cwd=cwd)
+
+
+@pytest.fixture()
+def git_upstream(tmp_path):
+    # main: one; feature: one -> two
     upstream = tmp_path / "upstream"
     upstream.mkdir()
     _git("init", "-q", "-b", "main", cwd=upstream)
-    _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "one", cwd=upstream)
+    _git_commit("one", cwd=upstream)
     _git("checkout", "-q", "-b", "feature", cwd=upstream)
-    _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "two", cwd=upstream)
+    _git_commit("two", cwd=upstream)
     _git("checkout", "-q", "main", cwd=upstream)
+    return upstream
 
-    src = f"file://{upstream}"
+
+def _shallow_clone(helpers, src, cwd):
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone depth=1",
         expected_lines=["@local] Success"],
-        cwd=tmp_path,
+        cwd=cwd,
     )
+    return cwd / "clone"
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_shallow_branch_switch(helpers, tmp_path, git_upstream):
+    src = f"file://{git_upstream}"
+    clone = _shallow_clone(helpers, src, tmp_path)
+
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone branch=feature depth=1",
         expected_lines=["@local] Success"],
         cwd=tmp_path,
     )
-
-    clone = tmp_path / "clone"
     assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "feature"
-    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "feature", cwd=upstream)
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "feature", cwd=git_upstream)
+    assert _git("rev-parse", "--abbrev-ref", "feature@{upstream}", cwd=clone) == "origin/feature"
+
+    # the added refspec persists, so later fetches keep updating origin/feature
+    _git("checkout", "-q", "feature", cwd=git_upstream)
+    _git_commit("three", cwd=git_upstream)
+    _git("checkout", "-q", "main", cwd=git_upstream)
+    _git("fetch", "-q", "--depth", "1", cwd=clone)
+    assert _git("rev-parse", "origin/feature", cwd=clone) == _git(
+        "rev-parse", "feature", cwd=git_upstream
+    )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_shallow_tag_switch(helpers, tmp_path, git_upstream):
+    _git("tag", "--no-sign", "v1", "feature", cwd=git_upstream)
+    src = f"file://{git_upstream}"
+    clone = _shallow_clone(helpers, src, tmp_path)
+
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch=v1 depth=1 fetch_tags=true pull=false",
+        expected_lines=["@local] Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "v1", cwd=git_upstream)
+    assert _git("config", "--get-all", "remote.origin.fetch", cwd=clone) == (
+        "+refs/heads/main:refs/remotes/origin/main"
+    )
