@@ -37,6 +37,10 @@ def addable_extras(extra_args: str | list[str] | None) -> str:
     return f" {' '.join(shlex.quote(e) for e in (extra_args or [])) if not isinstance(extra_args, str) else extra_args}"
 
 
+def _python_version_matches(requested: str, installed: str) -> bool:
+    return installed == requested or installed.startswith(f"{requested}.")
+
+
 @operation()
 def packages(
     packages: str | list[str],
@@ -140,10 +144,19 @@ def pythons(
     if versions:
         # uv supports only one Python version at a time
         for version in [versions] if isinstance(versions, str) else versions:
+            # A request like "3.13" matches any installed 3.13.x version.
+            matching_versions = {
+                installed: implementations
+                for installed, implementations in current_versions.items()
+                if _python_version_matches(version, installed)
+            }
+            effective_current_versions = dict(current_versions)
+            if matching_versions and version not in effective_current_versions:
+                effective_current_versions[version] = set().union(*matching_versions.values())
             yield from ensure_packages(
                 host,
                 [version],
-                current_versions,
+                effective_current_versions,
                 present,
                 install_command=install_command,
                 uninstall_command=uninstall_command,
