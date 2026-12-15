@@ -279,11 +279,12 @@ def repo(
         # operate against the new source instead of silently continuing to track
         # the old remote (see GH #1763). Only act when an `origin` URL already
         # exists and differs - if it is missing we leave remote management alone.
-        existing_remote = host.get_fact(
+        git_config = host.get_fact(
             GitConfig,
             repo=dest,
             **safe_directory_fact_kwargs,
-        ).get("remote.origin.url")
+        )
+        existing_remote = git_config.get("remote.origin.url")
         remote_changed = existing_remote is not None and existing_remote != [src]
         if remote_changed:
             git_commands.append(StringCommand("remote", "set-url", "origin", QuoteString(src)))
@@ -295,6 +296,27 @@ def repo(
             **safe_directory_fact_kwargs,
         )
         if branch is not None and current_branch != branch:
+            # Shallow/single-branch clones only fetch the cloned branch, so a
+            # plain fetch never creates `origin/<branch>` and checkout fails
+            # (see GH #2088). Widen the refspec when the target is a remote branch;
+            # tags and commits keep the plain fetch below.
+            fetch_refspecs = git_config.get("remote.origin.fetch", [])
+            branch_refspec = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+            if (
+                fetch_refspecs
+                and not any("*" in refspec for refspec in fetch_refspecs)
+                and branch_refspec not in fetch_refspecs
+                and host.get_fact(
+                    GitRemoteBranchCommit,
+                    repo=dest,
+                    branch=f"refs/heads/{branch}",
+                    **safe_directory_fact_kwargs,
+                )
+            ):
+                git_commands.append(
+                    StringCommand("remote", "set-branches", "--add", "origin", QuoteString(branch)),
+                )
+
             # fetch to ensure we have the branch/tag locally
             fetch_options: list[str | QuoteString] = []
             fetch_options.extend(depth_options)
