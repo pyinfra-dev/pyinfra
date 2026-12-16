@@ -1,11 +1,10 @@
+import asyncio
 import math
 import os
 import platform
 import sys
 from collections import deque
 from contextlib import contextmanager
-import gevent
-from gevent.event import Event
 
 from pyinfra.api.output import is_output_active
 
@@ -29,51 +28,46 @@ if IS_TTY:
                 TERMINAL_WIDTH = int(terminal_size[1])
 
 
-def _print_spinner(stop_event, progress_queue):
-    if not IS_TTY or os.environ.get("PYINFRA_PROGRESS") == "off":
-        return
+def _should_print_spinner() -> bool:
+    return IS_TTY and os.environ.get("PYINFRA_PROGRESS") != "off"
 
+
+def _print_spinner_frame(progress_queue) -> None:
     # Imported here as nothing else in the core API imports Rich at import time
     from rich.cells import cell_len
 
-    progress = ""
-    text = ""
+    WAIT_CHARS.rotate(1)
 
-    while True:
-        # Stop when asked too
-        if stop_event.is_set():
-            break
+    progress = progress_queue[-1] if progress_queue else ""
 
-        WAIT_CHARS.rotate(1)
+    text = f"    {' '.join((WAIT_CHARS[0], progress))}"
 
-        try:
-            progress = progress_queue[-1]
-        except IndexError:
-            pass
+    sys.stderr.write(f"{text}\r")
+    sys.stderr.flush()
 
-        text = f"    {' '.join((WAIT_CHARS[0], progress))}"
+    # In pyinfra_cli's __main__ we set stdout & stderr to be line buffered,
+    # so write this escape code (clear line) into the buffer but don't flush,
+    # such that any next print/log/etc clear the line first.
+    if not IS_WINDOWS:
+        sys.stderr.write("\033[K")
+    else:
+        # Older Windows consoles print escape codes literally, so blank the line with
+        # spaces and step back over them instead (a "\r" would flush the buffer).
+        # Counted in terminal cells, as wide (e.g. CJK) characters take up two.
+        width = cell_len(text)
+        if TERMINAL_WIDTH > 0:
+            # Stay on the current row: if the line wrapped, the "\r" only went back
+            # to the start of its last row, and spaces past it would spill onto the
+            # next one.
+            width = min(width, TERMINAL_WIDTH - 1)
+        sys.stderr.write(" " * width + "\b" * width)
 
-        sys.stderr.write(f"{text}\r")
-        sys.stderr.flush()
 
-        # In pyinfra_cli's __main__ we set stdout & stderr to be line buffered,
-        # so write this escape code (clear line) into the buffer but don't flush,
-        # such that any next print/log/etc clear the line first.
-        if not IS_WINDOWS:
-            sys.stderr.write("\033[K")
-        else:
-            # Older Windows consoles print escape codes literally, so blank the line with
-            # spaces and step back over them instead (a "\r" would flush the buffer).
-            # Counted in terminal cells, as wide (e.g. CJK) characters take up two.
-            width = cell_len(text)
-            if TERMINAL_WIDTH > 0:
-                # Stay on the current row: if the line wrapped, the "\r" only went back
-                # to the start of its last row, and spaces past it would spill onto the
-                # next one.
-                width = min(width, TERMINAL_WIDTH - 1)
-            sys.stderr.write(" " * width + "\b" * width)
-
-        stop_event.wait(timeout=WAIT_TIME)
+def _get_running_loop() -> asyncio.AbstractEventLoop | None:
+    try:
+        return asyncio.get_running_loop()
+    except RuntimeError:
+        return None
 
 
 @contextmanager
@@ -88,7 +82,6 @@ def progress_spinner(items, prefix_message=None):
         items = set(items)
 
     total_items = len(items)
-    stop_event = Event()
 
     def make_progress_message(include_items=True):
         message_bits = []
@@ -132,12 +125,22 @@ def progress_spinner(items, prefix_message=None):
         items.remove(complete_item)
         progress_queue.append(make_progress_message())
 
-    # Kick off the spinner greenlet
-    spinner_greenlet = gevent.spawn(_print_spinner, stop_event, progress_queue)
+    # The spinner is a repeating event loop callback, so it keeps ticking while
+    # host tasks and greenlets are waiting on I/O without needing its own task.
+    loop = _get_running_loop()
+    handle: asyncio.TimerHandle | None = None
 
-    # Yield allowing the actual code the spinner waits for to run
-    yield progress
+    if loop is not None and _should_print_spinner():
 
-    # Finally, stop the spinner
-    stop_event.set()
-    spinner_greenlet.join()
+        def tick() -> None:
+            nonlocal handle
+            _print_spinner_frame(progress_queue)
+            handle = loop.call_later(WAIT_TIME, tick)
+
+        tick()
+
+    try:
+        yield progress
+    finally:
+        if handle is not None:
+            handle.cancel()
