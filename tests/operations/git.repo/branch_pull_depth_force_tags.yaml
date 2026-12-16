@@ -27,8 +27,8 @@ facts:
 commands:
 - cd /home/myrepo && git fetch --depth 1 --tags --force
 - cd /home/myrepo && git checkout mybranch --force
-- cd /home/myrepo && git pull --depth 1 --force
+- cd /home/myrepo && git pull --force
 second_output_commands:
-- cd /home/myrepo && git pull --depth 1 --force
+- cd /home/myrepo && git pull --force
 idempotent: false
 disable_idempotent_warning_reason: git branch pull always executed

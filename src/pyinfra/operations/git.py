@@ -217,7 +217,8 @@ def repo(
       with the host and port read from ``src``
     + update_submodules: update any git submodules
     + recursive_submodules: update git submodules recursively
-    + depth: truncate clone, fetch and pull history to the specified number of commits
+    + depth: truncate clone and fetch history to the specified number of commits; pulls
+      only add new commits on top of the existing shallow history
     + fetch_tags: Whether all tags should be fetched prior to attempting to
       check out the specified revision.
     + force: Execute ``fetch``, ``pull`` and ``checkout`` commands with ``--force``.
@@ -255,7 +256,7 @@ def repo(
     git_dir = unix_path_join(dest, ".git")
     is_repo = host.get_fact(Directory, path=git_dir)
 
-    # The depth argument can be passed to clone, fetch and pull operations.
+    # The depth argument is passed to clone and fetch operations.
     # We prepare the argument list to reuse it later on
     depth_options: list[str | QuoteString] = []
     if depth is not None:
@@ -365,8 +366,10 @@ def repo(
                     f"git repository {dest} is already up to date",
                 )
             else:
+                # No `--depth` here: it moves the shallow boundary past the local
+                # tip, and the merge then fails with "refusing to merge unrelated
+                # histories" once `depth` or more new commits arrive.
                 pull_options: list[str | QuoteString] = []
-                pull_options.extend(depth_options)
                 if rebase:
                     pull_options.append("--rebase")
                 git_commands.append(StringCommand("pull", *pull_options, *force_flag_list))

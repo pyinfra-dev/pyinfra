@@ -437,3 +437,24 @@ def test_int_local_git_repo_tagged_branch_no_changes(helpers, tmp_path):
     helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
     helpers.run_check_output(cmd, expected_lines=["@local] No changes"], cwd=tmp_path)
     assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=tmp_path / "clone") == "main"
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_shallow_pull(helpers, tmp_path):
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    _git("init", "-q", "-b", "main", cwd=upstream)
+    _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "one", cwd=upstream)
+
+    cmd = f"pyinfra -y -v @local git.repo file://{upstream} clone depth=1"
+    helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
+
+    # more new commits than `depth` used to fail with "unrelated histories"
+    for message in ("two", "three"):
+        _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", message, cwd=upstream)
+    helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
+
+    clone = tmp_path / "clone"
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "HEAD", cwd=upstream)
+    assert _git("rev-parse", "--is-shallow-repository", cwd=clone) == "true"
