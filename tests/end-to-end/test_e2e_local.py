@@ -396,14 +396,17 @@ def test_int_local_git_repo_shallow_branch_switch(helpers, tmp_path, git_upstrea
     assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "feature", cwd=git_upstream)
     assert _git("rev-parse", "--abbrev-ref", "feature@{upstream}", cwd=clone) == "origin/feature"
 
-    # the added refspec persists, so later fetches keep updating origin/feature
+    # a later run pulls new commits on the switched branch
     _git("checkout", "-q", "feature", cwd=git_upstream)
     _git_commit("three", cwd=git_upstream)
+    _git_commit("four", cwd=git_upstream)
     _git("checkout", "-q", "main", cwd=git_upstream)
-    _git("fetch", "-q", "--depth", "1", cwd=clone)
-    assert _git("rev-parse", "origin/feature", cwd=clone) == _git(
-        "rev-parse", "feature", cwd=git_upstream
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch=feature depth=1",
+        expected_lines=["@local] Success"],
+        cwd=tmp_path,
     )
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "feature", cwd=git_upstream)
 
 
 @pytest.mark.end_to_end
