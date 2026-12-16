@@ -14,13 +14,25 @@ class GitFactBase(FactBase):
 
 
 class GitBranch(GitFactBase):
-    @override
-    def command(self, repo) -> str:
-        return f"! test -d {repo} || (cd {repo} && git describe --all)"
+    """
+    Returns the checked out branch. On a detached ``HEAD``, falls back to
+    ``git describe --all`` (e.g. the tag name).
+    """
 
     @override
-    def process(self, output):
-        return re.sub(r"(heads|tags)/", r"", "\n".join(output))
+    def command(self, repo: str) -> str:
+        # `git describe --all` prefers tags, so a tagged branch tip would
+        # report the tag instead of the branch.
+        return (
+            f"! test -d {repo} || (cd {repo} && (git symbolic-ref -q HEAD || git describe --all))"
+        )
+
+    @override
+    def process(self, output: list[str]):
+        ref = "\n".join(output)
+        if ref.startswith("refs/heads/"):
+            return ref.removeprefix("refs/heads/")
+        return re.sub(r"(heads|tags)/", r"", ref)
 
 
 class GitTag(GitFactBase):
