@@ -422,3 +422,18 @@ def test_int_local_git_repo_shallow_tag_switch(helpers, tmp_path, git_upstream):
     assert _git("config", "--get-all", "remote.origin.fetch", cwd=clone) == (
         "+refs/heads/main:refs/remotes/origin/main"
     )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_tagged_branch_no_changes(helpers, tmp_path):
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    _git("init", "-q", "-b", "main", cwd=upstream)
+    _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "one", cwd=upstream)
+    _git("tag", "--no-sign", "v1", cwd=upstream)
+
+    cmd = f"pyinfra -y -v @local git.repo file://{upstream} clone branch=main"
+    helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
+    helpers.run_check_output(cmd, expected_lines=["@local] No changes"], cwd=tmp_path)
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=tmp_path / "clone") == "main"

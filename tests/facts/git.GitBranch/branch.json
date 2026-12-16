@@ -1,9 +1,9 @@
 {
     "arg": "myrepo",
-    "command": "! test -d myrepo || (cd myrepo && git describe --all)",
+    "command": "! test -d myrepo || (cd myrepo && (git symbolic-ref -q HEAD || git describe --all))",
     "requires_command": "git",
     "output": [
-        "heads/develop"
+        "refs/heads/develop"
     ],
     "fact": "develop"
 }

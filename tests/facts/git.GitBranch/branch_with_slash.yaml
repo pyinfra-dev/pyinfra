@@ -1,0 +1,6 @@
+arg: myrepo
+command: "! test -d myrepo || (cd myrepo && (git symbolic-ref -q HEAD || git describe --all))"
+requires_command: git
+output:
+- refs/heads/release/tags/1.0
+fact: release/tags/1.0
