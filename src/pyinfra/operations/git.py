@@ -208,7 +208,7 @@ def repo(
     + src: the git source URL
     + dest: directory to clone to
     + branch: branch to pull/checkout
-    + pull: pull any changes for the branch
+    + pull: pull any changes for the branch; skipped when ``branch`` is a tag or commit
     + rebase: when pulling, use ``--rebase``
     + user: chown files to this user after
     + group: chown files to this group after
@@ -291,12 +291,25 @@ def repo(
             git_commands.append(StringCommand("remote", "set-url", "origin", QuoteString(src)))
 
         is_tag = False
+        is_detached_target = False
         current_branch = host.get_fact(
             GitBranch,
             repo=dest,
             **safe_directory_fact_kwargs,
         )
         if branch is not None and current_branch != branch:
+            is_remote_branch = bool(
+                host.get_fact(
+                    GitRemoteBranchCommit,
+                    repo=dest,
+                    branch=f"refs/heads/{branch}",
+                    **safe_directory_fact_kwargs,
+                ),
+            )
+            # A tag or commit not fetched yet checks out as a detached HEAD, which
+            # cannot be pulled. The fact ran against the old origin if it changed.
+            is_detached_target = not is_remote_branch and not remote_changed
+
             # Shallow/single-branch clones only fetch the cloned branch, so a
             # plain fetch never creates `origin/<branch>` and checkout fails
             # (see GH #2088). Widen the refspec when the target is a remote branch;
@@ -304,15 +317,10 @@ def repo(
             fetch_refspecs = git_config.get("remote.origin.fetch", [])
             branch_refspec = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
             if (
-                fetch_refspecs
+                is_remote_branch
+                and fetch_refspecs
                 and not any("*" in refspec for refspec in fetch_refspecs)
                 and branch_refspec not in fetch_refspecs
-                and host.get_fact(
-                    GitRemoteBranchCommit,
-                    repo=dest,
-                    branch=f"refs/heads/{branch}",
-                    **safe_directory_fact_kwargs,
-                )
             ):
                 git_commands.append(
                     StringCommand("remote", "set-branches", "--add", "origin", QuoteString(branch)),
@@ -336,7 +344,7 @@ def repo(
         ):
             git_commands.append(StringCommand("checkout", QuoteString(branch), *force_flag_list))
             is_tag = True
-        if pull and not is_tag:
+        if pull and not is_tag and not is_detached_target:
             skip_pull = False
             # Skip `git pull` when the local branch tip already matches the
             # remote tip, so pyinfra reports the operation unchanged rather

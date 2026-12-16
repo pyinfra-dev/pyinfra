@@ -417,7 +417,7 @@ def test_int_local_git_repo_shallow_tag_switch(helpers, tmp_path, git_upstream):
     clone = _shallow_clone(helpers, src, tmp_path)
 
     helpers.run_check_output(
-        f"pyinfra -y -v @local git.repo {src} clone branch=v1 depth=1 fetch_tags=true pull=false",
+        f"pyinfra -y -v @local git.repo {src} clone branch=v1 depth=1 fetch_tags=true",
         expected_lines=["@local] Success"],
         cwd=tmp_path,
     )
@@ -461,3 +461,21 @@ def test_int_local_git_repo_shallow_pull(helpers, tmp_path):
     clone = tmp_path / "clone"
     assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "HEAD", cwd=upstream)
     assert _git("rev-parse", "--is-shallow-repository", cwd=clone) == "true"
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_switch(helpers, tmp_path, git_upstream):
+    src = f"file://{git_upstream}"
+    commit = _git("rev-parse", "feature", cwd=git_upstream)
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone",
+        expected_lines=["@local] Success"],
+        cwd=tmp_path,
+    )
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch={commit}",
+        expected_lines=["@local] Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "HEAD", cwd=tmp_path / "clone") == commit
