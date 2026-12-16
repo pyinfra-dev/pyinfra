@@ -466,6 +466,8 @@ class TestLocalConnector(TestCase):
         attempts = []
 
         def execute(command, stdin=None, **kwargs):
+            if "env LC_ALL=C sudo -n true" in command:
+                return 0, CommandOutput([OutputLine("stderr", "sudo: a password is required")])
             attempts.append(list(stdin))
             if len(attempts) == 1:
                 return 1, CommandOutput([OutputLine("stderr", "sudo: a password is required")])
@@ -560,7 +562,7 @@ class TestLocalProcessStreams(TestCase):
             return_code, output = run_python(source, stdin=b"x" * (1024 * 1024))
 
         assert return_code == 3
-        assert output.stderr == "boom"
+        assert output.stderr.strip() == "boom"
 
     def test_stdin_read_error_is_still_raised(self):
         class UnreadableInput(BytesIO):
