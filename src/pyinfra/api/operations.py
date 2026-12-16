@@ -16,6 +16,7 @@ from pyinfra.connectors.util import (
     buffer_stdin_for_retry,
     check_stdin_is_rewindable,
     get_stdin_position_for_retry,
+    get_stdout_position_for_retry,
     reset_stdout_for_retry,
     rewind_stdin_for_retry,
 )
@@ -93,11 +94,14 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
         )
 
     stdin = base_connector_arguments.get("_stdin")
+    stdout = base_connector_arguments.get("_stdout")
     stdin_position = None
+    stdout_position = None
     if retries:
         # Checked before any command runs: the first attempt would consume the stream.
         check_stdin_is_rewindable(stdin)
         stdin_position = get_stdin_position_for_retry(stdin)
+        stdout_position = get_stdout_position_for_retry(stdout)
 
     retry_attempt = 0
     did_error = False
@@ -117,7 +121,7 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
             # sink: put both back, or the retry sends an empty stdin and appends its output
             # to the previous attempt's.
             rewind_stdin_for_retry(stdin, stdin_position)
-            reset_stdout_for_retry(base_connector_arguments.get("_stdout"))
+            reset_stdout_for_retry(stdout, stdout_position)
 
         for command in op_data.command_generator():
             commands.append(command)

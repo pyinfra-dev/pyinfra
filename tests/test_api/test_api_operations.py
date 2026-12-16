@@ -1389,6 +1389,47 @@ class TestOperationRetry(PatchSSHTestCase):
 
     @patch("time.sleep")
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_retry_preserves_initial_stdout_position(self, fake_run_command, fake_sleep):
+        inventory = make_inventory(hosts=("somehost",))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        with TemporaryDirectory() as directory:
+            destination = path.join(directory, "output")
+            with open(destination, "wb") as handle:
+                handle.write(b"prefix")
+
+            # An append-mode file has its initial position at the end of the prefix: a retry
+            # must truncate back to there, not to the start of the file.
+            with open(destination, "ab") as sink:
+                add_op(
+                    state,
+                    server.shell,
+                    "cat /src",
+                    _stdout=sink,
+                    _retries=1,
+                    _retry_delay=0,
+                )
+
+                attempts = []
+
+                def execute(*args, **kwargs):
+                    attempts.append(True)
+                    kwargs["_stdout"].write(b"attempt-1" if len(attempts) == 1 else b"attempt-2")
+                    channel = FakeChannel(1 if len(attempts) == 1 else 0)
+                    return len(attempts) > 1, FakeBuffer("", channel)
+
+                fake_run_command.side_effect = execute
+                run_ops(state)
+
+            with open(destination, "rb") as handle:
+                assert handle.read() == b"prefixattempt-2"
+
+        assert len(attempts) == 2
+
+    @patch("time.sleep")
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
     def test_retry_resends_a_generator_stdin(self, fake_run_command, fake_sleep):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())

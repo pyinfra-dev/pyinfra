@@ -12,7 +12,7 @@ from gevent.subprocess import Popen
 from pyinfra.api import Config, HiddenValue, State, StringCommand
 from pyinfra.api.connect import connect_all
 from pyinfra.api.exceptions import PyinfraError
-from pyinfra.connectors.util import make_unix_command, run_local_process
+from pyinfra.connectors.util import CommandOutput, OutputLine, make_unix_command, run_local_process
 
 from ..util import make_inventory
 
@@ -453,6 +453,36 @@ class TestLocalConnector(TestCase):
 
         assert "must be text or bytes" in str(context.exception)
 
+    @patch("pyinfra.connectors.util.getpass", return_value="PASSWORD")
+    def test_run_shell_command_sudo_retry_buffers_a_generator_stdin(self, fake_getpass):
+        inventory = make_inventory(hosts=("@local",))
+        state = State(inventory, Config())
+        host = inventory.get_host("@local")
+        host.init(state)
+        # Pretend the askpass script already exists, so the retry does not run an extra
+        # local process to create it.
+        host.connector_data["sudo_askpass_path__/tmp"] = "/tmp/pyinfra-sudo-askpass"
+
+        attempts = []
+
+        def execute(command, stdin=None, **kwargs):
+            attempts.append(list(stdin))
+            if len(attempts) == 1:
+                return 1, CommandOutput([OutputLine("stderr", "sudo: a password is required")])
+            return 0, CommandOutput([])
+
+        with patch("pyinfra.connectors.local.run_local_process", side_effect=execute):
+            status, _ = host.run_shell_command(
+                "cat > /dest",
+                _sudo=True,
+                _stdin=(line for line in ["header", "payload"]),
+            )
+
+        assert status is True
+        # The generator is buffered before it is closed over, so the sudo retry sends
+        # the same lines instead of reading from an exhausted iterator.
+        assert attempts == [["header", "payload"], ["header", "payload"]]
+
 
 def run_python(source, **kwargs):
     """
@@ -520,3 +550,24 @@ class TestLocalProcessStreams(TestCase):
 
         assert return_code == 0
         assert output.stdout == ""
+
+    def test_early_exit_keeps_stderr_and_status_when_stdin_is_unread(self):
+        # The command exits before reading its input: writing the rest of the payload
+        # hits a closed pipe, which must not replace the command's own error.
+        source = "import sys\nsys.stderr.write('boom\\n')\nsys.exit(3)\n"
+
+        with gevent.Timeout(20):
+            return_code, output = run_python(source, stdin=b"x" * (1024 * 1024))
+
+        assert return_code == 3
+        assert output.stderr == "boom"
+
+    def test_stdin_read_error_is_still_raised(self):
+        class UnreadableInput(BytesIO):
+            def read(self, size=-1):
+                raise OSError(5, "read failed")
+
+        with self.assertRaises(OSError) as context:
+            run_local_process("cat", stdin=UnreadableInput(b"payload"))
+
+        assert "read failed" in str(context.exception)

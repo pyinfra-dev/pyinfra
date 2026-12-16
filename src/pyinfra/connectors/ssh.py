@@ -25,6 +25,7 @@ from .ssh_util import _patch_paramiko_sk_key_support, get_private_key, raise_con
 from .sshuserclient import SSHClient
 from .util import (
     CommandOutput,
+    buffer_stdin_for_retry,
     execute_command_with_sudo_retry,
     make_unix_command_for_host,
     read_output_buffers,
@@ -391,7 +392,8 @@ class SSHConnector(BaseConnector):
 
         _get_pty = arguments.pop("_get_pty", False)
         _timeout = arguments.pop("_timeout", None)
-        _stdin = arguments.pop("_stdin", None)
+        # Buffer a one-shot iterator before it is consumed: a sudo retry re-iterates it.
+        _stdin = buffer_stdin_for_retry(arguments.pop("_stdin", None))
         _stdout = arguments.pop("_stdout", None)
         _success_exit_codes = arguments.pop("_success_exit_codes", None)
 

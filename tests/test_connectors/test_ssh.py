@@ -698,6 +698,50 @@ class TestSSHConnector(TestCase):
         # The retry must replace the first attempt's output, not append to it.
         assert sink.getvalue() == b"attempt-2"
 
+    @mock.patch("pyinfra.connectors.util.getpass")
+    @mock.patch("pyinfra.connectors.ssh.SSHClient")
+    def test_run_shell_command_sudo_retry_buffers_a_generator_stdin(
+        self,
+        fake_ssh_client,
+        fake_getpass,
+    ):
+        fake_ssh = mock.MagicMock()
+        first_stdin, second_stdin, third_stdin = (mock.MagicMock() for _ in range(3))
+        first_stdout, second_stdout, third_stdout = (mock.MagicMock() for _ in range(3))
+        first_stderr, second_stderr, third_stderr = (mock.MagicMock() for _ in range(3))
+
+        first_stderr.__iter__.return_value = ["sudo: a password is required\r"]
+        second_stdout.__iter__.return_value = ["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"]
+        third_stderr.__iter__.return_value = []
+
+        fake_ssh.exec_command.side_effect = [
+            (first_stdin, first_stdout, first_stderr),
+            (second_stdin, second_stdout, second_stderr),
+            (third_stdin, third_stdout, third_stderr),
+        ]
+        fake_ssh_client.return_value = fake_ssh
+        fake_getpass.return_value = "password"
+
+        inventory = make_inventory(hosts=("somehost",))
+        State(inventory, Config())
+        host = inventory.get_host("somehost")
+        host.connect()
+
+        first_stdout.channel.recv_exit_status.return_value = 1
+        second_stdout.channel.recv_exit_status.return_value = 0
+        third_stdout.channel.recv_exit_status.return_value = 0
+
+        status, _ = host.run_shell_command(
+            "cat > /dest",
+            _sudo=True,
+            _stdin=(line for line in ["header", "payload"]),
+        )
+
+        assert status is True
+        expected_calls = [mock.call(b"header\n"), mock.call(b"payload\n")]
+        first_stdin.write.assert_has_calls(expected_calls)
+        third_stdin.write.assert_has_calls(expected_calls)
+
     @mock.patch("pyinfra.api.output._echo")
     @mock.patch("pyinfra.connectors.ssh.SSHClient")
     def test_run_shell_command_masked(self, fake_ssh_client, fake_echo):

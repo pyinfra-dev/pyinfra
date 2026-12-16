@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from errno import EPIPE
 from getpass import getpass
 from io import TextIOBase
 from queue import Queue
@@ -22,6 +23,9 @@ if TYPE_CHECKING:
     from pyinfra.api.host import Host
     from pyinfra.api.state import State
 
+
+# Chunk size used when streaming a binary `_stdin` payload to the command.
+STDIN_CHUNK_SIZE = 64 * 1024
 
 SUDO_ASKPASS_ENV_VAR = "PYINFRA_SUDO_PASSWORD"
 SU_ASKPASS_ENV_VAR = "PYINFRA_SU_PASSWORD"
@@ -116,7 +120,10 @@ def run_local_process(
 
         raise
     finally:
-        process.stdin.close()
+        try:
+            process.stdin.close()
+        except BrokenPipeError:
+            pass
         process.stdout.close()
         process.stderr.close()
 
@@ -413,11 +420,25 @@ def rewind_stdin_for_retry(stdin: Any | None, position: int | None = None) -> No
     stdin.seek(position if position is not None else 0)
 
 
-def reset_stdout_for_retry(stdout: Any | None) -> None:
+def get_stdout_position_for_retry(stdout: Any | None) -> int | None:
+    """Return the initial cursor for a seekable sink payload, if any."""
+
+    if stdout is None or not _is_seekable(stdout):
+        return None
+
+    return stdout.tell()
+
+
+def reset_stdout_for_retry(stdout: Any | None, position: int | None = None) -> None:
     """
-    Empty a ``_stdout`` sink so a retried command replaces the first attempt's output.
+    Roll a ``_stdout`` sink back so a retried command replaces the first attempt's output.
+
+    The sink is truncated at the position it started from rather than at the start of the
+    stream: a file opened in append mode, or a buffer positioned after a prefix, keeps
+    what was already there.
 
     + param stdout: the sink passed as ``_stdout``, or None.
+    + param position: the cursor to restore and truncate to; the start when not given.
     """
 
     if stdout is None:
@@ -429,8 +450,9 @@ def reset_stdout_for_retry(stdout: Any | None) -> None:
             "the first attempt's output."
         )
 
-    stdout.seek(0)
-    stdout.truncate()
+    target = position if position is not None else 0
+    stdout.seek(target)
+    stdout.truncate(target)
 
 
 def execute_command_with_sudo_retry(
@@ -441,6 +463,7 @@ def execute_command_with_sudo_retry(
     stdout: StdoutSink | None = None,
 ) -> tuple[int, CommandOutput]:
     stdin_position = get_stdin_position_for_retry(stdin)
+    stdout_position = get_stdout_position_for_retry(stdout)
     return_code, output = execute_command()
 
     attempts = 0
@@ -458,11 +481,28 @@ def execute_command_with_sudo_retry(
         # or the retry sends an empty stdin (truncating e.g. `cat > dest`) and
         # appends its output to the first attempt's.
         rewind_stdin_for_retry(stdin, stdin_position)
-        reset_stdout_for_retry(stdout)
+        reset_stdout_for_retry(stdout, stdout_position)
         attempts += 1
         return_code, output = execute_command()
 
     return return_code, output
+
+
+def _write_to_stdin_buffer(buffer: Any, data: bytes) -> bool:
+    """
+    Write a chunk to a command's stdin, returning False once the command has closed it.
+
+    A command that exits before reading all of its input (eg ``false``) closes its stdin
+    pipe; the resulting ``BrokenPipeError`` is normal Unix behaviour, not a payload
+    failure. Its stderr and exit status report the error instead of a raw traceback.
+    """
+    try:
+        buffer.write(data)
+    except OSError as e:
+        if isinstance(e, BrokenPipeError) or e.errno == EPIPE:
+            return False
+        raise
+    return True
 
 
 # Loosely annotated for the same reason: a payload outside `StdinPayload` is diagnosed below,
@@ -480,7 +520,7 @@ def write_stdin(stdin: Any, buffer: Any) -> None:
     """
     try:
         if isinstance(stdin, (bytes, bytearray, memoryview)):
-            buffer.write(bytes(stdin))
+            _write_to_stdin_buffer(buffer, bytes(stdin))
             return
 
         # Binary streams are copied in chunks rather than read into memory; text streams
@@ -494,7 +534,12 @@ def write_stdin(stdin: Any, buffer: Any) -> None:
             and not isinstance(stdin, TextIOBase)
             and getattr(stdin, "encoding", None) is None
         ):
-            copyfileobj(stdin, buffer)
+            while True:
+                chunk = stdin.read(STDIN_CHUNK_SIZE)
+                if not chunk:
+                    break
+                if not _write_to_stdin_buffer(buffer, chunk):
+                    break
             return
 
         if not stdin:
@@ -523,9 +568,13 @@ def write_stdin(stdin: Any, buffer: Any) -> None:
 
             if not line.endswith("\n"):
                 line = f"{line}\n"
-            buffer.write(line.encode())
+            if not _write_to_stdin_buffer(buffer, line.encode()):
+                break
     finally:
-        buffer.close()
+        try:
+            buffer.close()
+        except BrokenPipeError:
+            pass
 
 
 ASKPASS_PATH_KEYS = ("sudo_askpass_path", "su_askpass_path")
