@@ -1481,6 +1481,8 @@ class TestOperationRetry(PatchSSHTestCase):
         attempts = []
 
         def execute(*args, **kwargs):
+            if "env LC_ALL=C sudo -n true" in args[0]:
+                return 0, CommandOutput([OutputLine("stderr", "sudo: a password is required")])
             attempts.append(list(kwargs["stdin"]))
             if len(attempts) == 1:
                 return 1, CommandOutput([OutputLine("stderr", "sudo: a password is required")])

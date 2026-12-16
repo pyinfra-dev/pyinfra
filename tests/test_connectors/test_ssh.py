@@ -648,13 +648,29 @@ class TestSSHConnector(TestCase):
         fake_getpass,
     ):
         fake_ssh = mock.MagicMock()
-        first_stdin, second_stdin, third_stdin = (mock.MagicMock() for _ in range(3))
-        first_stdout, second_stdout, third_stdout = (mock.MagicMock() for _ in range(3))
-        first_stderr, second_stderr, third_stderr = (mock.MagicMock() for _ in range(3))
+        (
+            first_stdin,
+            probe_stdin,
+            second_stdin,
+            third_stdin,
+        ) = (mock.MagicMock() for _ in range(4))
+        (
+            first_stdout,
+            probe_stdout,
+            second_stdout,
+            third_stdout,
+        ) = (mock.MagicMock() for _ in range(4))
+        (
+            first_stderr,
+            probe_stderr,
+            second_stderr,
+            third_stderr,
+        ) = (mock.MagicMock() for _ in range(4))
 
         # The prompt can only reach the sudo detection through stderr here, because stdout
         # is diverted into the sink.
         first_stderr.__iter__.return_value = ["sudo: a password is required\r"]
+        probe_stdout.__iter__.return_value = ["sudo: a password is required"]
         second_stdout.__iter__.return_value = ["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"]
 
         # Both the first attempt and the retried command write into the sink.
@@ -663,6 +679,7 @@ class TestSSHConnector(TestCase):
 
         fake_ssh.exec_command.side_effect = [
             (first_stdin, first_stdout, first_stderr),
+            (probe_stdin, probe_stdout, probe_stderr),
             (second_stdin, second_stdout, second_stderr),
             (third_stdin, third_stdout, third_stderr),
         ]
@@ -675,13 +692,15 @@ class TestSSHConnector(TestCase):
         host.connect()
 
         first_stdout.channel.recv_exit_status.return_value = 1
+        probe_stdout.channel.recv_exit_status.return_value = 0
         second_stdout.channel.recv_exit_status.return_value = 0
         third_stdout.channel.recv_exit_status.return_value = 0
 
         payload = b"\x00binary\xffpayload"
         stdin = BytesIO(b"header" + payload)
         stdin.seek(len(b"header"))
-        sink = BytesIO()
+        sink = BytesIO(b"prefix")
+        sink.seek(len(b"prefix"))
         status, _ = host.run_shell_command(
             "cat > /dest",
             _sudo=True,
@@ -695,8 +714,8 @@ class TestSSHConnector(TestCase):
         first_stdin.write.assert_called_with(payload)
         third_stdin.write.assert_called_with(payload)
 
-        # The retry must replace the first attempt's output, not append to it.
-        assert sink.getvalue() == b"attempt-2"
+        # The retry must replace the first attempt's output, keeping the prefix.
+        assert sink.getvalue() == b"prefixattempt-2"
 
     @mock.patch("pyinfra.connectors.util.getpass")
     @mock.patch("pyinfra.connectors.ssh.SSHClient")
@@ -706,16 +725,33 @@ class TestSSHConnector(TestCase):
         fake_getpass,
     ):
         fake_ssh = mock.MagicMock()
-        first_stdin, second_stdin, third_stdin = (mock.MagicMock() for _ in range(3))
-        first_stdout, second_stdout, third_stdout = (mock.MagicMock() for _ in range(3))
-        first_stderr, second_stderr, third_stderr = (mock.MagicMock() for _ in range(3))
+        (
+            first_stdin,
+            probe_stdin,
+            second_stdin,
+            third_stdin,
+        ) = (mock.MagicMock() for _ in range(4))
+        (
+            first_stdout,
+            probe_stdout,
+            second_stdout,
+            third_stdout,
+        ) = (mock.MagicMock() for _ in range(4))
+        (
+            first_stderr,
+            probe_stderr,
+            second_stderr,
+            third_stderr,
+        ) = (mock.MagicMock() for _ in range(4))
 
         first_stderr.__iter__.return_value = ["sudo: a password is required\r"]
+        probe_stdout.__iter__.return_value = ["sudo: a password is required"]
         second_stdout.__iter__.return_value = ["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"]
         third_stderr.__iter__.return_value = []
 
         fake_ssh.exec_command.side_effect = [
             (first_stdin, first_stdout, first_stderr),
+            (probe_stdin, probe_stdout, probe_stderr),
             (second_stdin, second_stdout, second_stderr),
             (third_stdin, third_stdout, third_stderr),
         ]
@@ -728,6 +764,7 @@ class TestSSHConnector(TestCase):
         host.connect()
 
         first_stdout.channel.recv_exit_status.return_value = 1
+        probe_stdout.channel.recv_exit_status.return_value = 0
         second_stdout.channel.recv_exit_status.return_value = 0
         third_stdout.channel.recv_exit_status.return_value = 0
 
