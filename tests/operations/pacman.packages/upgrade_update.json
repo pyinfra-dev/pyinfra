@@ -9,12 +9,17 @@
             "package=curl": ["curl"]
         },
         "pacman.PacmanPackages": {
-            "curl": ["1"]
+            "curl": {
+                "name": "curl",
+                "installed_versions": ["1"],
+                "available_version": 2,
+                "status": "upgradeable"
+            }
         }
     },
     "commands": [
         "pacman -Sy",
-        "pacman --noconfirm -Su"
+        "pacman --noconfirm --noprogressbar -Su"
     ],
     "idempotent": false,
     "disable_idempotent_warning_reason": "package upgrades are always executed"

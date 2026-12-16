@@ -8,8 +8,18 @@
             "xorg-fonts": ["xorg-font-util"]
         },
         "pacman.PacmanPackages": {
-            "curl": ["1"],
-            "xorg-font-util": ["1"]
+            "curl": {
+                "name": "curl",
+                "installed_versions": ["1"],
+                "available_version": null,
+                "status": "installed"
+            },
+            "xorg-font-util": {
+                "name": "xorg-font-util",
+                "installed_versions": ["1"],
+                "available_version": null,
+                "status": "installed"
+            }
         }
     },
     "commands": [

@@ -4,7 +4,11 @@ kwargs:
   present: false
 facts:
   pacman.PacmanPackages:
-    cronie: ['1.7.2-2']
+    cronie:
+      name: cronie
+      installed_versions: '1.7.2-2'
+      available_version: null
+      status: installed
   pacman.PacmanInstalledGroups: {}
 commands: []
 noop_description: package cron is not installed

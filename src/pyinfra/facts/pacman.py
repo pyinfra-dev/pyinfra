@@ -4,11 +4,14 @@ from typing_extensions import override
 
 from pyinfra.api import FactBase, QuoteString
 from pyinfra.api.command import make_formatted_string_command
+from .util.packages import PackageInfo, build_package_map
 
 from .util.packaging import parse_packages
 
 # `pacman -Q` output is two whitespace-free tokens: "<name> <version>"
 PACMAN_REGEX = r"^(\S+)\s(\S+)"
+
+_SEPARATOR = "__pyinfra_separator__"
 
 
 class PacmanUnpackGroup(FactBase):
@@ -71,27 +74,41 @@ class PacmanInstalledGroups(FactBase):
         return groups
 
 
-class PacmanPackages(FactBase):
+class PacmanPackages(FactBase[dict[str, PackageInfo]]):
     """
-    Returns a dict of installed pacman packages:
+    Returns a map of installed pacman packages.
 
     .. code:: python
-
         {
-            "package_name": ["version"],
+            "package_name": PackageInfo(
+                name="package_name",
+                installed_versions=("1.0.0",),
+                available_versions=("1.1.0",),
+                status=PackageStatus.UPGRADEABLE,
+            ),
         }
     """
-
-    @override
-    def command(self) -> str:
-        return "pacman -Q"
 
     @override
     def requires_command(self, *args, **kwargs) -> str:
         return "pacman"
 
+    @override
+    def command(self) -> str:
+        return (
+            "LC_ALL=C pacman -Q --color never && "
+            f"echo {_SEPARATOR} && "
+            "LC_ALL=C pacman -Su --color never --print --print-format '%n %v'"
+        )
+
     default = dict
 
     @override
     def process(self, output):
-        return parse_packages(PACMAN_REGEX, output)
+        output = list(map(str.strip, output))
+        separator_index = output.index(_SEPARATOR)
+        existing_packages = parse_packages(PACMAN_REGEX, output[:separator_index])
+        upgradable_packages_sets = parse_packages(PACMAN_REGEX, output[separator_index + 1 :])
+        upgradable_packages = {k: next(iter(v)) for k, v in upgradable_packages_sets.items()}
+
+        return build_package_map(existing_packages, upgradable_packages, None)
