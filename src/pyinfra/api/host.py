@@ -394,7 +394,7 @@ class Host:
 
     def connect(
         self,
-        reason: str | None = None,
+        reason: str | bool | None = None,
         show_errors: bool = True,
         raise_exceptions: bool = False,
     ) -> None:
