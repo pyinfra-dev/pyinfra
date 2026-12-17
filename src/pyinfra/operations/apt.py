@@ -713,7 +713,9 @@ def packages(
         ),
         version_join="=",
         latest=latest,
-        expand_package_fact=expand_package,
+        # apt-get remove does nothing for a name that is only provided, so
+        # removals match the name alone
+        expand_package_fact=expand_package if present else None,
         expand_match_any=True,
     )
 
