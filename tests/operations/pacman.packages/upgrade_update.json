@@ -12,7 +12,7 @@
             "curl": {
                 "name": "curl",
                 "installed_versions": ["1"],
-                "available_version": 2,
+                "available_version": "2",
                 "status": "upgradeable"
             }
         }
