@@ -1,4 +1,4 @@
-command: LC_ALL=C pacman -Q --color never && echo __pyinfra_separator__ && LC_ALL=C pacman -Su --color never --print --print-format '%n %v'
+command: LC_ALL=C pacman -Q --color never && echo __pyinfra_separator__ && LC_ALL=C pacman -Su --noconfirm --color never --print --print-format '%n %v'
 requires_command: pacman
 output: |
   lz4 1:1.9.2-1
