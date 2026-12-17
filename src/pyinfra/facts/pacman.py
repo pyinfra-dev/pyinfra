@@ -76,7 +76,9 @@ class PacmanInstalledGroups(FactBase):
 
 class PacmanPackages(FactBase[dict[str, PackageInfo]]):
     """
-    Returns a map of installed pacman packages.
+    Returns a map of installed pacman packages and if upgrades are available.
+
+    Some edge-cases like new dependencies and replacement packages are not represented.
 
     .. code:: python
 
