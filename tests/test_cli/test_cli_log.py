@@ -108,3 +108,23 @@ def test_status_like_output_is_retained(message, source):
     assert node.detail_lines == [DetailItem(text=message)]
     assert node.detail == "Success"
     assert node.status == NodeStatus.OK
+
+
+def test_unrouted_host_output_falls_back_to_console():
+    tree = MagicMock()
+    tree.is_active = True
+    tree.verbose = True
+    tree.add_host_detail.return_value = False
+    tree.add_host_renderable.return_value = False
+    handler = LogHandler()
+    record = logging.makeLogRecord({"msg": "@fake/web-1 BROKEN", "levelno": logging.INFO})
+
+    with (
+        patch("pyinfra_cli.log.routing.get_tree", return_value=tree),
+        patch("pyinfra_cli.log.routing.attribute_host", return_value=("@fake/web-1", "BROKEN")),
+        patch("pyinfra_cli.log.console") as console,
+    ):
+        handler.emit(record)
+        handler.emit(_rich_record(DIFF))
+
+    assert console.print.call_count == 2
