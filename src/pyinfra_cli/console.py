@@ -113,8 +113,8 @@ def echo(message: Any = None, *, err: bool = False, nl: bool = True, **kwargs: A
         if tree is not None and tree.is_active:
             host_name, text = routing.attribute_host(message)
             if host_name is not None:
-                tree.add_host_detail(host_name, text)
-                return
+                if tree.add_host_detail(host_name, text):
+                    return
 
     target = console if err else stdout_console
     end = "\n" if nl else ""

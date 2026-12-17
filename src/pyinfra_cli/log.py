@@ -33,9 +33,9 @@ class LogHandler(logging.Handler):
                 host_name = getattr(record, "pyinfra_host", None)
                 tree = routing.get_tree()
                 if tree is not None and tree.is_active and host_name is not None:
-                    tree.add_host_renderable(host_name, descriptor)
-                else:
-                    console.print(to_renderable(descriptor, indent=4))
+                    if tree.add_host_renderable(host_name, descriptor):
+                        return
+                console.print(to_renderable(descriptor, indent=4))
                 return
 
             # Count warnings here (not in the formatter) so the counter also
@@ -68,10 +68,12 @@ class LogHandler(logging.Handler):
                         or tree.verbose
                         or not _is_lifecycle_noise(text)
                     ):
-                        tree.add_host_detail(
+                        if tree.add_host_detail(
                             host_name, text, is_error=record.levelno >= logging.ERROR
-                        )
-                    return
+                        ):
+                            return
+                    else:
+                        return
                 if host_name is None and record.levelno < logging.WARNING:
                     # Non-host INFO lines (phase headers) are dropped: the tree
                     # already conveys the phases.

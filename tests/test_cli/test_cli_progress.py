@@ -247,9 +247,51 @@ def test_tree_respects_output_mode_and_progress_opt_out(
     monkeypatch, terminal, json_output, setting, expected
 ):
     monkeypatch.setenv("PYINFRA_PROGRESS", setting)
-    with patch("pyinfra_cli.progress.console") as console:
+    with (
+        patch("pyinfra_cli.progress.console") as console,
+        patch("pyinfra_cli.progress._stderr_is_tty", return_value=terminal),
+    ):
         console.is_terminal = terminal
         assert is_tree_active(json_output) is expected
+
+
+def test_tree_requires_real_tty_even_when_color_is_forced(monkeypatch):
+    # FORCE_COLOR makes Rich report a terminal although stderr is redirected.
+    monkeypatch.delenv("PYINFRA_PROGRESS", raising=False)
+    with (
+        patch("pyinfra_cli.progress.console") as console,
+        patch("pyinfra_cli.progress._stderr_is_tty", return_value=False),
+    ):
+        console.is_terminal = True
+        assert is_tree_active(False) is False
+
+
+class TestStaleRoutes:
+    def _progress_with_connect_node(self):
+        progress = _make_progress()
+        host = MagicMock()
+        host.name = "@fake/web-1"
+        root = progress.add_step("Connecting", total=1)
+        progress._active_host_node[host.name] = root.add(host.name)
+        return progress, host
+
+    def test_unrouted_output_is_reported_for_console_fallback(self):
+        progress = _make_progress()
+        assert progress.add_host_detail("@fake/unknown", "x") is False
+        assert progress.add_host_renderable("@fake/unknown", Diff("d")) is False
+
+    def test_new_region_clears_host_routes(self):
+        progress, host = self._progress_with_connect_node()
+        assert progress.add_host_detail(host.name, "kept") is True
+        progress._reset_routes()
+        assert progress.add_host_detail(host.name, "stderr line") is False
+
+    def test_rotating_region_clears_host_routes(self):
+        progress, host = self._progress_with_connect_node()
+        progress._live = MagicMock(is_started=False)
+        with patch.object(progress, "_new_live", return_value=MagicMock()):
+            progress._rotate_region()
+        assert progress.add_host_detail(host.name, "stderr line") is False
 
 
 class TestOperationLifecycle:

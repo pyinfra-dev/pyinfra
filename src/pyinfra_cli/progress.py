@@ -332,8 +332,7 @@ class DeployProgress(BaseStateCallback):
     def __enter__(self) -> DeployProgress:
         # Start a fresh live region for this phase so completed phases scroll
         # up as static output and the new phase renders below.
-        self._roots = []
-        self._file_nodes = {}
+        self._reset_routes()
         self._live = self._new_live()
         self._live.start()
         return self
@@ -347,10 +346,20 @@ class DeployProgress(BaseStateCallback):
         self._finalize_pending_ops()
         if self._live.is_started:
             self._live.stop()
-        self._roots = []
-        self._file_nodes = {}
+        self._reset_routes()
         self._live = self._new_live()
         self._live.start()
+
+    def _reset_routes(self) -> None:
+        """Drop the roots and every host route pointing into them.
+
+        Output for a host with no active node falls back to the console rather
+        than being attached to a node from a region that was already persisted.
+        """
+        self._roots = []
+        self._file_nodes = {}
+        self._active_host_node = {}
+        self._host_op_stack = {}
 
     def _finalize_pending_ops(self) -> None:
         """Mark still-running operation nodes succeed/fail from their children.
@@ -401,12 +410,17 @@ class DeployProgress(BaseStateCallback):
 
     # Verbose detail routing
     #
-    def add_host_detail(self, host_name: str, text: str, is_error: bool = False) -> None:
-        """Attach a routed log/echo line to the host's current tree node."""
+    def add_host_detail(self, host_name: str, text: str, is_error: bool = False) -> bool:
+        """Attach a routed log/echo line to the host's current tree node.
+
+        Returns False when the host has no active node, so the caller can print
+        the line to the console instead of dropping it.
+        """
         node = self._active_host_node.get(host_name)
         if node is None:
-            return
+            return False
         node.add_detail_line(text, is_error=is_error)
+        return True
 
     def add_host_status(self, host_name: str, text: str, changed: bool) -> None:
         """Set inline status only for explicitly tagged operation-result records."""
@@ -414,12 +428,16 @@ class DeployProgress(BaseStateCallback):
         if node is not None:
             node.succeed(text, detail_style="green" if changed else "cyan")
 
-    def add_host_renderable(self, host_name: str, descriptor: OutputBlock) -> None:
-        """Attach a rich renderable block to the host's current tree node."""
+    def add_host_renderable(self, host_name: str, descriptor: OutputBlock) -> bool:
+        """Attach a rich renderable block to the host's current tree node.
+
+        Returns False when the host has no active node (see add_host_detail).
+        """
         node = self._active_host_node.get(host_name)
         if node is None:
-            return
+            return False
         node.add_detail_renderable(descriptor)
+        return True
 
     # Host connect callbacks
     #
@@ -660,12 +678,18 @@ class DeployProgress(BaseStateCallback):
         self._finalize_file_nodes()
 
 
+def _stderr_is_tty() -> bool:
+    return console.file.isatty()
+
+
 def is_tree_active(json_output: bool) -> bool:
     """The live tree is used on a TTY outside ``--json`` mode (all verbosity
     levels — verbose detail lines nest under the host nodes)."""
     if json_output or os.environ.get("PYINFRA_PROGRESS") == "off":
         return False
-    return console.is_terminal
+    # ``is_terminal`` alone is true under FORCE_COLOR even when stderr is
+    # redirected, so also require stderr to really be a TTY.
+    return console.is_terminal and _stderr_is_tty()
 
 
 @contextmanager

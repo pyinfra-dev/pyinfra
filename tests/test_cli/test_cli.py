@@ -94,6 +94,7 @@ class TestOperationCli(PatchSSHTestCase):
                         new_callable=PropertyMock,
                         return_value=True,
                     ),
+                    patch("pyinfra_cli.progress._stderr_is_tty", return_value=True),
                     patch("pyinfra_cli.cli.DeployProgress", wraps=DeployProgress) as make_tree,
                 ):
                     # Repeat the full CLI path: its temporary spinner default

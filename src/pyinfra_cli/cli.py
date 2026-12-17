@@ -557,6 +557,9 @@ def _main(
     else:
         connect_all(state)
 
+    # Hosts that failed to connect were already asked about during connect.
+    connect_failed_hosts = set(state.failed_hosts)
+
     state.set_stage(StateStage.Prepare)
     try:
         if tree is not None:
@@ -578,7 +581,7 @@ def _main(
     # Failure prompts are deferred during Prepare (hosts evaluate the deploy
     # in parallel; prompting mid-phase interleaves with other hosts' output).
     # Now the phase is complete, show what failed and ask once.
-    if state.failed_hosts and yes is False and not json_output:
+    if set(state.failed_hosts) - connect_failed_hosts and yes is False and not json_output:
         if not _confirm_failed_hosts(state, "One or more hosts failed, continue?"):
             _exit()
 
