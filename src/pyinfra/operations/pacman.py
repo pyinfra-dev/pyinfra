@@ -104,7 +104,7 @@ def packages(
         packages,
         installed_packages,
         present,
-        install_command="pacman --noconfirm -S",
-        uninstall_command="pacman --noconfirm -R",
+        install_command="pacman --noconfirm --noprogressbar -S",
+        uninstall_command="pacman --noconfirm --noprogressbar -R",
         expand_package_fact=expand_package,
     )

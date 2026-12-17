@@ -23,6 +23,6 @@
         }
     },
     "commands": [
-        "pacman --noconfirm -R curl xorg-fonts"
+        "pacman --noconfirm --noprogressbar -R curl xorg-fonts"
     ]
 }

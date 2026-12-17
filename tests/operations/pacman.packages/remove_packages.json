@@ -15,6 +15,6 @@
         }
     },
     "commands": [
-        "pacman --noconfirm -R curl"
+        "pacman --noconfirm --noprogressbar -R curl"
     ]
 }
