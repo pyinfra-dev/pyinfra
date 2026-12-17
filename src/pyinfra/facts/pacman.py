@@ -99,7 +99,7 @@ class PacmanPackages(FactBase[dict[str, PackageInfo]]):
         return (
             "LC_ALL=C pacman -Q --color never && "
             f"echo {_SEPARATOR} && "
-            "LC_ALL=C pacman -Su --color never --print --print-format '%n %v'"
+            "LC_ALL=C pacman -Su --noconfirm --color never --print --print-format '%n %v'"
         )
 
     default = dict
