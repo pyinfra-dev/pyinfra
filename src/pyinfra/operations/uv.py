@@ -29,8 +29,7 @@ from pyinfra.operations.util.packaging import PkgInfo, ensure_packages
 
 # see  (see https://docs.astral.sh/uv/) for full details on uv
 
-VENV = ".venv"
-VENV_INDICATOR = f"{VENV}/bin/activate"
+VENV_INDICATOR = "bin/activate"
 
 
 def addable_extras(extra_args: str | list[str] | None) -> str:
@@ -275,7 +274,7 @@ def venv(
         if allow_existing and clear_existing:
             raise ValueError("allow_existing and clear_existing cannot both be set")
         if len(str(path).strip()) == 0:
-            raise ValueError("must provide path in which .venv is to be created")
+            raise ValueError("must provide path in which the venv is to be created")
         if exists:
             host.noop(f"venv already exists at {path}")
         else:
@@ -302,4 +301,4 @@ def venv(
         if not exists:
             host.noop(f"venv does not exist at {path}")
         else:
-            yield from files.directory._inner(f"{path}/{VENV}", present=False)  # noqa: SLF001
+            yield from files.directory._inner(path, present=False)  # noqa: SLF001
