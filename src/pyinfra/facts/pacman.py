@@ -79,6 +79,7 @@ class PacmanPackages(FactBase[dict[str, PackageInfo]]):
     Returns a map of installed pacman packages.
 
     .. code:: python
+
         {
             "package_name": PackageInfo(
                 name="package_name",
