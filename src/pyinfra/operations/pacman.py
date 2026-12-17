@@ -46,7 +46,7 @@ def update():
     Updates pacman repositories.
     """
 
-    yield "pacman -Sy"
+    yield "pacman --noprogressbar -Sy"
 
 
 _update = update._inner  # noqa: E305

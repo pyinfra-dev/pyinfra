@@ -18,7 +18,7 @@
         }
     },
     "commands": [
-        "pacman -Sy",
+        "pacman --noprogressbar -Sy",
         "pacman --noconfirm --noprogressbar -Su"
     ],
     "idempotent": false,

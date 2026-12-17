@@ -18,7 +18,7 @@
         }
     },
     "commands": [
-        "pacman -Sy"
+        "pacman --noprogressbar -Sy"
     ],
     "idempotent": false,
     "disable_idempotent_warning_reason": "package upgrades are always executed"
