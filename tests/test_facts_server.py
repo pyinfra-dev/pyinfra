@@ -14,4 +14,5 @@ def test_users_command_dash_syntax(getent):
         host.get_fact.side_effect = ["Linux", getent]
         command = Users().command()
 
-    subprocess.run(["dash", "-n"], input=command, text=True, check=True)
+    # Text mode would turn LF into CRLF on Windows, breaking dash syntax.
+    subprocess.run(["dash", "-n"], input=command.encode(), check=True)
