@@ -8,6 +8,7 @@ on:
       - 1.x
       - 0.x
   pull_request:
+  workflow_call:
 
 jobs:
   # Linting
