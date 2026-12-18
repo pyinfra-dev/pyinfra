@@ -296,6 +296,8 @@ def set_create(name: str, repodir: str | None = None):
             "s6-rc-set-new -r {0} {1}", QuoteString(repodir), QuoteString(name)
         )
     else:
+        # TODO "s6 set create" does not exist, there is no way to create a completely new set using
+        # s6-frontend. closest is "s6 set copy".
         yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(name))
 
 
@@ -320,7 +322,7 @@ def set_delete(the_sets: str | Sequence[str], repodir: str | None = None):
         )
     else:
         yield make_formatted_string_command(
-            "s6-rc-set-delete " + _make_format_fields(len(the_sets)), *map(QuoteString, the_sets)
+            "s6 set delete " + _make_format_fields(len(the_sets)), *map(QuoteString, the_sets)
         )
 
 
@@ -407,8 +409,8 @@ def set_commit(repodir: str | None = None, the_set: str = "current"):
             "s6-rc-set-commit -r {0} {1}", QuoteString(repodir), QuoteString(the_set)
         )
     else:
-        yield make_formatted_string_command("s6-rc-set-fix {0}", QuoteString(the_set))
-        yield make_formatted_string_command("s6-rc-set-commit {0}", QuoteString(the_set))
+        yield make_formatted_string_command("s6 set check -F {0}", QuoteString(the_set))
+        yield make_formatted_string_command("s6 set commit {0}", QuoteString(the_set))
 
 
 @operation(is_idempotent=False)

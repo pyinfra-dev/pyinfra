@@ -12,5 +12,5 @@ facts:
       - current
       - default
 commands:
-  - s6-rc-set-fix default
-  - s6-rc-set-commit default
+  - s6 set check -F default
+  - s6 set commit default

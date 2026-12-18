@@ -37,6 +37,6 @@ commands:
   # enabled argument applies enabled_rx to all services, hence why nftables is here, despite having
   # "always" rx
   - s6 set enable -p -s webserver nftables php-fpm tipidee
-  - s6-rc-set-fix webserver
-  - s6-rc-set-commit webserver
+  - s6 set check -F webserver
+  - s6 set commit webserver
   - s6 live install -s webserver
