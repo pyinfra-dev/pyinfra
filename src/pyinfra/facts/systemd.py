@@ -144,4 +144,4 @@ class SystemdEnabled(SystemdStatus):
     """
 
     state_key = "UnitFileState"
-    state_values = ["enabled", "static"]
+    state_values = ["enabled", "static", "generated"]
