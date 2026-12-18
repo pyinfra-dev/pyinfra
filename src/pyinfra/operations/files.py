@@ -2351,7 +2351,8 @@ _TAR_FORMATS = {
     ".tar.zst": ["-x", "--zstd"],
 }
 _ZIP_FORMATS = (".zip",)
-_ARCHIVE_EXTENSIONS = tuple(_TAR_FORMATS.keys()) + _ZIP_FORMATS
+_GZIP_FORMATS = (".gz",)
+_ARCHIVE_EXTENSIONS = tuple(_TAR_FORMATS.keys()) + _ZIP_FORMATS + _GZIP_FORMATS
 
 
 def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
@@ -2362,6 +2363,10 @@ def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
     for ext in _ZIP_FORMATS:
         if lower.endswith(ext):
             return "unzip", ["-o"]
+    # Must come after the tar formats, which include .tar.gz
+    for ext in _GZIP_FORMATS:
+        if lower.endswith(ext):
+            return "gunzip", ["-c"]
     return None
 
 
@@ -2394,7 +2399,10 @@ def unarchive(
 
     Supported formats:
         ``.tar``, ``.tar.gz``/``.tgz``, ``.tar.bz2``/``.tbz2``,
-        ``.tar.xz``/``.txz``, ``.tar.zst``, ``.zip``
+        ``.tar.xz``/``.txz``, ``.tar.zst``, ``.zip``, ``.gz``
+
+    A ``.gz`` file holds a single file, which is written to ``dest`` under the archive's name
+    without the ``.gz`` suffix. ``user`` and ``group`` then apply to that file only.
 
     **Examples:**
 
@@ -2453,6 +2461,7 @@ def unarchive(
         archive_path = src
 
     extras = list(extra_opts) if extra_opts else []
+    extracted_path = dest
 
     if tool == "tar":
         # tar <flags> <extras> -f <archive> -C <dest>
@@ -2465,6 +2474,20 @@ def unarchive(
             QuoteString(archive_path),
             "-C",
             QuoteString(dest),
+        )
+    elif tool == "gunzip":
+        # gunzip <flags> <extras> <archive> > <dest>/<name>
+        # Name the output after src: an uploaded archive has a hashed temp name.
+        extracted_path = unix_path_join(dest, Path(src).name[: -len(".gz")])
+        # The redirect creates the output even on failure, which would then satisfy ``creates``
+        yield StringCommand(tool, "-t", QuoteString(archive_path))
+        yield StringCommand(
+            tool,
+            *flags,
+            *extras,
+            QuoteString(archive_path),
+            ">",
+            QuoteString(extracted_path),
         )
     else:
         # unzip <flags> <extras> <archive> -d <dest>
@@ -2483,4 +2506,4 @@ def unarchive(
 
     # Set ownership if requested
     if user or group:
-        yield file_utils.chown(dest, user, group, recursive=True)
+        yield file_utils.chown(extracted_path, user, group, recursive=tool != "gunzip")
