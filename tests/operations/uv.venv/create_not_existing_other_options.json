@@ -8,8 +8,8 @@
         "extra_args": "--offline",
     },
     "facts": {
-        "files.File": {"path=/somewhere/useful/.venv/bin/activate": null},
-        "files.Directory": {"path=/somewhere/useful.venv": null},
+        "files.File": {"path=/somewhere/useful/bin/activate": null},
+        "files.Directory": {"path=/somewhere/useful": null},
     },
     "commands": ["uv venv --clear --link-mode symlink --site-packages --offline /somewhere/useful"],
 }
