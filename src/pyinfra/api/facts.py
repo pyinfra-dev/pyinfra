@@ -67,6 +67,10 @@ class FactBase(Generic[T]):
         """
         raise NotImplementedError
 
+    is_deprecated = False
+
+    deprecated_for: str | None = None
+
     def requires_command(self, *args, **kwargs) -> str | None:
         """Return the binary name that must exist on the remote host for this fact to run.
         If the binary is absent the fact returns its ``default()`` value silently.
@@ -131,6 +135,8 @@ class FactBase(Generic[T]):
 class ShortFactBase(Generic[T]):
     name: str
     fact: type[FactBase]
+    is_deprecated = False
+    deprecated_for: str | None = None
 
     @override
     def __init_subclass__(cls) -> None:
@@ -140,6 +146,9 @@ class ShortFactBase(Generic[T]):
 
     def process_data(self, data):
         return data
+
+
+_already_logged_as_deprecated: set[type[FactBase] | type[ShortFactBase]] = set()
 
 
 def get_short_facts(state: State, host: Host, short_fact, **kwargs):
@@ -208,6 +217,13 @@ def get_fact(
     ensure_hosts: Any | None = None,
     apply_failed_hosts: bool = True,
 ) -> Any:
+    if cls.is_deprecated and cls not in _already_logged_as_deprecated:
+        _already_logged_as_deprecated.add(cls)
+        msg = f"The {cls.__name__} fact is deprecated"
+        if cls.deprecated_for is not None:
+            msg = f"{msg}, please use: {cls.deprecated_for}"
+        logger.warning(msg)
+
     if issubclass(cls, ShortFactBase):
         return get_short_facts(
             state,

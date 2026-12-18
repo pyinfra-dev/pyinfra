@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipIf
 
+from pyinfra.facts.apk import ApkPackages
 from pyinfra.facts.pkg import PkgPackages
 from pyinfra.facts.util.packages import (
     PackageInfo,
@@ -84,6 +85,34 @@ class TestPackageInfo(TestCase):
     def test_rejects_upgradeable_status_without_available_version(self):
         with self.assertRaisesRegex(ValueError, "requires available_version"):
             PackageInfo(name="vim", status=PackageStatus.UPGRADEABLE)
+
+
+class TestApkPackagesCommand(TestCase):
+    @skipIf(os.name == "nt", "requires a POSIX shell")
+    def test_version_failure_is_not_masked(self):
+        # The YAML fact harness cannot assert shell exit statuses.
+        with TemporaryDirectory() as temp_dir:
+            apk_path = Path(temp_dir, "apk")
+            apk_path.write_text(
+                "#!/bin/sh\ncase \"$1\" in\nlist) echo 'busybox-1.37.0-r19 x86_64 {busybox} (GPL-2.0-only) [installed]' ;;\nversion) exit 1 ;;\nesac\n",
+                encoding="utf-8",
+            )
+            apk_path.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{temp_dir}:{env.get('PATH', '')}"
+            result = subprocess.run(
+                ApkPackages().command(),
+                shell=True,
+                executable="/bin/sh",
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+
+        assert result.returncode == 1
 
 
 class TestPkgPackagesCommand(TestCase):

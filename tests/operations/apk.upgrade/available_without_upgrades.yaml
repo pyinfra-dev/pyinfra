@@ -1,0 +1,4 @@
+kwargs:
+  available: true
+commands:
+  - apk upgrade --available
