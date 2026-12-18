@@ -1,0 +1,7 @@
+args: [build, /opt/app]
+kwargs:
+  filter: "./packages/**"
+  if_present: true
+  args: ["--production"]
+commands:
+  - cd /opt/app && pnpm --filter './packages/**' run --if-present build --production

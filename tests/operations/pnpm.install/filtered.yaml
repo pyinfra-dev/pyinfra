@@ -1,0 +1,9 @@
+args: [/opt/app]
+kwargs:
+  filter: ["@app/core", "@app/ui*"]
+  frozen_lockfile: true
+facts:
+  pnpm.PnpmModulesUpToDate:
+    directory=/opt/app: true
+commands:
+  - cd /opt/app && pnpm --filter @app/core --filter '@app/ui*' install --frozen-lockfile
