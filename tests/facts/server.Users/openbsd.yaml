@@ -1,0 +1,26 @@
+command: |-
+  cat /etc/passwd | while IFS= read -r ENTRY; do
+              [ -n "$ENTRY" ] || continue
+              i=${ENTRY%%:*}
+              LASTLOG=$(((lastlog -u "$i" || lastlogin "$i") 2> /dev/null) | USER="$i" awk '$1 == ENVIRON["USER"] {print}' | tr -s ' ')
+              PASSWORD=$(USER="$i" awk -F: '$1 == ENVIRON["USER"] {print}' /etc/master.passwd 2> /dev/null | cut -d: -f2)
+              echo "$ENTRY|$(id -gn "$i")|$(id -Gn "$i")|$LASTLOG|$PASSWORD"
+          done
+facts:
+  server.Kernel: OpenBSD
+  server.Which:
+    command=getent: null
+output:
+  - "openbsd:*:1001:1001:OpenBSD:/home/openbsd:/bin/ksh|openbsd|openbsd|openbsd ttyp0 Thu Aug 31 05:37:58 2023|$2b$09$openbsdpw"
+fact:
+  openbsd:
+    home: /home/openbsd
+    comment: OpenBSD
+    shell: /bin/ksh
+    group: openbsd
+    groups: []
+    uid: 1001
+    gid: 1001
+    lastlog: Thu Aug 31 05:37:58 2023
+    login_time: "2023-08-31T05:37:58"
+    password: $2b$09$openbsdpw

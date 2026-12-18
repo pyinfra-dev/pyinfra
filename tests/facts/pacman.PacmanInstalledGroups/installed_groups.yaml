@@ -1,0 +1,12 @@
+command: pacman -Qg
+requires_command: pacman
+output: |
+  xorg-fonts xorg-font-util
+  xorg-fonts xorg-font-encodings
+  base-devel gcc
+fact:
+  xorg-fonts:
+    - xorg-font-util
+    - xorg-font-encodings
+  base-devel:
+    - gcc

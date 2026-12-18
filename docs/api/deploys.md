@@ -2,7 +2,7 @@
 
 Operations in pyinfra execute low-level system tools (filesystem, systemd, package manager, etc). A **deploy** is a higher level abstraction, combining one or more operations together to setup and configure something (docker, certbot, nginx, etc).
 
-Deploys are usually defined by the user (see [Using Operations](../using-operations)). It is also possible to package deploys as Python modules making them reusable and shareable via [pypi](https://pypi.org/). These can then be imported into your own deploy code and utilised.
+Deploys are usually defined by the user (see [Using Operations](../using-operations.md)). It is also possible to package deploys as Python modules making them reusable and shareable via [pypi](https://pypi.org/). These can then be imported into your own deploy code and utilised.
 
 Packaging a deploy essentially requires two changes from the usual deploy code:
 
@@ -29,17 +29,17 @@ install_mariadb()
 
 ## Examples
 
-+ [`pyinfra-docker`](https://github.com/Fizzadar/pyinfra-docker) is a basic, no argument deploy that simply installs Docker
++ [`pyinfra-docker`](https://github.com/pyinfra-dev/pyinfra-docker) is a basic, no argument deploy that simply installs Docker
 + [`pyinfra-prometheus`](https://github.com/grantstephens/pyinfra-prometheus) is a more complex package containing multiple deploys that can be used to install Prometheus instances and various exporter services
 
 ## Global Arguments
 
-Deploys accept the same [global arguments as operations](../arguments) and they apply to every operation call within that deploy. Taking the above example:
+Deploys accept the same [global arguments as operations](../arguments.md) and they apply to every operation call within that deploy. Taking the above example:
 
 
 ```py
 from packaged_deploy import install_mariadb
-install_mariadb(sudo=True)
+install_mariadb(_sudo=True)
 ```
 
 ## Data in Deploys

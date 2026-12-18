@@ -106,8 +106,8 @@ def role(
 
     .. code:: python
 
-        from pyinfra.operations import postgresql
-        postgresql.role(
+        from pyinfra.operations import postgres
+        postgres.role(
             name="Create the pyinfra PostgreSQL role",
             role="pyinfra",
             password="somepassword",
@@ -182,10 +182,10 @@ def role(
         current_role = roles[role]
         should_execute = False
         sql_bits = [f'ALTER ROLE "{role}"']
-        if login and "login" in current_role and current_role["login"] != login:
+        if login and "canlogin" in current_role and current_role["canlogin"] != login:
             sql_bits.append("LOGIN")
             should_execute = True
-        if superuser and "superuser" in current_role and current_role["superuser"] != superuser:
+        if superuser and "super" in current_role and current_role["super"] != superuser:
             sql_bits.append("SUPERUSER")
             should_execute = True
         if inherit and "inherit" in current_role and current_role["inherit"] != inherit:
@@ -199,8 +199,8 @@ def role(
             should_execute = True
         if (
             connection_limit
-            and "connection_limit" in current_role
-            and roles[role]["connection_limit"] != connection_limit
+            and "connlimit" in current_role
+            and current_role["connlimit"] != connection_limit
         ):
             sql_bits.append(f"CONNECTION LIMIT {connection_limit}")
             should_execute = True
@@ -265,7 +265,7 @@ def database(
 
     .. code:: python
 
-        postgresql.database(
+        postgres.database(
             name="Create the pyinfra_stuff database",
             database="pyinfra_stuff",
             owner="pyinfra",
@@ -384,10 +384,10 @@ def dump(
 
     .. code:: python
 
-        postgresql.dump(
+        postgres.dump(
             name="Dump the pyinfra_stuff database",
             dest="/tmp/pyinfra_stuff.dump",
-            sudo_user="postgres",
+            _sudo_user="postgres",
         )
 
     """
@@ -426,10 +426,10 @@ def load(
 
     .. code:: python
 
-        postgresql.load(
+        postgres.load(
             name="Import the pyinfra_stuff dump into pyinfra_stuff_copy",
             src="/tmp/pyinfra_stuff.dump",
-            sudo_user="postgres",
+            _sudo_user="postgres",
         )
 
     """

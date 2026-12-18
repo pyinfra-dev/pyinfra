@@ -52,7 +52,7 @@ def repo(
         # Create the repository file from baseurl/etc
         zypper.repo(
             name="Install container virtualization repo",
-            src=="Virtualization:containers (openSUSE_Tumbleweed)",
+            src="Virtualization:containers (openSUSE_Tumbleweed)",
             baseurl="https://download.opensuse.org/repositories/Virtualization:/containers/openSUSE_Tumbleweed/",
         )
     """
@@ -78,7 +78,7 @@ def rpm(src, present=True):
     Add/remove ``.rpm`` file packages.
 
     + src: filename or URL of the ``.rpm`` package
-    + present: whether ore not the package should exist on the system
+    + present: whether or not the package should exist on the system
 
     URL sources with ``present=False``:
         If the ``.rpm`` file isn't downloaded, pyinfra can't remove any existing
