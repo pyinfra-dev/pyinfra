@@ -1,0 +1,25 @@
+{
+    "args": ["curl"],
+    "kwargs": {
+        "update": true,
+        "upgrade": true
+    },
+    "facts": {
+        "pacman.PacmanUnpackGroup": {
+            "package=curl": ["curl"]
+        },
+        "pacman.PacmanPackages": {
+            "curl": {
+                "name": "curl",
+                "installed_versions": ["1"],
+                "available_version": null,
+                "status": "installed"
+            }
+        }
+    },
+    "commands": [
+        "pacman --noprogressbar -Sy"
+    ],
+    "idempotent": false,
+    "disable_idempotent_warning_reason": "pacman -Sy is always executed, -Su is skipped here"
+}
