@@ -1,28 +1,39 @@
+import random
 import pytest
 import testinfra
 import testinfra.host
 
 
-@pytest.fixture()
-def docker_s6_image(helpers):
-    # build integration test environment image; what we need is not available on any registry as far
-    # as I can tell
+# only build the image once, not every time a test is run
+@pytest.fixture(scope="module", autouse=True)
+def s6_docker_image(helpers):
     helpers.run(
         " ".join(
             [
-                "docker build",
+                "docker buildx build",
                 # TODO remove
                 "--network host",
-                "--tag alpine-with-s6-overlay-and-frontend",
+                "--tag pyinfra-test-alpine-s6-overlay",
                 "tests/end-to-end/s6",
             ]
         )
     )
+    yield
+    # remove the image after test run completed
+    # TODO does keeping the image have benefits?
+    helpers.run("docker image rm pyinfra-test-alpine-s6-overlay")
+
+
+# create a new container from the image for each test and remove it after the test
+@pytest.fixture(autouse=True)
+def new_s6_docker_container(helpers):
     docker_container_id, _ = helpers.run(
         " ".join(
             [
-                "docker run -d",
-                "alpine-with-s6-overlay-and-frontend",
+                "docker container run",
+                "--name pyinfra-s6-test-" + "".join(random.choices("0123456789abcdef", k=6)),
+                "-d",
+                "pyinfra-test-alpine-s6-overlay",
             ]
         )
     )
@@ -31,7 +42,8 @@ def docker_s6_image(helpers):
     try:
         yield docker_container_id
     finally:
-        helpers.run(f"docker kill {docker_container_id}")
+        helpers.run(f"docker container kill {docker_container_id}")
+        helpers.run(f"docker container rm {docker_container_id}")
 
 
 @pytest.mark.end_to_end
@@ -44,25 +56,21 @@ def test_e2e_s6_set_copy(helpers):
         )
 
     helpers.run_container_test_host(
-        "alpine-with-s6-overlay-and-frontend",
+        "pyinfra-test-alpine-s6-overlay",
         "s6.set_copy copy_of_current source=current repodir=/var/lib/s6-rc/repository",
         check,
     )
 
-
-# TODO set copy idempotency
-
-
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
-def test_e2e_s6_manage_set_prescriptions(helpers, docker_s6_image):
+def test_e2e_s6_manage_set_prescriptions(helpers, new_s6_docker_container):
     helpers.run_check_output(
-        f"pyinfra -y @docker/{docker_s6_image} "
+        f"pyinfra -y @docker/{new_s6_docker_container} "
         + 's6.manage_set \'[[], {"prescriptions": {"dbus-srv": "usable", "dbus-log": "usable", "polkit-srv": "usable", "polkit-log": "usable", "nix-daemon-srv": "active", "nix-daemon-log": "usable", "darkhttpd-srv": "active", "darkhttpd-log": "active"}}]\'',
         expected_lines=["docker build complete"],
     )
 
-    host = testinfra.get_host(f"docker://{docker_s6_image}")
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     status = host.check_output("s6-rc-set-status -r /var/lib/s6-rc/repository current")
 
     assert {
@@ -79,13 +87,13 @@ def test_e2e_s6_manage_set_prescriptions(helpers, docker_s6_image):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
-def test_e2e_s6_manage_set_commit(helpers, docker_s6_image):
-    host = testinfra.get_host(f"docker://{docker_s6_image}")
+def test_e2e_s6_manage_set_commit(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     # should be automatically created by s6 repo init by the Dockerfile
     # old_mtime = host.file("/var/lib/s6-rc/repository/compiled/current").mtime
     assert not host.file("/var/lib/s6-rc/repository/compiled/current").exists
     helpers.run_check_output(
-        f"pyinfra -y @docker/{docker_s6_image} "
+        f"pyinfra -y @docker/{new_s6_docker_container} "
         + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true, "prescriptions":{"darkhttpd-srv": "active", "darkhttpd-log": "active"}}]\'',
         expected_lines=["docker build complete"],
     )
@@ -97,13 +105,13 @@ def test_e2e_s6_manage_set_commit(helpers, docker_s6_image):
 # "pyinfra-idempotent", as commit_set ooption for manage_set always yields a command
 # @pytest.mark.end_to_end
 # @pytest.mark.end_to_end_s6
-# def test_e2e_s6_manage_set_commit_semi_idempotence(helpers, docker_s6_image):
-#    host = testinfra.get_host(f"docker://{docker_s6_image}")
+# def test_e2e_s6_manage_set_commit_semi_idempotence(helpers, s6_docker_image):
+#    host = testinfra.get_host(f"docker://{s6_docker_image}")
 #    host.run_expect([0], "s6 set enable top")
 #    host.run_expect([0], "s6 set commit")
 #    old_mtime = host.file("/var/lib/s6-rc/repository/compiled/current").mtime
 #    helpers.run_check_output(
-#        f"pyinfra -y @docker/{docker_s6_image} " + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true}]\'',
+#        f"pyinfra -y @docker/{s6_docker_image} " + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true}]\'',
 #        expected_lines=["docker build complete"],
 #    )
 #    new_mtime = host.file("/var/lib/s6-rc/repository/compiled/current").mtime
@@ -131,7 +139,7 @@ def test_e2e_s6_manage_set_create(helpers):
         assert host.file("/var/lib/s6-rc/repository/sources/new_set").exists
 
     helpers.run_container_test_host(
-        "alpine-with-s6-overlay-and-frontend",
+        "pyinfra-test-alpine-s6-overlay",
         "s6.manage_set the_set=new_set",
         check,
     )
@@ -144,7 +152,7 @@ def test_e2e_s6_manage_set_delete(helpers):
         assert not host.file("/var/lib/s6-rc/repository/sources/current").exists
 
     helpers.run_container_test_host(
-        "alpine-with-s6-overlay-and-frontend",
+        "pyinfra-test-alpine-s6-overlay",
         "s6.manage_set the_set=current present=False",
         check,
     )
@@ -167,7 +175,7 @@ def test_e2e_s6_stop_services(helpers):
         } <= set(status.splitlines())
 
     helpers.run_container_test_host(
-        "alpine-with-s6-overlay-and-frontend",
+        "pyinfra-test-alpine-s6-overlay",
         's6.service \'[[["nix-daemon-srv", "nix-daemon-log", "polkit-srv", "polkit-log", "dbus-srv", "dbus-log"]], {"running": false}]\'',
         check,
     )
@@ -175,12 +183,12 @@ def test_e2e_s6_stop_services(helpers):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
-def test_e2e_s6_start_services_idempotence(helpers, docker_s6_image):
-    host = testinfra.get_host(f"docker://{docker_s6_image}")
+def test_e2e_s6_start_services_idempotence(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
 
     # test if it starts the services
     helpers.run_check_output(
-        f"pyinfra -y @docker/{docker_s6_image} "
+        f"pyinfra -y @docker/{new_s6_docker_container} "
         + 's6.service \'[[["nix-daemon-srv", "nix-daemon-log"]], {"running": true}]\'',
         expected_lines=["docker build complete"],
     )
@@ -196,7 +204,7 @@ def test_e2e_s6_start_services_idempotence(helpers, docker_s6_image):
 
     # test for idempotence
     helpers.run_check_output(
-        f"pyinfra -y @docker/{docker_s6_image} "
+        f"pyinfra -y @docker/{new_s6_docker_container} "
         + 's6.service \'[[["nix-daemon-srv", "nix-daemon-log"]], {"running": true}]\'',
         expected_lines=["docker build complete"],
     )
@@ -206,13 +214,13 @@ def test_e2e_s6_start_services_idempotence(helpers, docker_s6_image):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
-def test_e2e_s6_service_enable_idempotence(helpers, docker_s6_image):
-    host = testinfra.get_host(f"docker://{docker_s6_image}")
+def test_e2e_s6_service_enable_idempotence(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
 
     # base test
     host.run_expect([0], "s6 set disable nix-daemon-srv nix-daemon-log darkhttpd-srv darkhttpd-log")
     helpers.run_check_output(
-        f"pyinfra -y @docker/{docker_s6_image} "
+        f"pyinfra -y @docker/{new_s6_docker_container} "
         + 's6.service \'[[["nix-daemon-srv", "nix-daemon-log", "darkhttpd-srv", "darkhttpd-log"]], {"enabled": true}]\'',
         expected_lines=["docker build complete"],
     )
