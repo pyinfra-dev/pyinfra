@@ -1,0 +1,4 @@
+kwargs:
+  delete_older_than: 30d
+commands:
+  - nix-collect-garbage --delete-older-than 30d

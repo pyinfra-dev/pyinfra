@@ -1,0 +1,17 @@
+args:
+  - [hello, python3Packages.requests]
+kwargs:
+  present: false
+facts:
+  nix.NixProfilePackages:
+    profile=None:
+      hello:
+        name: hello
+        installed_versions: ["2.12.1"]
+        status: installed
+      requests:
+        name: requests
+        installed_versions: ["2.31.0"]
+        status: installed
+commands:
+  - "nix --extra-experimental-features 'nix-command flakes' profile remove hello requests"
