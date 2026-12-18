@@ -1,18 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from getpass import getpass
 from queue import Queue
-from gevent.subprocess import PIPE, Popen
 from typing import TYPE_CHECKING
-from collections.abc import Callable, Iterable
 
 import gevent
+from gevent.subprocess import PIPE, Popen
 
 from pyinfra import logger
-from pyinfra.api.output import echo, format_text
 from pyinfra.api import HiddenValue, QuoteString, StringCommand
 from pyinfra.api.exceptions import PyinfraError
+from pyinfra.api.output import echo, format_text
 from pyinfra.api.util import memoize
 
 if TYPE_CHECKING:
@@ -24,7 +24,9 @@ if TYPE_CHECKING:
 SUDO_ASKPASS_ENV_VAR = "PYINFRA_SUDO_PASSWORD"
 SU_ASKPASS_ENV_VAR = "PYINFRA_SU_PASSWORD"
 
-# Output lines that indicate sudo could not prompt for a password and we should retry with one.
+SUDO_OUTPUT_PREFIXES = ("sudo:", "sudo-rs:")
+
+# Lines printed by `sudo -n` in the C locale when it needs a password to continue.
 # - sudo (Todd C. Miller's): "sudo: a password is required"
 # - sudo-rs (Trifecta Tech): "sudo-rs: interactive authentication is required"
 #   https://github.com/trifectatechfoundation/sudo-rs (default sudo on Ubuntu 25.10+)
@@ -38,11 +40,28 @@ ASKPASS_COMMAND = r"""
 temp=$(mktemp "${{TMPDIR:={0}}}/pyinfra-sudo-askpass-XXXXXXXXXXXX")
 cat >"$temp"<<'__EOF__'
 #!/bin/sh
+marker="$0.${{PPID}}.called"
+if [ -f "$marker" ]; then
+    rm -f "$marker"
+    echo "sudo: 1 incorrect password attempt" >&2
+    exit 1
+fi
+touch "$marker"
+(
+    while kill -0 "$PPID" 2>/dev/null; do
+        sleep 1
+    done
+    rm -f "$marker"
+) </dev/null >/dev/null 2>&1 &
 printf '%s\n' "${1}"
 __EOF__
 chmod 755 "$temp"
 echo "$temp"
 """
+
+# Printed (in English, whatever the remote locale) by the askpass script above when sudo asks
+# for the password a second time, meaning the first one was wrong.
+SUDO_ASKPASS_INCORRECT_PASSWORD_LINE = "sudo: 1 incorrect password attempt"
 
 
 def run_local_process(
@@ -201,6 +220,55 @@ def read_output_buffers(
 #
 
 
+def _sudo_requires_password(host: Host, sudo_user: str | None) -> bool:
+    # sudo translates its messages, so rather than matching them in every language ask sudo
+    # again with the C locale. The locale only applies to this probe, never to the user's
+    # command, and the probe always exits 0 so it doesn't re-enter the sudo retry logic.
+    probe_bits: list[str | QuoteString] = ["env", "LC_ALL=C", "sudo", "-n"]
+    if sudo_user:
+        probe_bits.extend(["-u", QuoteString(sudo_user)])
+    probe_bits.extend(["true", "||", "true"])
+
+    _, output = host.run_shell_command(StringCommand(*probe_bits))
+    return any(line.strip() in SUDO_PASSWORD_REQUIRED_LINES for line in output.output_lines)
+
+
+def _should_prompt_for_sudo_password(
+    host: Host,
+    command_arguments: ConnectorArguments,
+    output: CommandOutput,
+) -> bool:
+    # Look at all lines here in case anything else gets printed, eg in:
+    # https://github.com/pyinfra-dev/pyinfra/issues/1292
+    lines = [line.line.strip() for line in output.combined_lines]
+    if not any(line.startswith(SUDO_OUTPUT_PREFIXES) for line in lines):
+        return False
+
+    # Re-running only helps when the command is executed with sudo, otherwise the prompted
+    # password cannot be applied and the command just runs (and fails) a second time. Return
+    # the failed result so the usual failure handling (fail_hosts, _ignore_errors,
+    # --fail-percent) applies: https://github.com/pyinfra-dev/pyinfra/issues/940
+    if not command_arguments.get("_sudo"):
+        if _sudo_requires_password(host, None):
+            logger.warning(
+                "%ssudo is asking for a password but the command was not run with "
+                "`_sudo`, not re-running it. Run the operation with `_sudo=True` "
+                "so the whole command (or script) runs as root.",
+                host.print_prefix,
+            )
+        return False
+
+    if command_arguments.get("_sudo_password"):
+        return False
+
+    # A prompted password was passed via askpass so sudo never says it needs one. Re-prompt
+    # only when the askpass script reports that it was wrong.
+    if host.connector_data.get("prompted_sudo_password"):
+        return SUDO_ASKPASS_INCORRECT_PASSWORD_LINE in lines
+
+    return _sudo_requires_password(host, command_arguments.get("_sudo_user"))
+
+
 def execute_command_with_sudo_retry(
     host: Host,
     command_arguments: ConnectorArguments,
@@ -208,31 +276,19 @@ def execute_command_with_sudo_retry(
 ) -> tuple[int, CommandOutput]:
     return_code, output = execute_command()
 
-    # If we failed look for a sudo password prompt line and re-submit using the sudo password. Look
-    # at all lines here in case anything else gets printed, eg in:
-    # https://github.com/pyinfra-dev/pyinfra/issues/1292
-    if return_code != 0 and output and output.combined_lines:
-        for line in reversed(output.combined_lines):
-            if line.line.strip() in SUDO_PASSWORD_REQUIRED_LINES:
-                # Re-running only helps when the command is executed with sudo, otherwise
-                # the prompted password cannot be applied and the command just runs (and
-                # fails) a second time. Return the failed result so the usual failure
-                # handling (fail_hosts, _ignore_errors, --fail-percent) applies:
-                # https://github.com/pyinfra-dev/pyinfra/issues/940
-                if not command_arguments.get("_sudo"):
-                    logger.warning(
-                        "%ssudo is asking for a password but the command was not run with "
-                        "`_sudo`, not re-running it. Run the operation with `_sudo=True` "
-                        "so the whole command (or script) runs as root.",
-                        host.print_prefix,
-                    )
-                    break
-                # If we need a password, ask the user for it and attach to the host
-                # internal connector data for use when executing future commands.
-                sudo_password = getpass(f"{host.print_prefix}sudo password: ")
-                host.connector_data["prompted_sudo_password"] = sudo_password
-                return_code, output = execute_command()
-                break
+    attempts = 0
+    max_attempts = 3
+    while (
+        return_code != 0
+        and attempts < max_attempts
+        and _should_prompt_for_sudo_password(host, command_arguments, output)
+    ):
+        # Ask the user for the password and attach it to the host internal connector data
+        # for use when executing future commands.
+        sudo_password = getpass(f"{host.print_prefix}sudo password: ")
+        host.connector_data["prompted_sudo_password"] = sudo_password
+        attempts += 1
+        return_code, output = execute_command()
 
     return return_code, output
 
@@ -276,7 +332,8 @@ def remove_any_sudo_askpass_file(host) -> None:
         if not path:
             continue
         try:
-            host.run_shell_command(StringCommand("rm", "-f", QuoteString(path)))
+            wildcard_path = StringCommand(QuoteString(path), ".*.called", _separator="")
+            host.run_shell_command(StringCommand("rm", "-f", QuoteString(path), wildcard_path))
         except Exception as e:
             logger.debug("Could not remove askpass file %s: %s", path, e)
         host.connector_data[cache_key] = None

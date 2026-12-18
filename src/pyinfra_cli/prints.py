@@ -389,7 +389,7 @@ def print_support_info() -> None:
     console.print(
         """
     If you are having issues with pyinfra or wish to make feature requests, please
-    check out the GitHub issues at https://github.com/Fizzadar/pyinfra/issues .
+    check out the GitHub issues at https://github.com/pyinfra-dev/pyinfra/issues .
     When adding an issue, be sure to include the following:
 """,
     )
