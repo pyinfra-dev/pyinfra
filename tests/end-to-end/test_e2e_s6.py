@@ -48,6 +48,7 @@ def new_s6_docker_container(helpers):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_set_copy(helpers):
     def check(host: testinfra.host.Host):
         assert (
@@ -61,8 +62,10 @@ def test_e2e_s6_set_copy(helpers):
         check,
     )
 
+
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_manage_set_prescriptions(helpers, new_s6_docker_container):
     helpers.run_check_output(
         f"pyinfra -y @docker/{new_s6_docker_container} "
@@ -87,6 +90,7 @@ def test_e2e_s6_manage_set_prescriptions(helpers, new_s6_docker_container):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_manage_set_commit(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     # should be automatically created by s6 repo init by the Dockerfile
@@ -120,13 +124,13 @@ def test_e2e_s6_manage_set_commit(helpers, new_s6_docker_container):
 
 
 @pytest.mark.end_to_end
-@pytest.mark.end_to_end_docker
+# @pytest.mark.end_to_end_docker
 def test_e2e_s6_manage_set_install(helpers):
     pass
 
 
 @pytest.mark.end_to_end
-@pytest.mark.end_to_end_docker
+# @pytest.mark.end_to_end_docker
 def test_e2e_s6_manage_set_commit_install(helpers):
     pass
 
@@ -134,6 +138,7 @@ def test_e2e_s6_manage_set_commit_install(helpers):
 # present=True where a set did not exist previously
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_manage_set_create(helpers):
     def check(host: testinfra.host.Host):
         assert host.file("/var/lib/s6-rc/repository/sources/new_set").exists
@@ -147,6 +152,7 @@ def test_e2e_s6_manage_set_create(helpers):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_manage_set_delete(helpers):
     def check(host: testinfra.host.Host):
         assert not host.file("/var/lib/s6-rc/repository/sources/current").exists
@@ -160,6 +166,7 @@ def test_e2e_s6_manage_set_delete(helpers):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_stop_services(helpers):
     def check(host: testinfra.host.Host):
         status = host.check_output("s6-rc -c list")
@@ -183,6 +190,7 @@ def test_e2e_s6_stop_services(helpers):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_start_services_idempotence(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
 
@@ -214,6 +222,7 @@ def test_e2e_s6_start_services_idempotence(helpers, new_s6_docker_container):
 
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
 def test_e2e_s6_service_enable_idempotence(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
 
@@ -244,24 +253,24 @@ def test_e2e_s6_service_enable_idempotence(helpers, new_s6_docker_container):
 
 
 @pytest.mark.end_to_end
-@pytest.mark.end_to_end_docker
+# @pytest.mark.end_to_end_docker
 def test_e2e_s6_service_disable(helpers):
     pass
 
 
 @pytest.mark.end_to_end
-@pytest.mark.end_to_end_docker
+# @pytest.mark.end_to_end_docker
 def test_e2e_s6_service_enable_always(helpers):
     pass
 
 
 @pytest.mark.end_to_end
-@pytest.mark.end_to_end_docker
+# @pytest.mark.end_to_end_docker
 def test_e2e_s6_service_enable_masked(helpers):
     pass
 
 
 @pytest.mark.end_to_end
-@pytest.mark.end_to_end_docker
+# @pytest.mark.end_to_end_docker
 def test_e2e_s6_service_enable_commit_install(helpers):
     pass
