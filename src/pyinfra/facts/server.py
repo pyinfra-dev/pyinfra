@@ -857,7 +857,7 @@ class Users(FactBase):
         {user_details_cmd} | while IFS= read -r ENTRY; do
             [ -n "$ENTRY" ] || continue
             i=${{ENTRY%%:*}}
-            LASTLOG=$(((lastlog -u "$i" || lastlogin "$i") 2> /dev/null) | USER="$i" awk '$1 == ENVIRON["USER"] {{print}}' | tr -s ' ')
+            LASTLOG=$( ((lastlog -u "$i" || lastlogin "$i") 2> /dev/null) | USER="$i" awk '$1 == ENVIRON["USER"] {{print}}' | tr -s ' ')
             PASSWORD=$({user_password_cmd} 2> /dev/null | cut -d: -f2)
             echo "$ENTRY|$(id -gn "$i")|$(id -Gn "$i")|$LASTLOG|$PASSWORD"
         done

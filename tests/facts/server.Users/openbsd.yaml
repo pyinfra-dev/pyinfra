@@ -2,7 +2,7 @@ command: |-
   cat /etc/passwd | while IFS= read -r ENTRY; do
               [ -n "$ENTRY" ] || continue
               i=${ENTRY%%:*}
-              LASTLOG=$(((lastlog -u "$i" || lastlogin "$i") 2> /dev/null) | USER="$i" awk '$1 == ENVIRON["USER"] {print}' | tr -s ' ')
+              LASTLOG=$( ((lastlog -u "$i" || lastlogin "$i") 2> /dev/null) | USER="$i" awk '$1 == ENVIRON["USER"] {print}' | tr -s ' ')
               PASSWORD=$(USER="$i" awk -F: '$1 == ENVIRON["USER"] {print}' /etc/master.passwd 2> /dev/null | cut -d: -f2)
               echo "$ENTRY|$(id -gn "$i")|$(id -Gn "$i")|$LASTLOG|$PASSWORD"
           done
