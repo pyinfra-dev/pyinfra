@@ -285,20 +285,20 @@ def _make_all_set_change_commands(
 # at the time of writing), so repodir must be given or it will fall back to
 # compiled-in default, not the frontend-configured repodir
 @operation(is_idempotent=False)
-def set_create(name: str, repodir: str | None = None):
+def set_create(the_set: str, repodir: str | None = None):
     """Create a new set.
 
-    + name: name for the new set.
+    + the_set: name for the new set.
     + repodir: path to the repository to save the set in.
     """
     if repodir:
         yield make_formatted_string_command(
-            "s6-rc-set-new -r {0} {1}", QuoteString(repodir), QuoteString(name)
+            "s6-rc-set-new -r {0} {1}", QuoteString(repodir), QuoteString(the_set)
         )
     else:
         # TODO "s6 set create" does not exist, there is no way to create a completely new set using
         # s6-frontend. closest is "s6 set copy".
-        yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(name))
+        yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(the_set))
 
 
 @operation(is_idempotent=False)
