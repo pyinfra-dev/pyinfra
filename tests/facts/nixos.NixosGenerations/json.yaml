@@ -1,0 +1,16 @@
+command: "nixos-rebuild list-generations --json 2>/dev/null || nix-env --list-generations -p /nix/var/nix/profiles/system"
+requires_command: nixos-rebuild
+output:
+  - '[{"generation":42,"date":"2024-06-01 12:34:56","nixosVersion":"24.05.20240601.5ed6275","kernelVersion":"6.6.32","configurationRevision":"","specialisations":[],"current":true},'
+  - '{"generation":41,"date":"2024-05-30 10:00:00","nixosVersion":"24.05.20240528.1a2b3c4","kernelVersion":"6.6.31","configurationRevision":"","specialisations":[],"current":false}]'
+fact:
+  - generation: 41
+    date: "2024-05-30 10:00:00"
+    current: false
+    nixos_version: 24.05.20240528.1a2b3c4
+    kernel_version: 6.6.31
+  - generation: 42
+    date: "2024-06-01 12:34:56"
+    current: true
+    nixos_version: 24.05.20240601.5ed6275
+    kernel_version: 6.6.32

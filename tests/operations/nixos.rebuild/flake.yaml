@@ -1,0 +1,4 @@
+kwargs:
+  flake: /etc/nixos#my host
+commands:
+  - "nixos-rebuild switch --flake '/etc/nixos#my host'"

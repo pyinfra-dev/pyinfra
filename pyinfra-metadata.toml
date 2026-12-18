@@ -93,6 +93,18 @@ path = "src/pyinfra/facts/nix.py"
 type = "fact"
 tags = ["package-manager", "system"]
 
+[pyinfra.plugins."nixos-ops"]
+name = "nixos"
+path = "src/pyinfra/operations/nixos.py"
+type = "operation"
+tags = ["configuration-management", "system"]
+
+[pyinfra.plugins."nixos-facts"]
+name = "nixos"
+path = "src/pyinfra/facts/nixos.py"
+type = "fact"
+tags = ["configuration-management", "system"]
+
 [pyinfra.plugins."opkg-ops"]
 name = "opkg"
 path = "src/pyinfra/operations/opkg.py"

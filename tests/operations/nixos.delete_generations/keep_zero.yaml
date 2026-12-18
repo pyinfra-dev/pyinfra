@@ -1,0 +1,5 @@
+kwargs:
+  keep: 0
+exception:
+  name: OperationError
+  message: keep must be 1 or more
