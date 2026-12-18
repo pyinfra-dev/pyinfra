@@ -1,0 +1,12 @@
+kwargs:
+  src: /tmp/my app.conf.gz
+  dest: /opt/app
+  remote_src: true
+facts:
+  files.Directory:
+    path=/opt/app: true
+  files.File:
+    path=/tmp/my app.conf.gz: true
+commands:
+  - gunzip -t '/tmp/my app.conf.gz'
+  - gunzip -c '/tmp/my app.conf.gz' > '/opt/app/my app.conf'

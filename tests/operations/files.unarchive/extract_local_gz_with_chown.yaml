@@ -1,0 +1,14 @@
+kwargs:
+  src: releases/app.bin.gz
+  dest: /opt/app
+  user: www-data
+  group: www-data
+facts:
+  files.Directory:
+    path=/opt/app: true
+commands:
+  - [upload, releases/app.bin.gz, _tempfile_]
+  - gunzip -t _tempfile_
+  - gunzip -c _tempfile_ > /opt/app/app.bin
+  - rm -f _tempfile_
+  - chown www-data:www-data /opt/app/app.bin
