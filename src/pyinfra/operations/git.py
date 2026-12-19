@@ -208,7 +208,7 @@ def repo(
     + src: the git source URL
     + dest: directory to clone to
     + branch: branch to pull/checkout
-    + pull: pull any changes for the branch
+    + pull: pull any changes for the branch; skipped when ``branch`` is a tag or commit
     + rebase: when pulling, use ``--rebase``
     + user: chown files to this user after
     + group: chown files to this group after
@@ -217,7 +217,8 @@ def repo(
       with the host and port read from ``src``
     + update_submodules: update any git submodules
     + recursive_submodules: update git submodules recursively
-    + depth: truncate clone, fetch and pull history to the specified number of commits
+    + depth: truncate clone and fetch history to the specified number of commits; pulls
+      only add new commits on top of the existing shallow history
     + fetch_tags: Whether all tags should be fetched prior to attempting to
       check out the specified revision.
     + force: Execute ``fetch``, ``pull`` and ``checkout`` commands with ``--force``.
@@ -255,7 +256,7 @@ def repo(
     git_dir = unix_path_join(dest, ".git")
     is_repo = host.get_fact(Directory, path=git_dir)
 
-    # The depth argument can be passed to clone, fetch and pull operations.
+    # The depth argument is passed to clone and fetch operations.
     # We prepare the argument list to reuse it later on
     depth_options: list[str | QuoteString] = []
     if depth is not None:
@@ -279,22 +280,52 @@ def repo(
         # operate against the new source instead of silently continuing to track
         # the old remote (see GH #1763). Only act when an `origin` URL already
         # exists and differs - if it is missing we leave remote management alone.
-        existing_remote = host.get_fact(
+        git_config = host.get_fact(
             GitConfig,
             repo=dest,
             **safe_directory_fact_kwargs,
-        ).get("remote.origin.url")
+        )
+        existing_remote = git_config.get("remote.origin.url")
         remote_changed = existing_remote is not None and existing_remote != [src]
         if remote_changed:
             git_commands.append(StringCommand("remote", "set-url", "origin", QuoteString(src)))
 
         is_tag = False
+        is_detached_target = False
         current_branch = host.get_fact(
             GitBranch,
             repo=dest,
             **safe_directory_fact_kwargs,
         )
         if branch is not None and current_branch != branch:
+            is_remote_branch = bool(
+                host.get_fact(
+                    GitRemoteBranchCommit,
+                    repo=dest,
+                    branch=f"refs/heads/{branch}",
+                    **safe_directory_fact_kwargs,
+                ),
+            )
+            # A tag or commit not fetched yet checks out as a detached HEAD, which
+            # cannot be pulled. The fact ran against the old origin if it changed.
+            is_detached_target = not is_remote_branch and not remote_changed
+
+            # Shallow/single-branch clones only fetch the cloned branch, so a
+            # plain fetch never creates `origin/<branch>` and checkout fails
+            # (see GH #2088). Widen the refspec when the target is a remote branch;
+            # tags and commits keep the plain fetch below.
+            fetch_refspecs = git_config.get("remote.origin.fetch", [])
+            branch_refspec = f"+refs/heads/{branch}:refs/remotes/origin/{branch}"
+            if (
+                is_remote_branch
+                and fetch_refspecs
+                and not any("*" in refspec for refspec in fetch_refspecs)
+                and branch_refspec not in fetch_refspecs
+            ):
+                git_commands.append(
+                    StringCommand("remote", "set-branches", "--add", "origin", QuoteString(branch)),
+                )
+
             # fetch to ensure we have the branch/tag locally
             fetch_options: list[str | QuoteString] = []
             fetch_options.extend(depth_options)
@@ -313,7 +344,7 @@ def repo(
         ):
             git_commands.append(StringCommand("checkout", QuoteString(branch), *force_flag_list))
             is_tag = True
-        if pull and not is_tag:
+        if pull and not is_tag and not is_detached_target:
             skip_pull = False
             # Skip `git pull` when the local branch tip already matches the
             # remote tip, so pyinfra reports the operation unchanged rather
@@ -343,8 +374,10 @@ def repo(
                     f"git repository {dest} is already up to date",
                 )
             else:
+                # No `--depth` here: it moves the shallow boundary past the local
+                # tip, and the merge then fails with "refusing to merge unrelated
+                # histories" once `depth` or more new commits arrive.
                 pull_options: list[str | QuoteString] = []
-                pull_options.extend(depth_options)
                 if rebase:
                     pull_options.append("--rebase")
                 git_commands.append(StringCommand("pull", *pull_options, *force_flag_list))
