@@ -1,0 +1,6 @@
+kwargs:
+  older_than: 30d
+  keep: 5
+exception:
+  name: OperationError
+  message: exactly one of older_than or keep is required

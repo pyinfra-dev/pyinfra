@@ -1,0 +1,11 @@
+args:
+  - hello
+facts:
+  nix.NixProfilePackages:
+    profile=None:
+      hello:
+        name: hello
+        installed_versions: ["2.12.1"]
+        status: installed
+commands: []
+noop_description: package hello is installed (2.12.1)

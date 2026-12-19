@@ -1,0 +1,3 @@
+exception:
+  name: OperationError
+  message: exactly one of older_than or keep is required
