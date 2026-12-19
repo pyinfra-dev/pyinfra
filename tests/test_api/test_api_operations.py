@@ -909,6 +909,34 @@ class TestNestedOperationsApi(PatchSSHTestCase):
                 finally:
                     pyinfra.is_cli = False
 
+    def test_nested_op_serial_multiple_hosts(self):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+
+        connect_all(state)
+
+        pyinfra.is_cli = True
+
+        def callback():
+            server.shell(commands="echo inner")
+
+        try:
+            with ctx_state.use(state):
+                for host in inventory:
+                    with ctx_host.use(host):
+                        python.call(function=callback)
+
+                run_ops(state, serial=True)
+        finally:
+            pyinfra.is_cli = False
+
+        for host in inventory:
+            assert state.results[host].success_ops == 2
+            assert state.results[host].error_ops == 0
+
+        disconnect_all(state)
+
     def test_nested_op_failure_propagates_to_host(self):
         """
         Test that when an operation inside python.call fails,
