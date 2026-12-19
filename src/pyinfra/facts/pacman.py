@@ -98,6 +98,8 @@ class PacmanPackages(FactBase[dict[str, PackageInfo]]):
 
     @override
     def command(self) -> str:
+        # Failure of pacman -Su fails the entire Fact even when pacman -Q worked.
+        # Rationale: Allowing the failure would lead pacman.upgrade to noop despite updates available
         return (
             "LC_ALL=C pacman -Q --color never && "
             f"echo {_SEPARATOR} && "
