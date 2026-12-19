@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from fnmatch import fnmatch
 from io import StringIO
 from pathlib import Path, PurePosixPath
+from shutil import which
 from typing import IO, Any
 
 from jinja2 import (
@@ -2362,6 +2363,8 @@ def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
     for ext in _ZIP_FORMATS:
         if lower.endswith(ext):
             return "unzip", ["-o"]
+    if lower.endswith(".gz"):
+        return "gunzip", ["-c"]
     return None
 
 
@@ -2465,6 +2468,17 @@ def unarchive(
             QuoteString(archive_path),
             "-C",
             QuoteString(dest),
+        )
+    elif tool == "gunzip":
+        if which("gunzip") is None:
+            raise OperationError("gunzip is not installed on the system")
+        yield StringCommand(
+            tool,
+            *flags,
+            *extras,
+            QuoteString(archive_path),
+            ">",
+            QuoteString(f"{dest}/{src.split('/')[-1].split('.')[0]}"),
         )
     else:
         # unzip <flags> <extras> <archive> -d <dest>
