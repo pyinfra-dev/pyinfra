@@ -6,7 +6,7 @@
     },
     "facts": {
         "docker.DockerNetwork": {
-            "object_id=app-internal": []
+            "docker_cmd=docker, object_id=app-internal": []
         }
     },
     "commands": [
