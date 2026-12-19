@@ -1,108 +1,111 @@
-import os
-from collections import deque
+"""Coverage for the Rich spinner replacing the legacy stderr animation."""
+
 from io import StringIO
-from unittest import TestCase
 from unittest.mock import patch
+
+import pytest
+from rich.console import Console
+from rich.errors import LiveError
 
 from pyinfra import progress
 
 
-class FrameStopEvent:
-    """
-    Stands in for the spinner's stop event so frames render deterministically: each
-    wait queues up the next message, and the spinner stops after the last one.
-    """
-
-    def __init__(self, progress_queue, messages):
-        self.progress_queue = progress_queue
-        self.pending_messages = list(messages[1:])
-        self.frame_count = len(messages)
-        self.frames = 0
-
-    def is_set(self):
-        return self.frames >= self.frame_count
-
-    def wait(self, timeout=None):
-        self.frames += 1
-        if self.pending_messages:
-            self.progress_queue.append(self.pending_messages.pop(0))
-
-
-class RecordingStderr(StringIO):
-    """
-    Records how much had been written at each flush, as the line clearing only works
-    if it stays in the buffer until the next output.
-    """
-
-    def __init__(self):
-        super().__init__()
-        self.flushed_at = []
-
-    def flush(self):
-        self.flushed_at.append(len(self.getvalue()))
-        super().flush()
-
-
-def render_spinner(messages, is_windows, terminal_width=80):
-    progress_queue = deque(messages[:1])
-    stop_event = FrameStopEvent(progress_queue, messages)
-
+@pytest.fixture
+def spinner(monkeypatch):
+    monkeypatch.delenv("PYINFRA_PROGRESS", raising=False)
+    monkeypatch.setattr(progress, "_progress", None)
+    monkeypatch.setattr(progress, "_active_spinners", 0)
     with (
-        patch.object(progress, "IS_TTY", True),
-        patch.object(progress, "IS_WINDOWS", is_windows),
-        patch.object(progress, "TERMINAL_WIDTH", terminal_width),
-        patch.object(progress.sys, "stderr", new_callable=RecordingStderr) as stderr,
-        # The CLI's JSON mode sets this in the process environment, silencing the spinner
-        patch.dict(os.environ),
+        patch.object(progress, "is_output_active", return_value=True),
+        patch.object(progress, "Progress") as factory,
     ):
-        os.environ.pop("PYINFRA_PROGRESS", None)
-        progress._print_spinner(stop_event, progress_queue)
-
-    return stderr
+        yield factory
 
 
-def flushed_only_after_carriage_returns(stderr):
-    output = stderr.getvalue()
-    return stderr.flushed_at == [i + 1 for i, char in enumerate(output) if char == "\r"]
+def test_spinner_is_transient_and_uses_shared_console(spinner):
+    with progress.progress_spinner(["host-a", "host-b"]) as advance:
+        advance("host-a")
+        advance("host-b")
+
+    assert spinner.call_args.kwargs["console"] is progress.get_console()
+    assert spinner.call_args.kwargs["transient"] is True
+    assert spinner.call_args.kwargs["auto_refresh"] is False
+    bar = spinner.return_value
+    bar.start.assert_called_once()
+    assert bar.update.call_count == 2
+    bar.remove_task.assert_called_once()
+    bar.stop.assert_called_once()
+    assert progress._progress is None
+    assert progress._active_spinners == 0
 
 
-class TestPrintSpinner(TestCase):
-    def test_line_cleared_before_next_write(self):
-        stderr = render_spinner(["0% (0/2) - {host-a, host-b}", "50% (1/2)"], is_windows=False)
+def test_nested_spinners_share_one_display(spinner):
+    with progress.progress_spinner(["outer"]):
+        with progress.progress_spinner(["inner"]) as advance:
+            advance("inner")
+        spinner.return_value.stop.assert_not_called()
+    spinner.assert_called_once()
+    spinner.return_value.start.assert_called_once()
+    spinner.return_value.stop.assert_called_once()
 
-        first_frame, second_frame, rest = stderr.getvalue().split("\r")
-        assert first_frame.endswith(" 0% (0/2) - {host-a, host-b}")
-        assert second_frame.startswith("\033[K")
-        assert second_frame.endswith(" 50% (1/2)")
-        assert rest == "\033[K"
-        assert flushed_only_after_carriage_returns(stderr)
 
-    def test_windows_line_cleared_before_next_write(self):
-        stderr = render_spinner(["0% (0/2) - {host-a, host-b}", "50% (1/2)"], is_windows=True)
-        output = stderr.getvalue()
+def test_spinner_cleans_up_after_exception(spinner):
+    with pytest.raises(ValueError, match="Invalid complete item"):
+        with progress.progress_spinner(["host-a"]) as advance:
+            advance("unknown-host")
+    spinner.return_value.stop.assert_called_once()
+    assert progress._progress is None
+    assert progress._active_spinners == 0
 
-        first_frame, second_frame, rest = output.split("\r")
-        first_clear = " " * len(first_frame) + "\b" * len(first_frame)
-        # Blanked with spaces then stepped back over, without a carriage return (which
-        # would flush the line buffer) or an escape code (which older consoles print)
-        assert second_frame.startswith(first_clear)
-        second_text = second_frame.removeprefix(first_clear)
-        assert second_text.endswith(" 50% (1/2)")
-        assert rest == " " * len(second_text) + "\b" * len(second_text)
-        assert "\033" not in output
-        assert flushed_only_after_carriage_returns(stderr)
 
-    def test_windows_wide_characters_cleared_by_terminal_cells(self):
-        stderr = render_spinner(["{서버-a, 서버-b}"], is_windows=True)
+def test_spinner_does_not_replace_an_active_tree(spinner):
+    spinner.return_value.start.side_effect = LiveError("already active")
+    with progress.progress_spinner(["host-a"]) as advance:
+        advance("host-a")
+    spinner.return_value.add_task.assert_not_called()
+    spinner.return_value.stop.assert_not_called()
+    assert progress._progress is None
+    assert progress._active_spinners == 0
 
-        frame, clear = stderr.getvalue().split("\r")
-        # Each of the four Hangul characters takes up two terminal cells
-        width = len(frame) + 4
-        assert clear == " " * width + "\b" * width
 
-    def test_windows_wrapped_line_cleared_within_row(self):
-        # 30 cells wide, so it wraps in a 20 column terminal
-        stderr = render_spinner(["{서버-a, 서버-b, 서버-c}"], is_windows=True, terminal_width=20)
+@pytest.mark.parametrize("output_active", [False, True])
+def test_progress_off_does_not_create_display(spinner, monkeypatch, output_active):
+    monkeypatch.setenv("PYINFRA_PROGRESS", "off")
+    with patch.object(progress, "is_output_active", return_value=output_active):
+        with progress.progress_spinner(["host-a"]) as advance:
+            advance("host-a")
+    spinner.assert_not_called()
 
-        frame, clear = stderr.getvalue().split("\r")
-        assert clear == " " * 19 + "\b" * 19
+
+def test_api_without_cli_output_does_not_create_display(spinner):
+    with patch.object(progress, "is_output_active", return_value=False):
+        with progress.progress_spinner(["host-a"]) as advance:
+            advance("host-a")
+    spinner.assert_not_called()
+
+
+@pytest.mark.parametrize("legacy_windows", [False, True])
+@pytest.mark.parametrize("width", [20, 80])
+def test_rich_handles_wide_labels_and_console_cleanup(monkeypatch, legacy_windows, width):
+    monkeypatch.delenv("PYINFRA_PROGRESS", raising=False)
+    monkeypatch.setattr(progress, "_progress", None)
+    monkeypatch.setattr(progress, "_active_spinners", 0)
+    console = Console(
+        file=StringIO(), force_terminal=True, legacy_windows=legacy_windows, width=width
+    )
+    with (
+        patch.object(progress, "is_output_active", return_value=True),
+        patch.object(progress, "get_console", return_value=console),
+    ):
+        with progress.progress_spinner(["서버-a", "서버-b"], prefix_message="서버 작업") as advance:
+            bar = progress._progress
+            assert bar is not None
+            assert bar.console is console
+            advance("서버-a")
+            advance("서버-b")
+        assert not bar.live.is_started
+        # A stopped transient display must release the console for later output.
+        with progress.progress_spinner(["next-host"]) as advance:
+            advance("next-host")
+    assert progress._progress is None
+    assert progress._active_spinners == 0
