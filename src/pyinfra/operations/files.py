@@ -158,10 +158,12 @@ def download(
     # download if old
     else:
         if cache_time:
-            # Time on files is not tz-aware, and will be the same tz as the server's time,
-            # so we can safely remove the tzinfo from the Date fact before comparison.
+            server_date = host.get_fact(Date)
+            server_date_utc = (
+                server_date.astimezone(timezone.utc) if server_date.tzinfo else server_date
+            )
             try:
-                ctime = host.get_fact(Date).replace(tzinfo=None) - timedelta(
+                ctime = server_date_utc.replace(tzinfo=None) - timedelta(
                     seconds=cache_time,
                 )
             except OverflowError:
@@ -245,21 +247,15 @@ def download(
         else:
             yield f"( {curl_command} ) || ( {wget_command} )"
 
-        yield StringCommand("mv", QuoteString(temp_file), QuoteString(dest))
-
-        if user or group:
-            yield file_utils.chown(dest, user, group)
-
-        if mode:
-            yield file_utils.chmod(dest, mode)
-
+        # Verify the downloaded temp file before moving it into place so a bad
+        # download never replaces the destination or has metadata applied to it.
         if sha1sum:
             yield make_formatted_string_command(
                 (
                     "(( sha1sum {0} 2> /dev/null || shasum {0} || sha1 {0} ) | grep {1} ) "
                     "|| ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha1sum,
                 QuoteString("SHA1 did not match!"),
             )
@@ -270,7 +266,7 @@ def download(
                     "(( sha256sum {0} 2> /dev/null || shasum -a 256 {0} || sha256 {0} ) "
                     "| grep {1} ) || ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha256sum,
                 QuoteString("SHA256 did not match!"),
             )
@@ -281,7 +277,7 @@ def download(
                     "(( sha384sum {0} 2> /dev/null || shasum -a 384 {0} ) "
                     "| grep {1} ) || ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha384sum,
                 QuoteString("SHA384 did not match!"),
             )
@@ -289,10 +285,18 @@ def download(
         if md5sum:
             yield make_formatted_string_command(
                 ("(( md5sum {0} 2> /dev/null || md5 {0} ) | grep {1} ) || ( echo {2} && exit 1 )"),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 md5sum,
                 QuoteString("MD5 did not match!"),
             )
+
+        yield StringCommand("mv", QuoteString(temp_file), QuoteString(dest))
+
+        if user or group:
+            yield file_utils.chown(dest, user, group)
+
+        if mode:
+            yield file_utils.chmod(dest, mode)
     else:
         # No re-download needed, but still reconcile ownership + mode against the
         # existing file so a changed mode/user/group argument takes effect
@@ -2294,14 +2298,17 @@ def block(
                 not all(lines[0] == lines[1] for lines in zip(content, current, strict=True))
             ):  # marked_block found but text is different
                 prog = (
-                    'awk \'BEGIN {{f=1; x=ARGV[2]; ARGV[2]=""}}'
-                    f"/{mark_1}/ {{print; print x; f=0}} /{mark_2}/ {{print; f=1; next}} f'"
+                    "awk 'BEGIN {f=1; x=ARGV[2]; s=ARGV[3]; e=ARGV[4]; "
+                    'ARGV[2]=ARGV[3]=ARGV[4]=""} '
+                    "index($0, s) {print; print x; f=0} index($0, e) {print; f=1; next} f'"
                 )
                 cmd = StringCommand(
                     out_prep,
                     prog,
                     q_path,
                     QuoteString(block_content),
+                    QuoteString(mark_1),
+                    QuoteString(mark_2),
                     '> "$OUT"',
                     real_out,
                 )
@@ -2318,8 +2325,19 @@ def block(
         elif current == []:
             host.noop("no remove required: markers not found")
         else:
-            cmd = StringCommand(f"awk '/{mark_1}/,/{mark_2}/ {{next}} 1'")
-            yield StringCommand(out_prep, cmd, q_path, "> $OUT", real_out)
+            prog = (
+                'awk \'BEGIN {s=ARGV[2]; e=ARGV[3]; ARGV[2]=ARGV[3]=""} '
+                "index($0, s), index($0, e) {next} 1'"
+            )
+            yield StringCommand(
+                out_prep,
+                prog,
+                q_path,
+                QuoteString(mark_1),
+                QuoteString(mark_2),
+                "> $OUT",
+                real_out,
+            )
 
 
 _TAR_FORMATS = {
@@ -2347,7 +2365,13 @@ def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
     return None
 
 
-@operation()
+@operation(
+    is_idempotent=False,
+    idempotent_notice=(
+        "This operation will always extract the archive unless the ``creates`` "
+        "argument is provided."
+    ),
+)
 def unarchive(
     src: str,
     dest: str,

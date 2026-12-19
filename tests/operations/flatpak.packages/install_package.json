@@ -5,7 +5,7 @@
   "facts": {
     "flatpak.FlatpakPackage": {},
     "flatpak.FlatpakPackages": {
-      "user=False": []
+      "app=False, user=False": []
     }
   },
   "commands": ["flatpak install --noninteractive org.videolan.VLC"]

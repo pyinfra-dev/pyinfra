@@ -228,7 +228,7 @@ def repo(
 
         git.repo(
             name="Clone repo",
-            src="https://github.com/Fizzadar/pyinfra.git",
+            src="https://github.com/pyinfra-dev/pyinfra.git",
             dest="/usr/local/src/pyinfra",
         )
 

@@ -514,6 +514,7 @@ def network(
     ingress: bool = False,
     attachable: bool = False,
     present: bool = True,
+    internal: bool = False,
     docker_cmd: str = "docker",
 ):
     """
@@ -533,7 +534,10 @@ def network(
     + ingress: Create swarm routing-mesh network
     + attachable: Enable manual container attachment
     + present: whether the Docker network should exist
+    + internal: restrict external connectivity for the network
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
+
+    Existing networks are not reconfigured when their options differ.
 
     **Examples:**
 
@@ -569,6 +573,7 @@ def network(
             labels=labels,
             ingress=ingress,
             attachable=attachable,
+            internal=internal,
             present=present,
             docker_cmd=docker_cmd,
         )
