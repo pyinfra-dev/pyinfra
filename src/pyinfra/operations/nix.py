@@ -5,27 +5,38 @@ Needs Nix 2.20 or later. See https://nixos.org/
 
 from __future__ import annotations
 
+from typing import Any
+
 from pyinfra import host
 from pyinfra.api import OperationError, QuoteString, StringCommand, operation
-from pyinfra.facts.nix import NIX_FEATURES_FLAG, NixChannels, NixProfilePackages
-from pyinfra.facts.util.packages import PackageInfo
+from pyinfra.facts.nix import NIX_FEATURES_FLAG, NixChannels, NixProfileElements
 
 
 def _profile_args(profile: str | None) -> list[str | QuoteString]:
     return ["--profile", QuoteString(profile)] if profile is not None else []
 
 
-def _get_profile_packages(profile: str | None) -> dict[str, PackageInfo]:
-    return {
-        name: PackageInfo.from_dict(package) if isinstance(package, dict) else package
-        for name, package in host.get_fact(NixProfilePackages, profile=profile).items()
-    }
-
-
 def _element_name(package: str) -> str:
     # ``nix profile`` names elements after the last part of the attribute path:
     # ``nixpkgs#python3Packages.requests`` is installed as ``requests``.
     return package.rsplit("#", 1)[-1].rsplit(".", 1)[-1]
+
+
+def _normalize_flake_url(flake: str) -> str:
+    # ``nix profile list`` reports registry names as ``flake:<name>`` and
+    # absolute paths as ``path:<path>``.
+    if flake.startswith("/"):
+        return f"path:{flake}"
+    if ":" not in flake:
+        return f"flake:{flake}"
+    return flake
+
+
+def _matches_source(element: dict[str, Any], flake: str, attr: str) -> bool:
+    if _normalize_flake_url(flake) not in (element.get("original_url"), element.get("url")):
+        return False
+    attr_path = element.get("attr_path") or ""
+    return attr_path == attr or attr_path.endswith(f".{attr}")
 
 
 @operation()
@@ -43,9 +54,13 @@ def packages(
     + flake: flake used for packages given without one (``<flake>#<package>``)
     + profile: path of the profile to manage, defaults to the user profile
 
-    Packages are matched against profile elements by the last part of their
-    attribute path, so ``python3Packages.requests`` matches ``requests``. Use
-    ``nix.upgrade`` to upgrade installed packages.
+    Packages are matched against profile elements by name, which is the last
+    part of their attribute path, so ``python3Packages.requests`` matches
+    ``requests``. When installing, an element of the same name from another
+    flake or attribute is replaced. When removing, a package given as a full
+    flake ref is only removed if it was installed from that ref, while a plain
+    name removes the element whatever its source. Use ``nix.upgrade`` to upgrade
+    installed packages.
 
     **Examples:**
 
@@ -74,39 +89,47 @@ def packages(
     if isinstance(packages, str):
         packages = [packages]
 
-    current_packages = _get_profile_packages(profile)
+    elements = host.get_fact(NixProfileElements, profile=profile)
 
     install_packages: list[str] = []
     remove_packages: list[str] = []
 
     for package in packages:
         element_name = _element_name(package)
-        current = current_packages.get(element_name)
+        flake_ref = package if "#" in package else f"{flake}#{package}"
+        package_flake, package_attr = flake_ref.rsplit("#", 1)
+        element = elements.get(element_name)
 
         if present:
-            if current is None:
-                install_packages.append(package if "#" in package else f"{flake}#{package}")
-            elif current.installed_version is not None:
-                host.noop(f"package {element_name} is installed ({current.installed_version})")
+            if element is None:
+                install_packages.append(flake_ref)
+            elif not _matches_source(element, package_flake, package_attr):
+                remove_packages.append(element_name)
+                install_packages.append(flake_ref)
+            elif element.get("versions"):
+                versions = ", ".join(element["versions"])
+                host.noop(f"package {element_name} is installed ({versions})")
             else:
                 host.noop(f"package {element_name} is installed")
-        elif current is not None:
-            remove_packages.append(element_name)
-        else:
+        elif element is None:
             host.noop(f"package {element_name} is not installed")
-
-    if install_packages:
-        yield StringCommand(
-            f"nix {NIX_FEATURES_FLAG} profile install",
-            *_profile_args(profile),
-            *[QuoteString(package) for package in install_packages],
-        )
+        elif "#" in package and not _matches_source(element, package_flake, package_attr):
+            host.noop(f"package {element_name} is installed from another source")
+        else:
+            remove_packages.append(element_name)
 
     if remove_packages:
         yield StringCommand(
             f"nix {NIX_FEATURES_FLAG} profile remove",
             *_profile_args(profile),
             *[QuoteString(package) for package in remove_packages],
+        )
+
+    if install_packages:
+        yield StringCommand(
+            f"nix {NIX_FEATURES_FLAG} profile install",
+            *_profile_args(profile),
+            *[QuoteString(package) for package in install_packages],
         )
 
 

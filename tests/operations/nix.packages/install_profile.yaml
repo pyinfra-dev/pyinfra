@@ -3,7 +3,7 @@ args:
 kwargs:
   profile: /nix/var/nix/profiles/my profile
 facts:
-  nix.NixProfilePackages:
+  nix.NixProfileElements:
     profile=/nix/var/nix/profiles/my profile: {}
 commands:
   - "nix --extra-experimental-features 'nix-command flakes' profile install --profile '/nix/var/nix/profiles/my profile' 'nixpkgs#hello'"

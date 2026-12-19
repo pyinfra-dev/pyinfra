@@ -3,7 +3,7 @@ args:
 kwargs:
   present: false
 facts:
-  nix.NixProfilePackages:
+  nix.NixProfileElements:
     profile=None: {}
 commands: []
 noop_description: package hello is not installed

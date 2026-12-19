@@ -1,7 +1,7 @@
 args:
   - x; reboot
 facts:
-  nix.NixProfilePackages:
+  nix.NixProfileElements:
     profile=None: {}
 commands:
   - "nix --extra-experimental-features 'nix-command flakes' profile install 'nixpkgs#x; reboot'"

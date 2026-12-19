@@ -35,6 +35,34 @@ def parse_store_path_version(store_path: str, outputs: set[str] | None = None) -
     return parts[1]
 
 
+def _profile_list_command(profile: str | None) -> StringCommand:
+    command: list[str | QuoteString] = [f"nix {NIX_FEATURES_FLAG} profile list --json"]
+    if profile is not None:
+        command += ["--profile", QuoteString(profile)]
+    return StringCommand(*command)
+
+
+def _parse_profile_elements(output: list[str]) -> dict[str, dict[str, Any]]:
+    raw = "".join(output).strip()
+    if not raw:
+        return {}
+
+    data = json.loads(raw)
+    elements = data.get("elements", {})
+    if not isinstance(elements, dict):
+        raise ValueError("nix profile list format is not supported, Nix 2.20 or later is needed")
+    return elements
+
+
+def _element_versions(element: dict[str, Any]) -> set[str]:
+    outputs = set(element.get("outputs") or [])
+    return {
+        version
+        for store_path in element.get("storePaths", [])
+        if (version := parse_store_path_version(store_path, outputs)) is not None
+    }
+
+
 class NixProfilePackages(FactBase[dict[str, PackageInfo]]):
     """
     Returns a map of packages installed in a ``nix profile`` to ``PackageInfo``.
@@ -63,36 +91,58 @@ class NixProfilePackages(FactBase[dict[str, PackageInfo]]):
 
     @override
     def command(self, profile: str | None = None) -> StringCommand:
-        command: list[str | QuoteString] = [f"nix {NIX_FEATURES_FLAG} profile list --json"]
-        if profile is not None:
-            command += ["--profile", QuoteString(profile)]
-        return StringCommand(*command)
+        return _profile_list_command(profile)
 
     @override
     def process(self, output: list[str]) -> dict[str, PackageInfo]:
-        raw = "".join(output).strip()
-        if not raw:
-            return {}
-
-        data = json.loads(raw)
-        elements = data.get("elements", {})
-        if not isinstance(elements, dict):
-            raise ValueError(
-                "nix profile list format is not supported, Nix 2.20 or later is needed"
-            )
-
-        installed: dict[str, set[str]] = {}
-        for name, element in elements.items():
-            element_data: dict[str, Any] = element
-            outputs = set(element_data.get("outputs") or [])
-            versions = {
-                version
-                for store_path in element_data.get("storePaths", [])
-                if (version := parse_store_path_version(store_path, outputs)) is not None
+        return build_package_map(
+            {
+                name: _element_versions(element)
+                for name, element in _parse_profile_elements(output).items()
             }
-            installed[name] = versions
+        )
 
-        return build_package_map(installed)
+
+class NixProfileElements(FactBase[dict[str, dict[str, Any]]]):
+    """
+    Returns a map of ``nix profile`` element names to where they were installed
+    from. Needs Nix 2.20 or later.
+
+    + profile: path of the profile to read, defaults to the user profile
+
+    .. code:: python
+
+        {
+            "hello": {
+                "original_url": "flake:nixpkgs",
+                "url": "github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269",
+                "attr_path": "legacyPackages.x86_64-linux.hello",
+                "versions": ["2.12.1"],
+            },
+        }
+    """
+
+    default = dict
+
+    @override
+    def requires_command(self, profile: str | None = None) -> str:
+        return "nix"
+
+    @override
+    def command(self, profile: str | None = None) -> StringCommand:
+        return _profile_list_command(profile)
+
+    @override
+    def process(self, output: list[str]) -> dict[str, dict[str, Any]]:
+        return {
+            name: {
+                "original_url": element.get("originalUrl"),
+                "url": element.get("url"),
+                "attr_path": element.get("attrPath"),
+                "versions": sorted(_element_versions(element)),
+            }
+            for name, element in _parse_profile_elements(output).items()
+        }
 
 
 class NixChannels(FactBase[dict[str, str]]):
