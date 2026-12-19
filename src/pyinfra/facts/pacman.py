@@ -86,7 +86,7 @@ class PacmanPackages(FactBase[dict[str, PackageInfo]]):
             "package_name": PackageInfo(
                 name="package_name",
                 installed_versions=("1.0.0",),
-                available_versions=("1.1.0",),
+                available_version="1.1.0",
                 status=PackageStatus.UPGRADEABLE,
             ),
         }
