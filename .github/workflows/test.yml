@@ -14,7 +14,7 @@ jobs:
   #
 
   lint:
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -32,7 +32,7 @@ jobs:
           args: "format --diff"
 
   type-check:
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v5
@@ -46,7 +46,7 @@ jobs:
       - run: uv run python scripts/lint_operation_arguments.py
 
   spell-check:
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v5
       - name: Check spelling
@@ -59,18 +59,18 @@ jobs:
       - spell-check
     strategy:
       matrix:
-        os: [macos-26, windows-2025, windows-2022, ubuntu-24.04, ubuntu-22.04]
+        os: [blacksmith-6vcpu-macos-26, blacksmith-4vcpu-windows-2025, windows-2022, blacksmith-4vcpu-ubuntu-2404, blacksmith-4vcpu-ubuntu-2204]
         # Test every OS vs. the default Python version (the newest stable release), and only one for
         # supported Python versions below that
         python-version: ["3.14"]
         include:
-          - os: ubuntu-24.04
+          - os: blacksmith-4vcpu-ubuntu-2404
             python-version: "3.13"
-          - os: ubuntu-24.04
+          - os: blacksmith-4vcpu-ubuntu-2404
             python-version: "3.12"
-          - os: ubuntu-24.04
+          - os: blacksmith-4vcpu-ubuntu-2404
             python-version: "3.11"
-          - os: ubuntu-24.04
+          - os: blacksmith-4vcpu-ubuntu-2404
             python-version: "3.10"
     runs-on: ${{ matrix.os }}
     steps:
@@ -83,7 +83,7 @@ jobs:
       - run: uv sync --group test --no-default-groups --python=${{ matrix.python-version }}
       - run: uv run pytest --cov --disable-warnings
       - name: Upload coverage report to codecov
-        if: ${{ matrix.os == 'ubuntu-24.04' && matrix.python-version == '3.14' }}
+        if: ${{ matrix.os == 'blacksmith-4vcpu-ubuntu-2404' && matrix.python-version == '3.14' }}
         uses: codecov/codecov-action@v5
 
   # End-to-end tests
@@ -96,10 +96,10 @@ jobs:
       - spell-check
     strategy:
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [blacksmith-4vcpu-ubuntu-2204, blacksmith-4vcpu-ubuntu-2404]
         test-name: [local, ssh, docker, podman]
         include:
-          - os: macos-26
+          - os: blacksmith-6vcpu-macos-26
             test-name: local
     runs-on: ${{ matrix.os }}
     steps:
@@ -117,7 +117,7 @@ jobs:
       - lint
       - type-check
       - spell-check
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: actions/checkout@v5
       - name: Fetch git tags
@@ -147,7 +147,7 @@ jobs:
       - unit-test
       - end-to-end-test
       - docs-build
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
       - uses: matrix-org/done-action@v3
         with:
