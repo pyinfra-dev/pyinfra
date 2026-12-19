@@ -5,11 +5,17 @@ generations. See https://nixos.org/
 
 from __future__ import annotations
 
+import re
+
 from pyinfra.api import OperationError, QuoteString, StringCommand, operation
 from pyinfra.facts.nixos import NIXOS_SYSTEM_PROFILE
 
 REBUILD_ACTIONS = ("switch", "boot", "test", "build", "dry-build", "dry-activate")
 ROLLBACK_ACTIONS = ("switch", "boot", "test")
+
+# ``nix-env --delete-generations`` reads a bare number as a generation number
+# and ``old`` as every old generation, so only accept a ``<days>d`` period.
+_OLDER_THAN_RE = re.compile(r"[0-9]+d")
 
 
 @operation(is_idempotent=False)
@@ -93,7 +99,7 @@ def delete_generations(
     to free the store, and ``nixos.rebuild`` with ``action="boot"`` to drop the
     boot entries.
 
-    + older_than: delete generations older than this period, ie ``30d``
+    + older_than: delete generations older than this number of days, ie ``30d``
     + keep: keep only this number of the latest generations
 
     **Example:**
@@ -114,8 +120,10 @@ def delete_generations(
         if keep < 1:
             raise OperationError("keep must be 1 or more")
         spec = f"+{keep}"
+    elif older_than is not None and _OLDER_THAN_RE.fullmatch(older_than):
+        spec = older_than
     else:
-        spec = str(older_than)
+        raise OperationError(f"invalid older_than: {older_than}, must be a number of days, ie 30d")
 
     yield StringCommand(
         "nix-env --delete-generations -p",
