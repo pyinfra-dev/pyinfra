@@ -18,7 +18,7 @@ The "all" group data contains any shared info and defaults:
 # group_data/all.py
 
 env = 'dev'
-git_repo = 'https://github.com/Fizzadar/pyinfra'
+git_repo = 'https://github.com/pyinfra-dev/pyinfra'
 ```
 
 And the production/staging data describe the differences:

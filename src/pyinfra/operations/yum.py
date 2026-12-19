@@ -103,7 +103,7 @@ def rpm(src: str, present=True):
     Add/remove ``.rpm`` file packages.
 
     + src: filename or URL of the ``.rpm`` package
-    + present: whether ore not the package should exist on the system
+    + present: whether or not the package should exist on the system
 
     URL sources with ``present=False``:
         If the ``.rpm`` file isn't downloaded, pyinfra can't remove any existing
