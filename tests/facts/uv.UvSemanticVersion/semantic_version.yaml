@@ -1,0 +1,5 @@
+command: uv --version
+requires_command: uv
+output: |
+  uv 0.14.0 (7af826859 2026-01-01)
+fact: "0.14.0"
