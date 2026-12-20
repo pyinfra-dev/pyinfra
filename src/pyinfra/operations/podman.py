@@ -170,6 +170,13 @@ def build(
     + builder: optional name passed via ``--builder`` to select a buildx builder instance
     + build_cmd: command used to invoke the build, defaults to ``podman build``
     """
+
+    if builder or cache_from or cache_to:
+        raise OperationError(
+            "podman.build does not support --builder, --cache-from or --cache-to: "
+            "podman build ignores cache flags without --layers and has no builder option",
+        )
+
     yield from docker.build._inner(
         path=path,
         tags=tags,
@@ -327,7 +334,7 @@ def login(username: str, password: str, server: str | None = None, force: bool =
 
     + username: username to authenticate with
     + password: password to authenticate with
-    + server: registry server to log in to (defaults to Podman Hub)
+    + server: registry server to log in to (defaults to Docker Hub)
     + force: log in even if the auth file already has an entry for the server
 
     The password is piped to the ``login --password-stdin`` subcommand so it
@@ -354,7 +361,7 @@ def logout(server: str | None = None):
     No-ops when the server is not present in the Podman auth file
     (``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json``).
 
-    + server: registry server to log out of (defaults to Podman Hub)
+    + server: registry server to log out of (defaults to Docker Hub)
     """
     yield from docker.logout._inner(
         server=server,

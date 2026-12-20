@@ -5,6 +5,7 @@ inventory directly.
 """
 
 from __future__ import annotations
+import os
 import json
 import shlex
 
@@ -400,7 +401,7 @@ class DockerImageHistory(_DockerJsonLinesFactBase):
 
     @override
     def command(self, image_id, docker_cmd: str = "docker") -> str:
-        return f"{docker_cmd} image history --no-trunc --format '{{{{json .}}}}' {image_id} 2>&- || true"
+        return f"{shlex.quote(docker_cmd)} image history --no-trunc --format '{{{{json .}}}}' {image_id} 2>&- || true"
 
 
 class DockerAuths(FactBase[list[str]]):
@@ -415,11 +416,17 @@ class DockerAuths(FactBase[list[str]]):
 
     @override
     def command(self, docker_cmd: str = "docker") -> str:
-        if docker_cmd == "podman":
-            # Podman stores registry auth in its own containers auth file.
-            auth_file = "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json"
-        else:
-            auth_file = "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+        if os.path.basename(docker_cmd).startswith("podman"):
+            # Podman stores registry auth in its own containers auth file,
+            # with REGISTRY_AUTH_FILE overriding the path; falls back to the
+            # Docker config when no podman auth file is readable.
+            return (
+                'config="${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json}"; '
+                'if [ -r "$config" ]; then cat "$config"; '
+                'else config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"; '
+                '[ -r "$config" ] && cat "$config" || echo "{}"; fi'
+            )
+        auth_file = "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
         return f'config="{auth_file}"; [ -r "$config" ] && cat "$config" || echo "{{}}"'
 
     @override
