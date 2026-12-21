@@ -5,6 +5,7 @@ import shlex
 from typing_extensions import override
 
 from pyinfra.api import FactBase, QuoteString, StringCommand
+from pyinfra.api.exceptions import FactProcessError
 
 # Mapping for iptables code arguments to variable names
 IPTABLES_ARGS = {
@@ -104,6 +105,31 @@ def parse_iptables_rule(line):
     return definition
 
 
+# iptables-nft cannot translate every native nftables expression back into
+# iptables syntax (eg ct mark/meta mark matches). When a table contains such
+# rules, iptables-save prints a marker line to stdout and exits 0, which would
+# otherwise silently parse as an empty ruleset. See:
+# https://bugzilla.netfilter.org/show_bug.cgi?id=1659
+NFT_INCOMPATIBLE_MARKER = "is incompatible, use 'nft' tool"
+
+
+def check_nft_compatible(output: list[str]) -> None:
+    """
+    Raise if iptables-save refused to dump the table because it contains
+    native nftables rules it cannot translate back to iptables syntax.
+    """
+    for line in output:
+        # Only match iptables-save's own `# Table` lines: rule comments are
+        # user-controlled and printed on `-A` lines
+        if line.startswith("# Table") and NFT_INCOMPATIBLE_MARKER in line:
+            raise FactProcessError(
+                "iptables-save refuses to dump this table: it contains native nftables "
+                "rules that cannot be translated back to iptables syntax. Manage those "
+                "rules with nft directly, or keep them out of iptables-managed tables. "
+                "See https://bugzilla.netfilter.org/show_bug.cgi?id=1659",
+            )
+
+
 class IptablesRules(FactBase):
     """
     Returns a list of iptables rules for a specific table:
@@ -130,6 +156,8 @@ class IptablesRules(FactBase):
 
     @override
     def process(self, output):
+        check_nft_compatible(output)
+
         rules = []
 
         for line in output:
@@ -185,6 +213,8 @@ class IptablesChains(FactBase):
 
     @override
     def process(self, output):
+        check_nft_compatible(output)
+
         chains = {}
 
         for line in output:
