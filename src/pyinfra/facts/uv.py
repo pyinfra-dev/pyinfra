@@ -12,6 +12,7 @@ See https://docs.astral.sh/uv/ for details of ``uv``
 """
 
 import json
+import re
 from collections.abc import Iterable
 from operator import itemgetter
 from typing import cast
@@ -27,6 +28,7 @@ from pyinfra.facts.util.python import parse_python_version
 UV_CMD = "uv"
 MANAGED_PYTHON = "--managed-python"
 ONLY_INSTALLED = "--only-installed"
+UV_VERSION_MATCHER = re.compile(r"^uv\s+(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?:\s|$)")
 
 
 def process_json(command: str, output: Iterable[str], key: str, value: str) -> PackageVersionDict:
@@ -273,7 +275,7 @@ class UvTools(FactBase[PackageVersionDict]):
 
 class UvVersion(FactBase[str]):
     """
-    Provides the version of uv installed.
+    Provides the raw output of ``uv --version``, including any build or packaging metadata.
 
     **Example:**
 
@@ -300,6 +302,43 @@ class UvVersion(FactBase[str]):
         output_iter = iter(output)
         if ((result := next(output_iter, None)) is not None) and (next(output_iter, None) is None):
             return result
+        logger.warning(f"ignoring unexpected output from '{self.command()}': '{output}'")
+        return ""
+
+
+class UvSemanticVersion(FactBase[str]):
+    """
+    Provides the semantic version of uv installed as a string, extracted from ``uv --version``.
+
+    **Example:**
+
+    .. code:: python
+
+        "0.8.5"
+    """
+
+    @override
+    @staticmethod
+    def default() -> str:
+        return ""
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self) -> str | StringCommand:
+        return f"{UV_CMD} --version"
+
+    @override
+    def process(self, output: Iterable[str]) -> str:
+        output_iter = iter(output)
+        if (
+            (result := next(output_iter, None)) is not None
+            and (next(output_iter, None) is None)
+            and (match := UV_VERSION_MATCHER.match(result)) is not None
+        ):
+            return match.group("version")
         logger.warning(f"ignoring unexpected output from '{self.command()}': '{output}'")
         return ""
 
