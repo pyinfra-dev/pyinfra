@@ -6,6 +6,7 @@
         "uv.UvToolShellConfigured": {
             "bin_dir=/home/someone/.local/bin": false
         },
+        "uv.UvShell": "bash",
         "server.Path": "/somewhere/special:/usr/local/sbin:/usr/local/bin"
     },
     "commands": [
