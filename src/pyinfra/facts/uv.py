@@ -229,6 +229,92 @@ class UvToolDir(UvPythonDir):
         return f"{UV_CMD} tool dir 2>/dev/null"
 
 
+class UvToolBinDir(UvPythonDir):
+    """
+    Provides the directory in which uv installs tool executables.
+
+    **Example:**
+
+    .. code:: python
+
+        /home/someone/.local/bin
+    """
+
+    @override
+    def command(self) -> StringCommand | str:
+        return f"{UV_CMD} tool dir --bin 2>/dev/null"
+
+
+class UvToolShellConfigured(FactBase[bool]):
+    """
+    Returns whether uv's tool executable directory is already configured in the
+    shell startup files.
+
+    + bin_dir: the tool executable directory, as printed by ``uv tool dir --bin``
+
+    Checks the startup files for the current shell (Bash, Zsh, Fish, Csh or Ksh)
+    for the exact PATH entry written by ``uv tool update-shell``. A pyinfra SSH
+    session is non-interactive and does not source these files, so its ``PATH``
+    never reflects a change made by ``uv tool update-shell``.
+    """
+
+    @override
+    @staticmethod
+    def default() -> bool:
+        return False
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self, bin_dir: str) -> StringCommand:
+        export_line = QuoteString(f'export PATH="{bin_dir}:$PATH"')
+        fish_line = QuoteString(f'fish_add_path "{bin_dir}"')
+        csh_line = QuoteString(f'setenv PATH "{bin_dir}:$PATH"')
+        return StringCommand(
+            "shell=${SHELL##*/}; ok=0;",
+            'if [ "$shell" = "bash" ]; then',
+            'profile="$HOME/.bash_profile";',
+            'if [ ! -f "$profile" ] && [ -f "$HOME/.bash_login" ]; then '
+            'profile="$HOME/.bash_login"; fi;',
+            'if [ ! -f "$profile" ] && [ -f "$HOME/.profile" ]; then profile="$HOME/.profile"; fi;',
+            "if grep -qsxF --",
+            export_line,
+            '"$HOME/.bashrc" && grep -qsxF --',
+            export_line,
+            '"$profile"; then ok=1; fi;',
+            'elif [ "$shell" = "zsh" ]; then',
+            "if grep -qsxF --",
+            export_line,
+            '"${ZDOTDIR:-$HOME}/.zshenv"; then ok=1; fi;',
+            'elif [ "$shell" = "fish" ]; then',
+            "if grep -qsxF --",
+            fish_line,
+            '"${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"; then ok=1; fi;',
+            'elif [ "$shell" = "csh" ]; then',
+            "if grep -qsxF --",
+            csh_line,
+            '"$HOME/.cshrc" && grep -qsxF --',
+            csh_line,
+            '"$HOME/.login"; then ok=1; fi;',
+            'elif [ "$shell" = "ksh" ]; then',
+            "if grep -qsxF --",
+            export_line,
+            '"$HOME/.profile" && grep -qsxF --',
+            export_line,
+            '"$HOME/.kshrc"; then ok=1; fi;',
+            "fi;",
+            'if [ "$ok" -eq 1 ]; then echo configured; else echo not_configured; fi',
+        )
+
+    @override
+    def process(self, output: list[str]) -> bool:
+        if not output:
+            return self.default()
+        return output[0].strip() == "configured"
+
+
 class UvTools(FactBase[PackageVersionDict]):
     """
     Provides the tool(s) currently installed along with their version(s).

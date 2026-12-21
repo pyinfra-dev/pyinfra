@@ -1,0 +1,6 @@
+arg:
+  bin_dir: "/path with space/.local/bin"
+command: 'shell=${SHELL##*/}; ok=0; if [ "$shell" = "bash" ]; then profile="$HOME/.bash_profile"; if [ ! -f "$profile" ] && [ -f "$HOME/.bash_login" ]; then profile="$HOME/.bash_login"; fi; if [ ! -f "$profile" ] && [ -f "$HOME/.profile" ]; then profile="$HOME/.profile"; fi; if grep -qsxF -- ''export PATH="/path with space/.local/bin:$PATH"'' "$HOME/.bashrc" && grep -qsxF -- ''export PATH="/path with space/.local/bin:$PATH"'' "$profile"; then ok=1; fi; elif [ "$shell" = "zsh" ]; then if grep -qsxF -- ''export PATH="/path with space/.local/bin:$PATH"'' "${ZDOTDIR:-$HOME}/.zshenv"; then ok=1; fi; elif [ "$shell" = "fish" ]; then if grep -qsxF -- ''fish_add_path "/path with space/.local/bin"'' "${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"; then ok=1; fi; elif [ "$shell" = "csh" ]; then if grep -qsxF -- ''setenv PATH "/path with space/.local/bin:$PATH"'' "$HOME/.cshrc" && grep -qsxF -- ''setenv PATH "/path with space/.local/bin:$PATH"'' "$HOME/.login"; then ok=1; fi; elif [ "$shell" = "ksh" ]; then if grep -qsxF -- ''export PATH="/path with space/.local/bin:$PATH"'' "$HOME/.profile" && grep -qsxF -- ''export PATH="/path with space/.local/bin:$PATH"'' "$HOME/.kshrc"; then ok=1; fi; fi; if [ "$ok" -eq 1 ]; then echo configured; else echo not_configured; fi'
+requires_command: uv
+output: ""
+fact: false

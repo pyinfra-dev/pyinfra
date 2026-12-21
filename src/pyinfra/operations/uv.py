@@ -23,7 +23,8 @@ from pyinfra.facts.uv import (
     UvInstalledPythonsByVersion,
     UvPipPackages,
     UvPythonVersion,
-    UvToolDir,
+    UvToolBinDir,
+    UvToolShellConfigured,
     UvTools,
 )
 from pyinfra.operations import files
@@ -224,8 +225,11 @@ def tools_update_shell():
     """
     Ensure that the ``uv`` tool executable directory is on the `PATH`.
     """
-    if host.get_fact(UvToolDir) in host.get_fact(server.Path).split(":"):
+    uv_bin_dir = host.get_fact(UvToolBinDir)
+    if uv_bin_dir and uv_bin_dir in host.get_fact(server.Path).split(":"):
         host.noop(f"{UV_CMD} bin dir is already in the PATH")
+    elif uv_bin_dir and host.get_fact(UvToolShellConfigured, bin_dir=uv_bin_dir):
+        host.noop(f"{UV_CMD} bin dir is already configured in the shell startup files")
     else:
         yield f"{UV_CMD} tool update-shell"
 
