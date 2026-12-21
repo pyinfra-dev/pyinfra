@@ -1,5 +1,5 @@
 {
-    "command": "apk list --installed",
+    "command": "apk list --installed && echo __pyinfra_apk_upgradeable__ && apk version -v -l '<' && echo __pyinfra_apk_world__ && if test -e /etc/apk/world; then cat /etc/apk/world; fi",
     "requires_command": "apk",
     "output": [
         "acct-6.6.4-r2 x86_64 {acct} (GPL-3.0-or-later) [installed]",
@@ -143,434 +143,1148 @@
         "xz-libs-5.6.2-r0 x86_64 {xz} (GPL-2.0-or-later AND 0BSD AND Public-Domain AND LGPL-2.1-or-later) [installed]",
         "yaml-0.2.5-r2 x86_64 {yaml} (MIT) [installed]",
         "zlib-1.3.1-r1 x86_64 {zlib} (Zlib) [installed]",
-        "zstd-libs-1.5.6-r0 x86_64 {zstd} (BSD-3-Clause OR GPL-2.0-or-later) [installed]"
+        "zstd-libs-1.5.6-r0 x86_64 {zstd} (BSD-3-Clause OR GPL-2.0-or-later) [installed]",
+        "__pyinfra_apk_upgradeable__",
+        "Installed:                                Available:",
+        "__pyinfra_apk_world__",
+        "busybox"
     ],
     "fact": {
-        "acct": [
-            "6.6.4-r2"
-        ],
-        "acct-openrc": [
-            "6.6.4-r2"
-        ],
-        "alpine-baselayout": [
-            "3.6.5-r0"
-        ],
-        "alpine-baselayout-data": [
-            "3.6.5-r0"
-        ],
-        "alpine-keys": [
-            "2.4-r1"
-        ],
-        "apk-tools": [
-            "2.14.4-r0"
-        ],
-        "argon2-libs": [
-            "20190702-r5"
-        ],
-        "blkid": [
-            "2.40.1-r1"
-        ],
-        "busybox": [
-            "1.36.1-r29"
-        ],
-        "busybox-binsh": [
-            "1.36.1-r29"
-        ],
-        "busybox-openrc": [
-            "1.36.1-r29"
-        ],
-        "ca-certificates": [
-            "20240705-r0"
-        ],
-        "ca-certificates-bundle": [
-            "20240705-r0"
-        ],
-        "chrony": [
-            "4.5-r0"
-        ],
-        "chrony-openrc": [
-            "4.5-r0"
-        ],
-        "coreutils": [
-            "9.5-r1"
-        ],
-        "coreutils-env": [
-            "9.5-r1"
-        ],
-        "coreutils-fmt": [
-            "9.5-r1"
-        ],
-        "coreutils-sha512sum": [
-            "9.5-r1"
-        ],
-        "cryptsetup-libs": [
-            "2.7.2-r0"
-        ],
-        "device-mapper-event-libs": [
-            "2.03.23-r3"
-        ],
-        "device-mapper-libs": [
-            "2.03.23-r3"
-        ],
-        "gdbm": [
-            "1.23-r1"
-        ],
-        "gmp": [
-            "6.3.0-r1"
-        ],
-        "gnutls": [
-            "3.8.5-r0"
-        ],
-        "http-parser": [
-            "2.9.4-r0"
-        ],
-        "ifupdown-ng": [
-            "0.12.1-r5"
-        ],
-        "json-c": [
-            "0.17-r0"
-        ],
-        "kmod": [
-            "32-r0"
-        ],
-        "kmod-libs": [
-            "32-r0"
-        ],
-        "lddtree": [
-            "1.27-r0"
-        ],
-        "less": [
-            "643-r2"
-        ],
-        "libacl": [
-            "2.3.2-r0"
-        ],
-        "libattr": [
-            "2.5.2-r0"
-        ],
-        "libblkid": [
-            "2.40.1-r1"
-        ],
-        "libbz2": [
-            "1.0.8-r6"
-        ],
-        "libcap2": [
-            "2.70-r0"
-        ],
-        "libcrypto3": [
-            "3.3.2-r0"
-        ],
-        "libeconf": [
-            "0.6.3-r0"
-        ],
-        "libedit": [
-            "20240517.3.1-r0"
-        ],
-        "libexpat": [
-            "2.6.3-r0"
-        ],
-        "libffi": [
-            "3.4.6-r0"
-        ],
-        "libgcc": [
-            "13.2.1_git20240309-r0"
-        ],
-        "libgit2": [
-            "1.7.2-r0"
-        ],
-        "libidn2": [
-            "2.3.7-r0"
-        ],
-        "libintl": [
-            "0.22.5-r0"
-        ],
-        "libncursesw": [
-            "6.4_p20240420-r1"
-        ],
-        "libpanelw": [
-            "6.4_p20240420-r1"
-        ],
-        "libproc2": [
-            "4.0.4-r0"
-        ],
-        "libseccomp": [
-            "2.5.5-r1"
-        ],
-        "libsodium": [
-            "1.0.19-r0"
-        ],
-        "libssh2": [
-            "1.11.0-r2"
-        ],
-        "libssl3": [
-            "3.3.2-r0"
-        ],
-        "libstdc++": [
-            "13.2.1_git20240309-r0"
-        ],
-        "libtasn1": [
-            "4.19.0-r2"
-        ],
-        "libunistring": [
-            "1.2-r0"
-        ],
-        "libuuid": [
-            "2.40.1-r1"
-        ],
-        "libzmq": [
-            "4.3.5-r2"
-        ],
-        "linux-firmware-none": [
-            "20240811-r0"
-        ],
-        "mdev-conf": [
-            "4.7-r0"
-        ],
-        "mkinitfs": [
-            "3.10.1-r0"
-        ],
-        "mpdecimal": [
-            "4.0.0-r0"
-        ],
-        "mtools": [
-            "4.0.43-r1"
-        ],
-        "musl": [
-            "1.2.5-r0"
-        ],
-        "musl-utils": [
-            "1.2.5-r0"
-        ],
-        "ncurses-terminfo-base": [
-            "6.4_p20240420-r1"
-        ],
-        "nettle": [
-            "3.9.1-r0"
-        ],
-        "openrc": [
-            "0.54-r1"
-        ],
-        "openssh-client-common": [
-            "9.7_p1-r4"
-        ],
-        "openssh-keygen": [
-            "9.7_p1-r4"
-        ],
-        "openssh-server": [
-            "9.7_p1-r4"
-        ],
-        "openssh-server-common": [
-            "9.7_p1-r4"
-        ],
-        "openssh-server-common-openrc": [
-            "9.7_p1-r4"
-        ],
-        "p11-kit": [
-            "0.25.3-r0"
-        ],
-        "pcre2": [
-            "10.43-r0"
-        ],
-        "procps-ng": [
-            "4.0.4-r0"
-        ],
-        "py3-cached-property": [
-            "1.5.2-r5"
-        ],
-        "py3-cached-property-pyc": [
-            "1.5.2-r5"
-        ],
-        "py3-certifi": [
-            "2024.2.2-r1"
-        ],
-        "py3-certifi-pyc": [
-            "2024.2.2-r1"
-        ],
-        "py3-cffi": [
-            "1.16.0-r1"
-        ],
-        "py3-cffi-pyc": [
-            "1.16.0-r1"
-        ],
-        "py3-charset-normalizer": [
-            "3.3.2-r1"
-        ],
-        "py3-charset-normalizer-pyc": [
-            "3.3.2-r1"
-        ],
-        "py3-cparser": [
-            "2.22-r1"
-        ],
-        "py3-cparser-pyc": [
-            "2.22-r1"
-        ],
-        "py3-dateutil": [
-            "2.9.0-r1"
-        ],
-        "py3-dateutil-pyc": [
-            "2.9.0-r1"
-        ],
-        "py3-distro": [
-            "1.9.0-r2"
-        ],
-        "py3-distro-pyc": [
-            "1.9.0-r2"
-        ],
-        "py3-idna": [
-            "3.7-r0"
-        ],
-        "py3-idna-pyc": [
-            "3.7-r0"
-        ],
-        "py3-jinja2": [
-            "3.1.4-r0"
-        ],
-        "py3-jinja2-pyc": [
-            "3.1.4-r0"
-        ],
-        "py3-jmespath": [
-            "1.0.1-r3"
-        ],
-        "py3-jmespath-pyc": [
-            "1.0.1-r3"
-        ],
-        "py3-looseversion": [
-            "1.3.0-r3"
-        ],
-        "py3-looseversion-pyc": [
-            "1.3.0-r3"
-        ],
-        "py3-markupsafe": [
-            "2.1.5-r1"
-        ],
-        "py3-markupsafe-pyc": [
-            "2.1.5-r1"
-        ],
-        "py3-msgpack": [
-            "1.0.8-r1"
-        ],
-        "py3-msgpack-pyc": [
-            "1.0.8-r1"
-        ],
-        "py3-packaging": [
-            "24.0-r1"
-        ],
-        "py3-packaging-pyc": [
-            "24.0-r1"
-        ],
-        "py3-parsing": [
-            "3.1.2-r1"
-        ],
-        "py3-parsing-pyc": [
-            "3.1.2-r1"
-        ],
-        "py3-psutil": [
-            "5.9.8-r1"
-        ],
-        "py3-psutil-pyc": [
-            "5.9.8-r1"
-        ],
-        "py3-pycryptodomex": [
-            "3.20.0-r1"
-        ],
-        "py3-pygit2": [
-            "1.14.1-r1"
-        ],
-        "py3-pygit2-pyc": [
-            "1.14.1-r1"
-        ],
-        "py3-pyzmq": [
-            "25.1.2-r1"
-        ],
-        "py3-pyzmq-pyc": [
-            "25.1.2-r1"
-        ],
-        "py3-requests": [
-            "2.32.3-r0"
-        ],
-        "py3-requests-pyc": [
-            "2.32.3-r0"
-        ],
-        "py3-six": [
-            "1.16.0-r9"
-        ],
-        "py3-six-pyc": [
-            "1.16.0-r9"
-        ],
-        "py3-tornado": [
-            "6.4-r2"
-        ],
-        "py3-tornado-pyc": [
-            "6.4-r2"
-        ],
-        "py3-urllib3": [
-            "1.26.18-r1"
-        ],
-        "py3-urllib3-pyc": [
-            "1.26.18-r1"
-        ],
-        "py3-yaml": [
-            "6.0.1-r3"
-        ],
-        "py3-yaml-pyc": [
-            "6.0.1-r3"
-        ],
-        "pyc": [
-            "3.12.7-r0"
-        ],
-        "python3": [
-            "3.12.7-r0"
-        ],
-        "python3-pyc": [
-            "3.12.7-r0"
-        ],
-        "python3-pycache-pyc0": [
-            "3.12.7-r0"
-        ],
-        "readline": [
-            "8.2.10-r0"
-        ],
-        "salt": [
-            "3007.0-r4"
-        ],
-        "salt-minion": [
-            "3007.0-r4"
-        ],
-        "salt-minion-openrc": [
-            "3007.0-r4"
-        ],
-        "salt-pyc": [
-            "3007.0-r4"
-        ],
-        "scanelf": [
-            "1.3.7-r2"
-        ],
-        "skalibs": [
-            "2.14.1.1-r0"
-        ],
-        "sqlite-libs": [
-            "3.45.3-r1"
-        ],
-        "ssl_client": [
-            "1.36.1-r29"
-        ],
-        "syslinux": [
-            "6.04_pre1-r15"
-        ],
-        "utmps-libs": [
-            "0.1.2.2-r1"
-        ],
-        "xz-libs": [
-            "5.6.2-r0"
-        ],
-        "yaml": [
-            "0.2.5-r2"
-        ],
-        "zlib": [
-            "1.3.1-r1"
-        ],
-        "zstd-libs": [
-            "1.5.6-r0"
-        ]
+        "acct": {
+            "name": "acct",
+            "installed_versions": [
+                "6.6.4-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "acct-openrc": {
+            "name": "acct-openrc",
+            "installed_versions": [
+                "6.6.4-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "alpine-baselayout": {
+            "name": "alpine-baselayout",
+            "installed_versions": [
+                "3.6.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "alpine-baselayout-data": {
+            "name": "alpine-baselayout-data",
+            "installed_versions": [
+                "3.6.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "alpine-keys": {
+            "name": "alpine-keys",
+            "installed_versions": [
+                "2.4-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "apk-tools": {
+            "name": "apk-tools",
+            "installed_versions": [
+                "2.14.4-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "argon2-libs": {
+            "name": "argon2-libs",
+            "installed_versions": [
+                "20190702-r5"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "blkid": {
+            "name": "blkid",
+            "installed_versions": [
+                "2.40.1-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "busybox": {
+            "name": "busybox",
+            "installed_versions": [
+                "1.36.1-r29"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "busybox-binsh": {
+            "name": "busybox-binsh",
+            "installed_versions": [
+                "1.36.1-r29"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "busybox-openrc": {
+            "name": "busybox-openrc",
+            "installed_versions": [
+                "1.36.1-r29"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "ca-certificates": {
+            "name": "ca-certificates",
+            "installed_versions": [
+                "20240705-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "ca-certificates-bundle": {
+            "name": "ca-certificates-bundle",
+            "installed_versions": [
+                "20240705-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "chrony": {
+            "name": "chrony",
+            "installed_versions": [
+                "4.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "chrony-openrc": {
+            "name": "chrony-openrc",
+            "installed_versions": [
+                "4.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "coreutils": {
+            "name": "coreutils",
+            "installed_versions": [
+                "9.5-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "coreutils-env": {
+            "name": "coreutils-env",
+            "installed_versions": [
+                "9.5-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "coreutils-fmt": {
+            "name": "coreutils-fmt",
+            "installed_versions": [
+                "9.5-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "coreutils-sha512sum": {
+            "name": "coreutils-sha512sum",
+            "installed_versions": [
+                "9.5-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "cryptsetup-libs": {
+            "name": "cryptsetup-libs",
+            "installed_versions": [
+                "2.7.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "device-mapper-event-libs": {
+            "name": "device-mapper-event-libs",
+            "installed_versions": [
+                "2.03.23-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "device-mapper-libs": {
+            "name": "device-mapper-libs",
+            "installed_versions": [
+                "2.03.23-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "gdbm": {
+            "name": "gdbm",
+            "installed_versions": [
+                "1.23-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "gmp": {
+            "name": "gmp",
+            "installed_versions": [
+                "6.3.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "gnutls": {
+            "name": "gnutls",
+            "installed_versions": [
+                "3.8.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "http-parser": {
+            "name": "http-parser",
+            "installed_versions": [
+                "2.9.4-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "ifupdown-ng": {
+            "name": "ifupdown-ng",
+            "installed_versions": [
+                "0.12.1-r5"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "json-c": {
+            "name": "json-c",
+            "installed_versions": [
+                "0.17-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "kmod": {
+            "name": "kmod",
+            "installed_versions": [
+                "32-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "kmod-libs": {
+            "name": "kmod-libs",
+            "installed_versions": [
+                "32-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "lddtree": {
+            "name": "lddtree",
+            "installed_versions": [
+                "1.27-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "less": {
+            "name": "less",
+            "installed_versions": [
+                "643-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libacl": {
+            "name": "libacl",
+            "installed_versions": [
+                "2.3.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libattr": {
+            "name": "libattr",
+            "installed_versions": [
+                "2.5.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libblkid": {
+            "name": "libblkid",
+            "installed_versions": [
+                "2.40.1-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libbz2": {
+            "name": "libbz2",
+            "installed_versions": [
+                "1.0.8-r6"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libcap2": {
+            "name": "libcap2",
+            "installed_versions": [
+                "2.70-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libcrypto3": {
+            "name": "libcrypto3",
+            "installed_versions": [
+                "3.3.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libeconf": {
+            "name": "libeconf",
+            "installed_versions": [
+                "0.6.3-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libedit": {
+            "name": "libedit",
+            "installed_versions": [
+                "20240517.3.1-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libexpat": {
+            "name": "libexpat",
+            "installed_versions": [
+                "2.6.3-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libffi": {
+            "name": "libffi",
+            "installed_versions": [
+                "3.4.6-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libgcc": {
+            "name": "libgcc",
+            "installed_versions": [
+                "13.2.1_git20240309-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libgit2": {
+            "name": "libgit2",
+            "installed_versions": [
+                "1.7.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libidn2": {
+            "name": "libidn2",
+            "installed_versions": [
+                "2.3.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libintl": {
+            "name": "libintl",
+            "installed_versions": [
+                "0.22.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libncursesw": {
+            "name": "libncursesw",
+            "installed_versions": [
+                "6.4_p20240420-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libpanelw": {
+            "name": "libpanelw",
+            "installed_versions": [
+                "6.4_p20240420-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libproc2": {
+            "name": "libproc2",
+            "installed_versions": [
+                "4.0.4-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libseccomp": {
+            "name": "libseccomp",
+            "installed_versions": [
+                "2.5.5-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libsodium": {
+            "name": "libsodium",
+            "installed_versions": [
+                "1.0.19-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libssh2": {
+            "name": "libssh2",
+            "installed_versions": [
+                "1.11.0-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libssl3": {
+            "name": "libssl3",
+            "installed_versions": [
+                "3.3.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libstdc++": {
+            "name": "libstdc++",
+            "installed_versions": [
+                "13.2.1_git20240309-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libtasn1": {
+            "name": "libtasn1",
+            "installed_versions": [
+                "4.19.0-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libunistring": {
+            "name": "libunistring",
+            "installed_versions": [
+                "1.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libuuid": {
+            "name": "libuuid",
+            "installed_versions": [
+                "2.40.1-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "libzmq": {
+            "name": "libzmq",
+            "installed_versions": [
+                "4.3.5-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "linux-firmware-none": {
+            "name": "linux-firmware-none",
+            "installed_versions": [
+                "20240811-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "mdev-conf": {
+            "name": "mdev-conf",
+            "installed_versions": [
+                "4.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "mkinitfs": {
+            "name": "mkinitfs",
+            "installed_versions": [
+                "3.10.1-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "mpdecimal": {
+            "name": "mpdecimal",
+            "installed_versions": [
+                "4.0.0-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "mtools": {
+            "name": "mtools",
+            "installed_versions": [
+                "4.0.43-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "musl": {
+            "name": "musl",
+            "installed_versions": [
+                "1.2.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "musl-utils": {
+            "name": "musl-utils",
+            "installed_versions": [
+                "1.2.5-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "ncurses-terminfo-base": {
+            "name": "ncurses-terminfo-base",
+            "installed_versions": [
+                "6.4_p20240420-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "nettle": {
+            "name": "nettle",
+            "installed_versions": [
+                "3.9.1-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "openrc": {
+            "name": "openrc",
+            "installed_versions": [
+                "0.54-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "openssh-client-common": {
+            "name": "openssh-client-common",
+            "installed_versions": [
+                "9.7_p1-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "openssh-keygen": {
+            "name": "openssh-keygen",
+            "installed_versions": [
+                "9.7_p1-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "openssh-server": {
+            "name": "openssh-server",
+            "installed_versions": [
+                "9.7_p1-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "openssh-server-common": {
+            "name": "openssh-server-common",
+            "installed_versions": [
+                "9.7_p1-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "openssh-server-common-openrc": {
+            "name": "openssh-server-common-openrc",
+            "installed_versions": [
+                "9.7_p1-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "p11-kit": {
+            "name": "p11-kit",
+            "installed_versions": [
+                "0.25.3-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "pcre2": {
+            "name": "pcre2",
+            "installed_versions": [
+                "10.43-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "procps-ng": {
+            "name": "procps-ng",
+            "installed_versions": [
+                "4.0.4-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-cached-property": {
+            "name": "py3-cached-property",
+            "installed_versions": [
+                "1.5.2-r5"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-cached-property-pyc": {
+            "name": "py3-cached-property-pyc",
+            "installed_versions": [
+                "1.5.2-r5"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-certifi": {
+            "name": "py3-certifi",
+            "installed_versions": [
+                "2024.2.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-certifi-pyc": {
+            "name": "py3-certifi-pyc",
+            "installed_versions": [
+                "2024.2.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-cffi": {
+            "name": "py3-cffi",
+            "installed_versions": [
+                "1.16.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-cffi-pyc": {
+            "name": "py3-cffi-pyc",
+            "installed_versions": [
+                "1.16.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-charset-normalizer": {
+            "name": "py3-charset-normalizer",
+            "installed_versions": [
+                "3.3.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-charset-normalizer-pyc": {
+            "name": "py3-charset-normalizer-pyc",
+            "installed_versions": [
+                "3.3.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-cparser": {
+            "name": "py3-cparser",
+            "installed_versions": [
+                "2.22-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-cparser-pyc": {
+            "name": "py3-cparser-pyc",
+            "installed_versions": [
+                "2.22-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-dateutil": {
+            "name": "py3-dateutil",
+            "installed_versions": [
+                "2.9.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-dateutil-pyc": {
+            "name": "py3-dateutil-pyc",
+            "installed_versions": [
+                "2.9.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-distro": {
+            "name": "py3-distro",
+            "installed_versions": [
+                "1.9.0-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-distro-pyc": {
+            "name": "py3-distro-pyc",
+            "installed_versions": [
+                "1.9.0-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-idna": {
+            "name": "py3-idna",
+            "installed_versions": [
+                "3.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-idna-pyc": {
+            "name": "py3-idna-pyc",
+            "installed_versions": [
+                "3.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-jinja2": {
+            "name": "py3-jinja2",
+            "installed_versions": [
+                "3.1.4-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-jinja2-pyc": {
+            "name": "py3-jinja2-pyc",
+            "installed_versions": [
+                "3.1.4-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-jmespath": {
+            "name": "py3-jmespath",
+            "installed_versions": [
+                "1.0.1-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-jmespath-pyc": {
+            "name": "py3-jmespath-pyc",
+            "installed_versions": [
+                "1.0.1-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-looseversion": {
+            "name": "py3-looseversion",
+            "installed_versions": [
+                "1.3.0-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-looseversion-pyc": {
+            "name": "py3-looseversion-pyc",
+            "installed_versions": [
+                "1.3.0-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-markupsafe": {
+            "name": "py3-markupsafe",
+            "installed_versions": [
+                "2.1.5-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-markupsafe-pyc": {
+            "name": "py3-markupsafe-pyc",
+            "installed_versions": [
+                "2.1.5-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-msgpack": {
+            "name": "py3-msgpack",
+            "installed_versions": [
+                "1.0.8-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-msgpack-pyc": {
+            "name": "py3-msgpack-pyc",
+            "installed_versions": [
+                "1.0.8-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-packaging": {
+            "name": "py3-packaging",
+            "installed_versions": [
+                "24.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-packaging-pyc": {
+            "name": "py3-packaging-pyc",
+            "installed_versions": [
+                "24.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-parsing": {
+            "name": "py3-parsing",
+            "installed_versions": [
+                "3.1.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-parsing-pyc": {
+            "name": "py3-parsing-pyc",
+            "installed_versions": [
+                "3.1.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-psutil": {
+            "name": "py3-psutil",
+            "installed_versions": [
+                "5.9.8-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-psutil-pyc": {
+            "name": "py3-psutil-pyc",
+            "installed_versions": [
+                "5.9.8-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-pycryptodomex": {
+            "name": "py3-pycryptodomex",
+            "installed_versions": [
+                "3.20.0-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-pygit2": {
+            "name": "py3-pygit2",
+            "installed_versions": [
+                "1.14.1-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-pygit2-pyc": {
+            "name": "py3-pygit2-pyc",
+            "installed_versions": [
+                "1.14.1-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-pyzmq": {
+            "name": "py3-pyzmq",
+            "installed_versions": [
+                "25.1.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-pyzmq-pyc": {
+            "name": "py3-pyzmq-pyc",
+            "installed_versions": [
+                "25.1.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-requests": {
+            "name": "py3-requests",
+            "installed_versions": [
+                "2.32.3-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-requests-pyc": {
+            "name": "py3-requests-pyc",
+            "installed_versions": [
+                "2.32.3-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-six": {
+            "name": "py3-six",
+            "installed_versions": [
+                "1.16.0-r9"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-six-pyc": {
+            "name": "py3-six-pyc",
+            "installed_versions": [
+                "1.16.0-r9"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-tornado": {
+            "name": "py3-tornado",
+            "installed_versions": [
+                "6.4-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-tornado-pyc": {
+            "name": "py3-tornado-pyc",
+            "installed_versions": [
+                "6.4-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-urllib3": {
+            "name": "py3-urllib3",
+            "installed_versions": [
+                "1.26.18-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-urllib3-pyc": {
+            "name": "py3-urllib3-pyc",
+            "installed_versions": [
+                "1.26.18-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-yaml": {
+            "name": "py3-yaml",
+            "installed_versions": [
+                "6.0.1-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "py3-yaml-pyc": {
+            "name": "py3-yaml-pyc",
+            "installed_versions": [
+                "6.0.1-r3"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "pyc": {
+            "name": "pyc",
+            "installed_versions": [
+                "3.12.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "python3": {
+            "name": "python3",
+            "installed_versions": [
+                "3.12.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "python3-pyc": {
+            "name": "python3-pyc",
+            "installed_versions": [
+                "3.12.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "python3-pycache-pyc0": {
+            "name": "python3-pycache-pyc0",
+            "installed_versions": [
+                "3.12.7-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "readline": {
+            "name": "readline",
+            "installed_versions": [
+                "8.2.10-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "salt": {
+            "name": "salt",
+            "installed_versions": [
+                "3007.0-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "salt-minion": {
+            "name": "salt-minion",
+            "installed_versions": [
+                "3007.0-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "salt-minion-openrc": {
+            "name": "salt-minion-openrc",
+            "installed_versions": [
+                "3007.0-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "salt-pyc": {
+            "name": "salt-pyc",
+            "installed_versions": [
+                "3007.0-r4"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "scanelf": {
+            "name": "scanelf",
+            "installed_versions": [
+                "1.3.7-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "skalibs": {
+            "name": "skalibs",
+            "installed_versions": [
+                "2.14.1.1-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "sqlite-libs": {
+            "name": "sqlite-libs",
+            "installed_versions": [
+                "3.45.3-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "ssl_client": {
+            "name": "ssl_client",
+            "installed_versions": [
+                "1.36.1-r29"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "syslinux": {
+            "name": "syslinux",
+            "installed_versions": [
+                "6.04_pre1-r15"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "utmps-libs": {
+            "name": "utmps-libs",
+            "installed_versions": [
+                "0.1.2.2-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "xz-libs": {
+            "name": "xz-libs",
+            "installed_versions": [
+                "5.6.2-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "yaml": {
+            "name": "yaml",
+            "installed_versions": [
+                "0.2.5-r2"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "zlib": {
+            "name": "zlib",
+            "installed_versions": [
+                "1.3.1-r1"
+            ],
+            "available_version": null,
+            "status": "installed"
+        },
+        "zstd-libs": {
+            "name": "zstd-libs",
+            "installed_versions": [
+                "1.5.6-r0"
+            ],
+            "available_version": null,
+            "status": "installed"
+        }
     }
 }

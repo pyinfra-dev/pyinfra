@@ -1,0 +1,12 @@
+facts:
+  apk.ApkPackages:
+    curl:
+      name: curl
+      installed_versions: ["8.5.0-r0"]
+    busybox:
+      name: busybox
+      installed_versions: ["1.37.0-r19"]
+      available_version: "1.37.0-r21"
+      status: held
+commands: []
+noop_description: all packages are up to date

@@ -1,0 +1,4 @@
+arg: [has_fw4]
+command: test -r /etc/openwrt_release && if command -v fw4 >/dev/null; then echo true; else echo false; fi
+output: ["false"]
+fact: false

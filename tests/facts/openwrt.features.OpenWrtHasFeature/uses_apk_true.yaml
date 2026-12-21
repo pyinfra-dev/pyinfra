@@ -1,0 +1,4 @@
+arg: [uses_apk]
+command: test -r /etc/openwrt_release && if command -v apk >/dev/null; then echo true; else echo false; fi
+output: ["true"]
+fact: true

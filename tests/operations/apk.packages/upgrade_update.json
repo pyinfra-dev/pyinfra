@@ -6,7 +6,12 @@
     },
     "facts": {
         "apk.ApkPackages": {
-            "curl": ["1"]
+            "curl": {
+                "name": "curl",
+                "installed_versions": ["1.0-r0"],
+                "available_version": "2.0-r0",
+                "status": "upgradeable"
+            }
         }
     },
     "commands": [
@@ -14,5 +19,5 @@
         "apk upgrade"
     ],
     "idempotent": false,
-    "disable_idempotent_warning_reason": "package upgrades are always executed"
+    "disable_idempotent_warning_reason": "package index updates are always executed"
 }

@@ -1,0 +1,45 @@
+command: apk list --installed && echo __pyinfra_apk_upgradeable__ && apk version -v -l '<' && echo __pyinfra_apk_world__ && if test -e /etc/apk/world; then cat /etc/apk/world; fi
+requires_command: apk
+output: |
+  busybox-1.37.0-r19 x86_64 {busybox} (GPL-2.0-only) [installed]
+  curl-8.5.0-r0 x86_64 {curl} (MIT) [installed]
+  musl-1.2.5-r10 x86_64 {musl} (MIT) [installed]
+  vim-9.1.0-r0 x86_64 {vim} (Vim) [installed]
+  swconfig-12 x86_64 {swconfig} (GPL-2.0) [installed]
+  __pyinfra_apk_upgradeable__
+  Installed:                                Available:
+  busybox-1.37.0-r19                      < 1.37.0-r21
+  musl-1.2.5-r10                          < 1.2.5-r13
+  vim-9.1.0-r0                            < 9.1.1-r0
+  __pyinfra_apk_world__
+  # Top-level packages
+  busybox=1.37.0-r19
+  curl
+  vim@community~9.1
+  !unsupported-package
+fact:
+  busybox:
+    name: busybox
+    installed_versions: ["1.37.0-r19"]
+    available_version: "1.37.0-r21"
+    status: held
+  curl:
+    name: curl
+    installed_versions: ["8.5.0-r0"]
+    available_version: null
+    status: installed
+  musl:
+    name: musl
+    installed_versions: ["1.2.5-r10"]
+    available_version: "1.2.5-r13"
+    status: upgradeable
+  vim:
+    name: vim
+    installed_versions: ["9.1.0-r0"]
+    available_version: "9.1.1-r0"
+    status: held
+  swconfig:
+    name: swconfig
+    installed_versions: ["12"]
+    available_version: null
+    status: installed

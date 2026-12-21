@@ -1,0 +1,18 @@
+args:
+  - [curl]
+kwargs:
+  allow_untrusted: true
+  update: true
+  upgrade: true
+facts:
+  apk.ApkPackages:
+    curl:
+      name: curl
+      installed_versions: ["8.5.0-r0"]
+      available_version: "8.6.0-r0"
+      status: upgradeable
+commands:
+  - apk update --allow-untrusted
+  - apk upgrade --allow-untrusted
+idempotent: false
+disable_idempotent_warning_reason: package index updates are always executed
