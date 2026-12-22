@@ -22,6 +22,15 @@ from pyinfra.connectors.sshuserclient.config import FakeInvoke, SSHConfig
 
 CERT_KEY_TYPE = "ssh-ed25519-cert-v01@openssh.com"
 
+
+@pytest.fixture(autouse=True)
+def _skip_local_fqdn_lookup():
+    # paramiko resolves %l for every IdentityFile/Match exec value, even when unused, via
+    # a reverse DNS lookup of the local hostname that can take ~35s to time out on CI
+    with patch("paramiko.config.LazyFqdn.__str__", lambda self: ""):
+        yield
+
+
 SSH_CONFIG_DATA = """
 # Comment
 Host 127.0.0.1
@@ -231,10 +240,6 @@ class TestSSHUserConfigMissing(TestCase):
 @patch(
     "pyinfra.connectors.sshuserclient.config.path.isabs",
     lambda path: True,
-)
-@patch(
-    "paramiko.config.LazyFqdn.__str__",
-    lambda self: "",
 )
 class TestSSHUserConfig(TestCase):
     def setUp(self):
