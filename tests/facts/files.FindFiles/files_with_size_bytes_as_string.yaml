@@ -1,0 +1,8 @@
+arg:
+  path: mydir
+  size: "1024"
+command: "find mydir -type f -size 1024c || true"
+output:
+  - myfile
+fact:
+  - myfile

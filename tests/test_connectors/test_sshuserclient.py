@@ -1,3 +1,5 @@
+import os
+import sys
 from base64 import b64decode
 from pathlib import Path
 from unittest import TestCase
@@ -12,9 +14,11 @@ from pyinfra.connectors.sshuserclient import SSHClient
 from pyinfra.connectors.sshuserclient.client import (
     AskPolicy,
     StrictPolicy,
+    _ProxyCommand,
     get_host_keys,
     get_ssh_config,
 )
+from pyinfra.connectors.sshuserclient.config import FakeInvoke, SSHConfig
 
 CERT_KEY_TYPE = "ssh-ed25519-cert-v01@openssh.com"
 
@@ -91,6 +95,28 @@ Host target
     ProxyJump hop
 """
 
+SSH_CONFIG_PROXYJUMP_ALIAS_HOPS = """
+Host first
+    HostName 10.10.10.1
+    User network
+
+Host second
+    HostName 10.20.20.2
+    User network
+
+Host relay
+    HostName 127.0.0.1
+    User core
+    Port 22205
+    ProxyJump network@first,network@second
+
+Host target
+    HostName 127.0.0.1
+    User z
+    Port 13395
+    ProxyJump network@first,network@second,core@relay
+"""
+
 SSH_CONFIG_CONNECTTIMEOUT = """
 Host slowhost
     HostName slow.example.com
@@ -113,6 +139,17 @@ SSH_CONFIG_IDENTITY_AGENT_NONE = """
 Host 10.0.0.2
     User agentuser
     IdentityAgent none
+"""
+
+SSH_CONFIG_MATCH_EXEC_SUCCESS = """
+Match exec true
+    User match_exec_success
+"""
+
+SSH_CONFIG_MATCH_EXEC_FAILURE = """
+User default_user
+Match exec false
+    User match_exec_failure
 """
 
 BAD_SSH_CONFIG_DATA = """
@@ -275,6 +312,42 @@ class TestSSHUserConfig(TestCase):
         assert config.get("username") == "testuser"
         assert config.get("port") == 33
 
+    @pytest.mark.skipif(
+        sys.platform.startswith("win"),
+        reason="Match exec needs a unix shell",
+    )
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.open",
+        mock_open(read_data=SSH_CONFIG_MATCH_EXEC_SUCCESS),
+        create=True,
+    )
+    @patch.dict(os.environ, {"SHELL": "/bin/sh"})
+    def test_load_ssh_config_match_exec_success(self):
+        """Test that successful `Match exec` block contents are applied."""
+        client = SSHClient()
+
+        (_, config, _, _, _, _, _) = client.parse_config("any-host")
+
+        assert config.get("username") == "match_exec_success"
+
+    @pytest.mark.skipif(
+        sys.platform.startswith("win"),
+        reason="Match exec needs a unix shell",
+    )
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.open",
+        mock_open(read_data=SSH_CONFIG_MATCH_EXEC_FAILURE),
+        create=True,
+    )
+    @patch.dict(os.environ, {"SHELL": "/bin/sh"})
+    def test_load_ssh_config_match_exec_failure(self):
+        """Test that unsuccessful `Match exec` block contents are not applied."""
+        client = SSHClient()
+
+        (_, config, _, _, _, _, _) = client.parse_config("any-host")
+
+        assert config.get("username") == "default_user"
+
     @patch(
         "pyinfra.connectors.sshuserclient.client.open",
         mock_open(read_data=SSH_CONFIG_DATA),
@@ -390,7 +463,7 @@ class TestSSHUserConfig(TestCase):
         fake_ssh_connect.assert_called_once_with(
             "127.0.0.1",
             _pyinfra_ssh_config_file="other_file",
-            port="33",
+            port=33,
             sock=None,
             username="nottestuser",
         )
@@ -485,6 +558,35 @@ class TestSSHUserConfig(TestCase):
 
         assert fake_paramiko_connect.call_args_list[1].args == ("127.0.0.1",)
         assert fake_paramiko_connect.call_args_list[1].kwargs["sock"] == "inner-sock"
+
+    @patch(
+        "pyinfra.connectors.sshuserclient.client.open",
+        mock_open(read_data=SSH_CONFIG_PROXYJUMP_ALIAS_HOPS),
+        create=True,
+    )
+    @patch(
+        "pyinfra.connectors.sshuserclient.config.open",
+        mock_open(read_data=SSH_CONFIG_PROXYJUMP_ALIAS_HOPS),
+        create=True,
+    )
+    @patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect")
+    @patch("pyinfra.connectors.sshuserclient.SSHClient.gateway")
+    def test_connect_proxyjump_through_alias_hops(self, fake_gateway, fake_paramiko_connect):
+        """Regression test for #2145: each ProxyJump channel must be opened to the
+        next hop's ``HostName`` and to its ``Port`` as an integer, not to the alias."""
+        client = SSHClient()
+        client.connect("target")
+
+        channel_targets = [call.args[2:4] for call in fake_gateway.call_args_list]
+        assert channel_targets == [
+            ("10.20.20.2", 22),
+            ("127.0.0.1", 22205),
+            # relay's own ProxyJump chain
+            ("10.20.20.2", 22),
+            ("127.0.0.1", 22205),
+            ("127.0.0.1", 13395),
+        ]
+        assert all(type(port) is int for _, port in channel_targets)
 
     @patch("pyinfra.connectors.sshuserclient.client.open", mock_open(), create=True)
     @patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect")
@@ -680,6 +782,26 @@ def test_parse_config_encrypted_identityfile_wrong_passphrase_falls_through(
     assert cfg["key_filename"] == [str(ssh_encrypted_key["key"])]
 
 
+def test_ssh_config_same_file_included_by_multiple_hosts(tmp_path):
+    shared = tmp_path / "shared.config"
+    shared.write_text("IdentitiesOnly yes\n")
+
+    config_file = tmp_path / "config"
+    config_file.write_text(
+        f"Host one\n    User oneuser\n    Include {shared}\n"
+        f"Host two\n    User twouser\n    Include {shared}\n"
+    )
+
+    config = SSHConfig()
+    with open(config_file, encoding="utf-8") as f:
+        config.parse(f)
+
+    assert config.lookup("one")["user"] == "oneuser"
+    assert config.lookup("one")["identitiesonly"] == "yes"
+    assert config.lookup("two")["user"] == "twouser"
+    assert config.lookup("two")["identitiesonly"] == "yes"
+
+
 def test_get_host_keys_skips_unparsable_lines(tmp_path):
     # Regression for #1339: a line paramiko can't parse (here a @cert-authority
     # marker) must not throw away the rest of the file, otherwise known hosts
@@ -808,6 +930,32 @@ def test_parse_config_keeps_key_filename_when_no_real_identityfile(
     assert cfg["key_filename"] == [str(tmp_path / "does-not-exist")]
 
 
+@patch("pyinfra.connectors.sshuserclient.config.check_call", return_value=0)
+def test_fake_invoke_uses_shell(fake):
+    with patch.dict(os.environ, {"SHELL": "/bin/dash"}):
+        result = FakeInvoke.run("true")
+    assert result.ok is True
+    fake.assert_called_with(["/bin/dash", "-c", "true"])
+
+
+@patch("pyinfra.connectors.sshuserclient.config.check_call", return_value=0)
+def test_fake_invoke_falls_back_to_bin_sh(fake):
+    with patch.dict(os.environ, {}, clear=True):
+        result = FakeInvoke.run("true")
+    assert result.ok is True
+    fake.assert_called_with(["/bin/sh", "-c", "true"])
+
+
+@patch("pyinfra.connectors.sshuserclient.config.check_call", return_value=0)
+def test_match_exec_with_nested_single_quotes(fake):
+    config = SSHConfig.from_text(
+        "Match exec \"echo '%h' 'lorem ipsum'\"\n    ProxyJump jump-host\n"
+    )
+    with patch.dict(os.environ, {"SHELL": "/bin/sh"}):
+        assert config.lookup("example.com")["proxyjump"] == "jump-host"
+    fake.assert_any_call(["/bin/sh", "-c", "echo 'example.com' 'lorem ipsum'"])
+
+
 def test_paramiko_floor_supports_ssh_client():
     # PKey.from_type_string and pkey.UnknownKeyType were added in paramiko 3.2 (#1290)
     tomllib = pytest.importorskip("tomllib")
@@ -821,3 +969,21 @@ def test_paramiko_floor_supports_ssh_client():
     )
     assert not spec.specifier.contains("3.1.0")
     assert spec.specifier.contains("3.2.0")
+
+
+@pytest.mark.skipif(
+    sys.platform.startswith("win"),
+    reason="Needs a non-blocking pipe to the proxy command",
+)
+def test_proxy_command_send_writes_past_full_pipe():
+    # Under gevent the proxy's stdin is non-blocking, so a single write stops
+    # once the pipe is full. send must still deliver every byte (#2146).
+    data = b"x" * (1024 * 1024)
+    proxy = _ProxyCommand(f"{sys.executable} -c 'import sys; print(len(sys.stdin.buffer.read()))'")
+    os.set_blocking(proxy.process.stdin.fileno(), False)
+
+    assert proxy.send(data) == len(data)
+
+    proxy.process.stdin.close()
+    assert proxy.process.stdout.read().strip() == str(len(data)).encode()
+    proxy.close()

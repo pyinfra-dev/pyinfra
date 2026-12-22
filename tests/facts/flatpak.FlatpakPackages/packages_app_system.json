@@ -1,0 +1,19 @@
+{
+    "arg": [false, true],
+    "command": "flatpak list --app --columns=application",
+    "requires_command": "flatpak",
+    "output": [
+        "Application ID",
+        "com.bitwarden.desktop",
+        "com.mattermost.Desktop",
+        "org.videolan.VLC",
+        "tv.kodi.Kodi"
+    ],
+    "fact": [
+        "com.bitwarden.desktop",
+        "com.mattermost.Desktop",
+        "org.videolan.VLC",
+        "tv.kodi.Kodi"
+    ]
+}
+
