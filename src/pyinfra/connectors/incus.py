@@ -67,7 +67,7 @@ def _get_requested_instances(name: str | None) -> dict[str | None, set[str] | No
     if name is None:
         return {None: None}
 
-    requested_targets = {part.strip() for part in name.split(",") if part.strip()}
+    requested_targets = dict.fromkeys(part.strip() for part in name.split(",") if part.strip())
     if not requested_targets:
         raise InventoryError("No Incus instance name provided")
 
@@ -130,6 +130,7 @@ class IncusConnector(BaseConnector):
 
     handles_execution = True
     cmd = "incus"
+    agent_name = "incus-agent"
 
     data_cls = IncusConnectorData
     data_meta = {
@@ -206,8 +207,10 @@ class IncusConnector(BaseConnector):
 
     def _get_command_bits(self, command: str) -> list[str | QuoteString]:
         command_bits: list[str | QuoteString] = [self.cmd]
+        # Always explicit: without it the CLI uses the client's current project
+        # (``incus project switch``), which may not contain the instance.
         project = self.data.get("incus_project")
-        if project is not None and project != "default":
+        if project is not None:
             command_bits.extend(["--project", QuoteString(project)])
         command_bits.append(command)
         return command_bits
@@ -239,7 +242,7 @@ class IncusConnector(BaseConnector):
         if not status:
             raise ConnectError(
                 f"Cannot execute commands in {self.cmd} instance {instance_name}. "
-                f"VMs require a running incus-agent: {output.stderr}",
+                f"VMs require a running {self.agent_name}: {output.stderr}",
             )
 
     @override
@@ -282,6 +285,11 @@ class IncusConnector(BaseConnector):
         print_input: bool = False,
         **arguments: Unpack[ConnectorArguments],
     ) -> bool:
+        # Older clients (LXD, Incus 6.0) give new files the owner and mode of the local
+        # source file. Push to a root-owned temp file, then copy its content into place so
+        # new files get the instance defaults and existing files keep owner and mode.
+        remote_temp = remote_temp_filename or self.host.get_temp_filename(remote_filename)
+        instance_name = _get_incus_identifier(self.data)
         fd, temp_filename = mkstemp()
 
         try:
@@ -296,17 +304,47 @@ class IncusConnector(BaseConnector):
                 StringCommand(
                     *self._get_command_bits("file"),
                     "push",
+                    "--uid",
+                    "0",
+                    "--gid",
+                    "0",
+                    "--mode",
+                    "0600",
                     QuoteString(temp_filename),
-                    QuoteString(
-                        _get_incus_file_target(
-                            _get_incus_identifier(self.data),
-                            remote_filename,
-                        ),
-                    ),
+                    QuoteString(_get_incus_file_target(instance_name, remote_temp)),
                 ),
                 print_output=print_output,
                 print_input=print_input,
             )
+
+            if status:
+                copy_command = StringCommand(
+                    "cat",
+                    QuoteString(remote_temp),
+                    ">",
+                    QuoteString(remote_filename),
+                    ";",
+                    "status=$?",
+                    ";",
+                    "rm",
+                    "-f",
+                    QuoteString(remote_temp),
+                    ";",
+                    "exit",
+                    "$status",
+                )
+                status, output = self._run_instance_command(
+                    StringCommand(
+                        *self._get_command_bits("exec"),
+                        QuoteString(instance_name),
+                        "--",
+                        "sh",
+                        "-c",
+                        QuoteString(copy_command),
+                    ),
+                    print_output=print_output,
+                    print_input=print_input,
+                )
         finally:
             os.close(fd)
             os.remove(temp_filename)
@@ -376,3 +414,4 @@ class LXCConnector(IncusConnector):
     """
 
     cmd = "lxc"
+    agent_name = "lxd-agent"

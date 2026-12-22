@@ -43,6 +43,9 @@ def test_int_incus_command_and_template(helpers, tmp_path):
         stdout, _ = helpers.run(f"incus exec {name} -- cat /tmp/incus-test")
         assert stdout == "hello incus\n"
 
+        stdout, _ = helpers.run(f"incus exec {name} -- stat -c '%u:%g %a' /tmp/incus-test")
+        assert stdout == "0:0 644\n"
+
         helpers.run_check_output(command, expected_lines=["No changes", "Errors: 0"])
     finally:
         helpers.run(f"incus delete --force {name}")

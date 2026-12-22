@@ -81,6 +81,13 @@ class TestIncusConnectorNamesData(TestCase):
             ),
         ]
 
+    def test_targets_keep_requested_order(self):
+        hosts = list(IncusConnector.make_names_data("remote:remote-one,container-one"))
+        assert [host[0] for host in hosts] == ["@incus/remote:remote-one", "@incus/container-one"]
+
+        hosts = list(IncusConnector.make_names_data("container-one,remote:remote-one"))
+        assert [host[0] for host in hosts] == ["@incus/container-one", "@incus/remote:remote-one"]
+
     def test_remote_named_instance(self):
         hosts = list(IncusConnector.make_names_data("remote:remote-one"))
         assert hosts == [
@@ -160,14 +167,14 @@ class TestIncusConnector(TestCase):
 
     def make_host(self, name="container-one", connector="incus"):
         inventory = make_inventory(hosts=(f"@{connector}/{name}",))
-        State(inventory, Config())
+        State(inventory, Config(TEMP_DIR="/tmp"))
         return inventory.get_host(f"@{connector}/{name}")
 
     def test_connect(self):
         host = self.make_host("vm-one")
         host.connect()
         command = self.fake_popen_mock.call_args.args[0]
-        assert "incus exec vm-one -- true" in command
+        assert "incus --project default exec vm-one -- true" in command
 
     def test_connect_error(self):
         self.fake_popen_mock().returncode = 1
@@ -190,7 +197,9 @@ class TestIncusConnector(TestCase):
 
         command = make_unix_command("echo hi").get_raw_value()
         command = shlex.quote(command)
-        incus_command = f"incus exec --force-interactive container-one -- sh -c {command}"
+        incus_command = (
+            f"incus --project default exec --force-interactive container-one -- sh -c {command}"
+        )
         shell_command = make_unix_command(incus_command).get_raw_value()
         self.fake_popen_mock.assert_called_once_with(
             shell_command,
@@ -205,7 +214,7 @@ class TestIncusConnector(TestCase):
         status, _ = host.run_shell_command("echo hi")
         assert status is True
         command = self.fake_popen_mock.call_args.args[0]
-        assert "incus exec container-one" in command
+        assert "incus --project default exec container-one" in command
         assert "--force-interactive" not in command
 
     def test_remote_run_shell_command(self):
@@ -213,7 +222,7 @@ class TestIncusConnector(TestCase):
         status, _ = host.run_shell_command("echo hi")
         assert status is True
         command = self.fake_popen_mock.call_args.args[0]
-        assert "incus exec remote:remote-one" in command
+        assert "incus --project default exec remote:remote-one" in command
 
     def test_non_default_project_run_shell_command(self):
         instances = [
@@ -236,7 +245,7 @@ class TestIncusConnector(TestCase):
         status, _ = host.run_shell_command("echo hi")
         assert status is True
         command = self.fake_popen_mock.call_args.args[0]
-        assert "lxc exec vm-one" in command
+        assert "lxc --project default exec vm-one" in command
 
     def test_run_shell_command_success_exit_codes(self):
         self.fake_popen_mock().returncode = 1
@@ -256,11 +265,36 @@ class TestIncusConnector(TestCase):
             assert host.put_file("not-a-file", "/tmp/test file", print_output=True)
         remove.assert_called_once_with("__tempfile__")
 
-        command = self.fake_popen_mock.call_args.args[0]
-        expected = make_unix_command(
-            "incus file push __tempfile__ 'container-one/tmp/test file'",
-        ).get_raw_value()
-        assert command == expected
+        remote_temp = host.get_temp_filename("/tmp/test file")
+        push_command, copy_command = [
+            call.args[0] for call in self.fake_popen_mock.call_args_list if call.args
+        ]
+        assert (
+            push_command
+            == make_unix_command(
+                "incus --project default file push --uid 0 --gid 0 --mode 0600 "
+                f"__tempfile__ container-one{remote_temp}",
+            ).get_raw_value()
+        )
+
+        copy = shlex.quote(
+            f"cat {remote_temp} > '/tmp/test file' ; status=$? ; "
+            f"rm -f {remote_temp} ; exit $status",
+        )
+        assert (
+            copy_command
+            == make_unix_command(
+                f"incus --project default exec container-one -- sh -c {copy}",
+            ).get_raw_value()
+        )
+
+    def test_put_file_existing_file_keeps_ownership(self):
+        host = self.make_host()
+        assert host.put_file("not-a-file", "/etc/app.conf", remote_temp_filename="/tmp/upload")
+
+        commands = [call.args[0] for call in self.fake_popen_mock.call_args_list if call.args]
+        assert "container-one/etc/app.conf" not in " ".join(commands)
+        assert "cat /tmp/upload > /etc/app.conf" in commands[-1]
 
     def test_put_file_error(self):
         self.fake_popen_mock().returncode = 1
@@ -273,7 +307,7 @@ class TestIncusConnector(TestCase):
         assert host.get_file("/tmp/test file", "not-a-file", print_output=True)
         command = self.fake_popen_mock.call_args.args[0]
         expected = make_unix_command(
-            "incus file pull 'container-one/tmp/test file' __tempfile__",
+            "incus --project default file pull 'container-one/tmp/test file' __tempfile__",
         ).get_raw_value()
         assert command == expected
 
