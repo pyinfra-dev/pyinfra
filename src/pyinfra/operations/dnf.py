@@ -210,7 +210,13 @@ def packages(
         upgrade_command="dnf update -y",
         version_join="=",
         latest=latest,
-        expand_package_fact=lambda package: host.get_fact(RpmPackageProvides, package=package),
+        # dnf5 remove does nothing for a name that is only provided, so
+        # removals match the installed package name alone
+        expand_package_fact=(
+            (lambda package: host.get_fact(RpmPackageProvides, package=package))
+            if present
+            else None
+        ),
         expand_match_any=True,
     )
 

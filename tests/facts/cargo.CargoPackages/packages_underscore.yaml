@@ -1,0 +1,12 @@
+command: cargo install --list
+requires_command: cargo
+output:
+  - "json_diff v0.1.2:"
+  - "    json_diff"
+  - "sd v1.0.0:"
+  - "    sd"
+fact:
+  json_diff:
+    - "0.1.2"
+  sd:
+    - "1.0.0"
