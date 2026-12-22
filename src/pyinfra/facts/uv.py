@@ -1,6 +1,7 @@
 """
 Present information provided by ``uv``:
     + available and installed versions of Python
+    + the version of Python a request such as ``3.13`` or a path resolves to
     + installed Python packages and their versions
     + where the installed versions of Python are stored
     + where `tools are installed`
@@ -11,6 +12,7 @@ See https://docs.astral.sh/uv/ for details of ``uv``
 """
 
 import json
+import re
 from collections.abc import Iterable
 from operator import itemgetter
 from typing import cast
@@ -18,13 +20,15 @@ from typing import cast
 from typing_extensions import override
 
 from pyinfra import logger
-from pyinfra.api import StringCommand
+from pyinfra.api import QuoteString, StringCommand
 from pyinfra.api.facts import FactBase
 from pyinfra.facts.util.packaging import PackageVersionDict
+from pyinfra.facts.util.python import parse_python_version
 
 UV_CMD = "uv"
 MANAGED_PYTHON = "--managed-python"
 ONLY_INSTALLED = "--only-installed"
+UV_VERSION_MATCHER = re.compile(r"^uv\s+(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?:\s|$)")
 
 
 def process_json(command: str, output: Iterable[str], key: str, value: str) -> PackageVersionDict:
@@ -313,7 +317,7 @@ class UvToolEntrypoints(FactBase[dict[str, set[str]]]):
 
 class UvVersion(FactBase[str]):
     """
-    Provides the version of uv installed.
+    Provides the raw output of ``uv --version``, including any build or packaging metadata.
 
     **Example:**
 
@@ -342,3 +346,75 @@ class UvVersion(FactBase[str]):
             return result
         logger.warning(f"ignoring unexpected output from '{self.command()}': '{output}'")
         return ""
+
+
+class UvSemanticVersion(FactBase[str]):
+    """
+    Provides the semantic version of uv installed as a string, extracted from ``uv --version``.
+
+    **Example:**
+
+    .. code:: python
+
+        "0.8.5"
+    """
+
+    @override
+    @staticmethod
+    def default() -> str:
+        return ""
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self) -> str | StringCommand:
+        return f"{UV_CMD} --version"
+
+    @override
+    def process(self, output: Iterable[str]) -> str:
+        output_iter = iter(output)
+        if (
+            (result := next(output_iter, None)) is not None
+            and (next(output_iter, None) is None)
+            and (match := UV_VERSION_MATCHER.match(result)) is not None
+        ):
+            return match.group("version")
+        logger.warning(f"ignoring unexpected output from '{self.command()}': '{output}'")
+        return ""
+
+
+class UvPythonVersion(FactBase[tuple[int, int, int] | None]):
+    """
+    Provides the version of the Python interpreter ``uv`` resolves a `Python request`_ to, as a
+    ``(major, minor, micro)`` tuple, or ``None`` when no interpreter matches. Virtual environments
+    are skipped unless the request is a path into one.
+
+    + request: a version such as ``3.13``, an executable name or a path. Default: the
+      interpreter uv would use when none is requested
+
+    .. _Python request: https://docs.astral.sh/uv/concepts/python-versions/#requesting-a-version
+
+    **Example:**
+
+    .. code:: python
+
+        (3, 13, 4)
+    """
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self, request: str | None = None) -> StringCommand:
+        cmd: list[str | QuoteString] = [UV_CMD, "python", "find", "--system", "--show-version"]
+        if request is not None:
+            cmd.append(QuoteString(request))
+        cmd.append("|| true")
+        return StringCommand(*cmd)
+
+    @override
+    def process(self, output: list[str]) -> tuple[int, int, int] | None:
+        return parse_python_version(output)

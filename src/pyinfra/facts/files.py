@@ -26,7 +26,8 @@ from pyinfra.facts.util.units import parse_size
 
 LINUX_STAT_COMMAND = "stat -c 'user=%U group=%G mode=%A atime=%X mtime=%Y ctime=%Z size=%s %N'"
 BSD_STAT_COMMAND = "stat -f 'user=%Su group=%Sg mode=%Sp atime=%a mtime=%m ctime=%c size=%z %N%SY'"
-LS_COMMAND = "ls -ld"
+# Match the UTC timestamps returned by both stat commands.
+LS_COMMAND = "TZ=UTC0 ls -ld"
 
 STAT_REGEX = (
     r"user=(.*) group=(.*) mode=(.*) "

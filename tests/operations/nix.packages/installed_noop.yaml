@@ -1,0 +1,12 @@
+args:
+  - hello
+facts:
+  nix.NixProfileElements:
+    profile=None:
+      hello:
+        original_url: flake:nixpkgs
+        url: github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269
+        attr_path: legacyPackages.x86_64-linux.hello
+        versions: ["2.12.1"]
+commands: []
+noop_description: package hello is installed (2.12.1)

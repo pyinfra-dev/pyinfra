@@ -1,0 +1,14 @@
+args:
+  - github:NixOS/nixpkgs/nixos-24.05#hello
+kwargs:
+  present: false
+facts:
+  nix.NixProfileElements:
+    profile=None:
+      hello:
+        original_url: github:NixOS/nixpkgs/nixos-24.05
+        url: github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269
+        attr_path: legacyPackages.x86_64-linux.hello
+        versions: ["2.12.1"]
+commands:
+  - "nix --extra-experimental-features 'nix-command flakes' profile remove hello"

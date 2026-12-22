@@ -1,0 +1,16 @@
+# An installed package that another (not installed) package also provides is
+# still removed.
+args:
+  - - vim-minimal
+kwargs:
+  present: false
+facts:
+  rpm.RpmPackages:
+    vim-minimal:
+      - 9.1.1234-1.fc45
+  rpm.RpmPackageProvides:
+    "package=vim-minimal":
+      - - vim-enhanced
+        - 9.1.1234-1.fc45
+commands:
+  - dnf remove -y vim-minimal
