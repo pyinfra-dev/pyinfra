@@ -41,6 +41,22 @@ def _python_version_matches(requested: str, installed: str) -> bool:
     return installed == requested or installed.startswith(f"{requested}.")
 
 
+def _parse_python_request(requested: str) -> tuple[str, str] | None:
+    """
+    Split a plain or implementation-qualified dotted version request into
+    ``(implementation, version)``. Other uv request formats return ``None``.
+    """
+    implementation = "cpython"
+    version = requested
+    if "@" in requested:
+        implementation, version = requested.split("@", 1)
+        if not implementation:
+            return None
+    if not version or not all(part.isdigit() for part in version.split(".")):
+        return None
+    return implementation.lower(), version
+
+
 @operation()
 def packages(
     packages: str | list[str],
@@ -125,6 +141,12 @@ def pythons(
     + managed: whether only managed or all available version should be considered. Default True.
     + extra_args: zero or more additional arguments to be passed to ``uv``. Default None.
 
+    Python version requests:
+        A plain version request such as ``3.13`` targets CPython, matching
+        ``uv python install 3.13``, and matches any installed CPython 3.13.x. To
+        select another implementation, qualify the version, e.g. ``pypy@3.10``.
+        Other uv request formats (specifiers, variants, etc.) are compared exactly.
+
     **Example:**
 
     .. code:: python
@@ -144,15 +166,21 @@ def pythons(
     if versions:
         # uv supports only one Python version at a time
         for version in [versions] if isinstance(versions, str) else versions:
-            # A request like "3.13" matches any installed 3.13.x version.
-            matching_versions = {
-                installed: implementations
-                for installed, implementations in current_versions.items()
-                if _python_version_matches(version, installed)
-            }
             effective_current_versions = dict(current_versions)
-            if matching_versions and version not in effective_current_versions:
-                effective_current_versions[version] = set().union(*matching_versions.values())
+            if (request := _parse_python_request(version)) is not None:
+                implementation, requested_version = request
+                # A plain request targets CPython; "impl@version" targets that implementation.
+                # A request like "3.13" matches any installed 3.13.x version.
+                matching_implementations = {
+                    installed_implementation
+                    for installed, implementations in current_versions.items()
+                    if _python_version_matches(requested_version, installed)
+                    for installed_implementation in implementations
+                    if installed_implementation.split("-", 1)[0].lower() == implementation
+                }
+                effective_current_versions.pop(version, None)
+                if matching_implementations:
+                    effective_current_versions[version] = matching_implementations
             yield from ensure_packages(
                 host,
                 [version],
