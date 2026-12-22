@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase
+from pyinfra.api import FactBase, QuoteString, StringCommand
 
 from .util.packaging import parse_packages
 
@@ -29,7 +29,19 @@ class NpmPackages(FactBase):
     @override
     def command(self, directory=None):
         if directory:
-            return f"! test -d {directory} || (cd {directory} && npm list --depth=0)"
+            return StringCommand(
+                "!",
+                "test",
+                "-d",
+                QuoteString(directory),
+                "||",
+                "(cd",
+                QuoteString(directory),
+                "&&",
+                "npm",
+                "list",
+                "--depth=0)",
+            )
         return "npm list -g --depth=0"
 
     @override
