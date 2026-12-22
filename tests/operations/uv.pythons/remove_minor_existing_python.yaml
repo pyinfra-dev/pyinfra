@@ -8,4 +8,4 @@ facts:
       "3.13.4":
         - cpython-3.13.4-macos-aarch64-none
 commands:
-  - uv python uninstall --no-progress --managed-python  3.13
+  - uv python uninstall --no-progress --managed-python  cpython@3.13

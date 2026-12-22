@@ -1,0 +1,11 @@
+args:
+  - "cp@3.13"
+kwargs:
+  present: true
+facts:
+  uv.UvInstalledPythonsByVersion:
+    is_managed=True:
+      "3.13.4":
+        - cpython-3.13.4-linux-x86_64-gnu
+commands: []
+noop_description: package cp@3.13 is installed (cpython-3.13.4-linux-x86_64-gnu)

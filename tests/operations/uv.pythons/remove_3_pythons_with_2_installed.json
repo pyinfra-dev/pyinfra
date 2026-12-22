@@ -12,7 +12,7 @@
         }
     },
     "commands": [
-                "uv python uninstall --no-progress --managed-python  3.11.14",
-                "uv python uninstall --no-progress --managed-python  3.13.9"
+                "uv python uninstall --no-progress --managed-python  cpython@3.11.14",
+                "uv python uninstall --no-progress --managed-python  cpython@3.13.9"
     ]
 }

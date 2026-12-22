@@ -1,0 +1,11 @@
+args:
+  - "gp@3.11"
+kwargs:
+  present: true
+facts:
+  uv.UvInstalledPythonsByVersion:
+    is_managed=True:
+      "3.11.5":
+        - graalpy-3.11.5-linux-x86_64-gnu
+commands: []
+noop_description: package gp@3.11 is installed (graalpy-3.11.5-linux-x86_64-gnu)

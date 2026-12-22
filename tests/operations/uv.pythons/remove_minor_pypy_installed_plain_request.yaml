@@ -8,4 +8,4 @@ facts:
       "3.10.16":
         - pypy-3.10.16-linux-x86_64-gnu
 commands: []
-noop_description: package 3.10 is not installed
+noop_description: package cpython@3.10 is not installed
