@@ -1,0 +1,8 @@
+command: nix-channel --list
+requires_command: nix-channel
+output:
+  - nixpkgs https://nixos.org/channels/nixpkgs-unstable
+  - home-manager https://github.com/nix-community/home-manager/archive/master.tar.gz
+fact:
+  nixpkgs: https://nixos.org/channels/nixpkgs-unstable
+  home-manager: https://github.com/nix-community/home-manager/archive/master.tar.gz

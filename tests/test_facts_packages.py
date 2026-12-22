@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipIf
 
+from pyinfra.facts.nix import NixProfilePackages, parse_store_path_version
 from pyinfra.facts.pkg import PkgPackages
 from pyinfra.facts.util.packages import (
     PackageInfo,
@@ -190,3 +191,29 @@ class TestBuildPackageMap(TestCase):
         data = asdict(info)
         assert data["name"] == "vim"
         assert data["status"] == PackageStatus.UPGRADEABLE
+
+
+class TestNixStorePathVersion(TestCase):
+    def test_simple(self):
+        assert parse_store_path_version("/nix/store/abc-hello-2.12.1") == "2.12.1"
+
+    def test_name_with_digits_and_dashes(self):
+        assert parse_store_path_version("/nix/store/abc-python3.12-requests-2.31.0") == "2.31.0"
+
+    def test_output_suffix_is_stripped(self):
+        assert parse_store_path_version("/nix/store/abc-git-2.44.0-doc") == "2.44.0"
+
+    def test_element_output_suffix_is_stripped(self):
+        assert parse_store_path_version("/nix/store/abc-foo-1.0-extra", {"extra"}) == "1.0"
+
+    def test_no_version(self):
+        assert parse_store_path_version("/nix/store/abc-tool") is None
+
+
+class TestNixProfilePackages(TestCase):
+    def test_rejects_old_list_format(self):
+        output = [
+            '{"elements":[{"active":true,"storePaths":["/nix/store/abc-hello-2.12.1"]}],"version":2}'
+        ]
+        with self.assertRaisesRegex(ValueError, "Nix 2.20 or later"):
+            NixProfilePackages().process(output)
