@@ -1,0 +1,4 @@
+command: nix-channel --list
+requires_command: nix-channel
+output: []
+fact: {}

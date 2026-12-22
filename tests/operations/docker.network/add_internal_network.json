@@ -1,0 +1,15 @@
+{
+    "kwargs": {
+        "network": "app-internal",
+        "driver": "bridge",
+        "internal": true
+    },
+    "facts": {
+        "docker.DockerNetwork": {
+            "object_id=app-internal": []
+        }
+    },
+    "commands": [
+        "docker network create app-internal -d bridge --internal"
+    ]
+}

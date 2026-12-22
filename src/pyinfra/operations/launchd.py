@@ -19,13 +19,12 @@ def service(
     command: str | None = None,
 ):
     """
-    Manage the state of systemd managed services.
+    Manage the state of launchd managed services.
 
     + service: name of the service to manage
     + running: whether the service should be running
     + restarted: whether the service should be restarted
     + command: custom command to pass like: ``launchctl <command> <service>``
-    + enabled: whether this service should be enabled/disabled on boot
     """
 
     was_running = host.get_fact(LaunchdStatus).get(service, None)
@@ -36,7 +35,8 @@ def service(
         host.get_fact(LaunchdStatus),
         "launchctl {1} {0}",
         running,
-        # No support for restart/reload/command
+        # No support for restart/reload
+        command=command,
     )
 
     # No restart command, so just stop/start

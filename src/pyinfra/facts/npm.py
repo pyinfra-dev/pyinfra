@@ -6,7 +6,12 @@ from pyinfra.api import FactBase
 
 from .util.packaging import parse_packages
 
-NPM_REGEX = r"^[└├]\─\─\s([a-zA-Z0-9\-]+)@([0-9\.]+)$"
+NPM_REGEX = (
+    r"^(?:[^\w@]*\s)?"
+    r"((?:@[a-zA-Z0-9._~-]+/)?[a-zA-Z0-9._~-]+)"
+    r"@([a-zA-Z0-9][a-zA-Z0-9._+-]*)"
+    r"(?:\s+->\s+\S+)?\s*$"
+)
 
 
 class NpmPackages(FactBase):

@@ -14,8 +14,15 @@ from fnmatch import fnmatch
 from io import StringIO
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
+from collections.abc import Callable
 
-from jinja2 import TemplateRuntimeError, TemplateSyntaxError, UndefinedError
+from jinja2 import (
+    Environment,
+    TemplateNotFound,
+    TemplateRuntimeError,
+    TemplateSyntaxError,
+    UndefinedError,
+)
 
 from pyinfra import host, logger, state
 from pyinfra.api import (
@@ -31,6 +38,7 @@ from pyinfra.api import (
 )
 from pyinfra.api.command import make_formatted_string_command
 from pyinfra.api.output import format_text
+from pyinfra.context import ctx_config
 from pyinfra.api.util import (
     get_call_location,
     get_file_io,
@@ -66,6 +74,7 @@ from .util import files as file_utils
 from .util.files import (
     MetadataTimeField,
     adjust_regex,
+    apply_symbolic_mode,
     ensure_mode_int,
     generate_color_diff,
     get_timestamp,
@@ -151,10 +160,12 @@ def download(
     # download if old
     else:
         if cache_time:
-            # Time on files is not tz-aware, and will be the same tz as the server's time,
-            # so we can safely remove the tzinfo from the Date fact before comparison.
+            server_date = host.get_fact(Date)
+            server_date_utc = (
+                server_date.astimezone(timezone.utc) if server_date.tzinfo else server_date
+            )
             try:
-                ctime = host.get_fact(Date).replace(tzinfo=None) - timedelta(
+                ctime = server_date_utc.replace(tzinfo=None) - timedelta(
                     seconds=cache_time,
                 )
             except OverflowError:
@@ -238,21 +249,15 @@ def download(
         else:
             yield f"( {curl_command} ) || ( {wget_command} )"
 
-        yield StringCommand("mv", QuoteString(temp_file), QuoteString(dest))
-
-        if user or group:
-            yield file_utils.chown(dest, user, group)
-
-        if mode:
-            yield file_utils.chmod(dest, mode)
-
+        # Verify the downloaded temp file before moving it into place so a bad
+        # download never replaces the destination or has metadata applied to it.
         if sha1sum:
             yield make_formatted_string_command(
                 (
                     "(( sha1sum {0} 2> /dev/null || shasum {0} || sha1 {0} ) | grep {1} ) "
                     "|| ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha1sum,
                 QuoteString("SHA1 did not match!"),
             )
@@ -263,7 +268,7 @@ def download(
                     "(( sha256sum {0} 2> /dev/null || shasum -a 256 {0} || sha256 {0} ) "
                     "| grep {1} ) || ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha256sum,
                 QuoteString("SHA256 did not match!"),
             )
@@ -274,7 +279,7 @@ def download(
                     "(( sha384sum {0} 2> /dev/null || shasum -a 384 {0} ) "
                     "| grep {1} ) || ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha384sum,
                 QuoteString("SHA384 did not match!"),
             )
@@ -282,10 +287,18 @@ def download(
         if md5sum:
             yield make_formatted_string_command(
                 ("(( md5sum {0} 2> /dev/null || md5 {0} ) | grep {1} ) || ( echo {2} && exit 1 )"),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 md5sum,
                 QuoteString("MD5 did not match!"),
             )
+
+        yield StringCommand("mv", QuoteString(temp_file), QuoteString(dest))
+
+        if user or group:
+            yield file_utils.chown(dest, user, group)
+
+        if mode:
+            yield file_utils.chmod(dest, mode)
     else:
         # No re-download needed, but still reconcile ownership + mode against the
         # existing file so a changed mode/user/group argument takes effect
@@ -562,7 +575,12 @@ def replace(
         date (taken from the machine running ``pyinfra``) appended as the extension. If
         you pass a string value this will be used as the extension of the backed up file.
 
-    **Example:**
+    Backreferences:
+        ``replace`` is passed to ``sed`` as is, so it can use backreferences like ``\\1`` to
+        insert the groups matched by ``text``. Write it as a raw string (``r"\\1"``): in a
+        normal Python string ``"\\1"`` is a control character, not a backslash and ``1``.
+
+    **Examples:**
 
     .. code:: python
 
@@ -571,6 +589,16 @@ def replace(
             path="/etc/motd",
             text="verboten",
             replace="forbidden",
+        )
+
+        # The matched line goes back into the replacement with \\1. Once the line is
+        # commented out, ``text`` no longer matches it, so a second run changes nothing.
+        files.replace(
+            name="Comment out the PasswordAuthentication line",
+            path="/etc/ssh/sshd_config",
+            text=r"^(PasswordAuthentication .*)$",
+            replace=r"# \\1",
+            extended_regex=True,
         )
     """
 
@@ -998,7 +1026,7 @@ def _canonicalize_timespec(field: MetadataTimeField, local_file, timespec):
                         assert ref_file["mtime"] is not None
                         return ref_file["mtime"].replace(tzinfo=timezone.utc)
                 else:
-                    ValueError(f"Bad argument for `timesspec`: {timespec}")
+                    raise ValueError(f"Bad argument for `timespec`: {timespec}")
 
 
 # returns True for a visible difference in the second field between the datetime values
@@ -1314,7 +1342,21 @@ def put(
                 host.noop(f"file {dest} is already uploaded")
 
 
-@operation()
+def _read_template_lines(src, jinja_env_kwargs) -> list[str]:
+    """
+    Returns the source lines of a template for error messages. A template found
+    by a custom loader (``src`` is a name, not a local file) is read through that
+    loader, so the error is reported instead of a missing-file error.
+    """
+    loader = (jinja_env_kwargs or {}).get("loader")
+    if loader is not None and isinstance(src, str) and not os.path.isfile(src):
+        source, _, _ = loader.get_source(Environment(), src)
+        return source.splitlines(keepends=True)
+    with get_file_io(src, "r") as f:
+        return f.readlines()
+
+
+@operation(_hidden_args=("jinja_globals",))
 def template(
     src: str | IO[Any],
     dest: str,
@@ -1323,6 +1365,9 @@ def template(
     mode: int | str | None = None,
     create_remote_dir: bool = True,
     jinja_env_kwargs: dict[str, Any] | None = None,
+    jinja_filters: dict[str, Callable[..., Any]] | None = None,
+    jinja_globals: dict[str, Any] | None = None,
+    jinja_tests: dict[str, Callable[..., Any]] | None = None,
     **data,
 ):
     '''
@@ -1335,6 +1380,9 @@ def template(
     + mode: permissions of the files
     + create_remote_dir: create the remote directory if it doesn't exist
     + jinja_env_kwargs: keyword arguments to be passed into the jinja Environment()
+    + jinja_filters: custom jinja filters, overriding config.JINJA_FILTERS by name
+    + jinja_globals: custom jinja globals, overriding config.JINJA_GLOBALS by name
+    + jinja_tests: custom jinja tests, overriding config.JINJA_TESTS by name
 
     ``create_remote_dir``:
         If the remote directory does not exist it will be created using the same
@@ -1345,6 +1393,13 @@ def template(
         To have more control over how jinja2 renders your template, you can pass
         a dict with arguments that will be passed as keyword args to the jinja2
         `Environment() <https://jinja.palletsprojects.com/en/3.0.x/api/#jinja2.Environment>`_.
+        These override matching entries in ``config.JINJA_ENV_KWARGS``.
+
+    ``jinja_filters``, ``jinja_globals``, and ``jinja_tests``:
+        Registrations are merged with their corresponding config defaults before
+        compiling the template, preserving jinja's built-ins. Per-call entries win
+        by name; empty dictionaries add no overrides. Variables passed as render
+        data take precedence over globals.
 
     The ``host``, ``state``, and ``inventory`` objects will be automatically passed to the template.
     To pass additional data or variables, explicitly add them as keyword arguments to the operation
@@ -1356,6 +1411,11 @@ def template(
 
         The default template lookup directory (used with jinjas ``extends``, ``import`` and
         ``include`` statements) is the current working directory.
+
+        If ``jinja_env_kwargs`` includes a custom ``loader`` and ``src`` is a
+        template name that does not exist as a local path, that loader searches
+        for the name instead of treating ``src`` as a file relative to the
+        working directory.
 
         For information on the template syntax, see
         `the jinja2 docs <https://jinja.palletsprojects.com>`_.
@@ -1436,8 +1496,16 @@ def template(
         )
     '''
 
+    template_config = ctx_config.get() if ctx_config.isset() else state.config
+    jinja_env_kwargs = {**(template_config.JINJA_ENV_KWARGS or {}), **(jinja_env_kwargs or {})}
+
     if not hasattr(src, "read") and state.cwd:
-        src = os.path.join(state.cwd, src)
+        # A custom loader searches by template name. Only absolutize when we
+        # will read the file ourselves (no loader, or the path already exists).
+        loader = (jinja_env_kwargs or {}).get("loader")
+        joined = os.path.join(state.cwd, src)
+        if loader is None or os.path.isfile(joined) or os.path.isfile(src):
+            src = joined
 
     # Ensure host/state/inventory are available inside templates (if not set)
     data.setdefault("host", host)
@@ -1446,7 +1514,15 @@ def template(
 
     # Render and make file-like it's output
     try:
-        output = get_template(src, jinja_env_kwargs).render(data)
+        output = get_template(
+            src,
+            jinja_env_kwargs=jinja_env_kwargs,
+            jinja_filters={**(template_config.JINJA_FILTERS or {}), **(jinja_filters or {})},
+            jinja_globals={**(template_config.JINJA_GLOBALS or {}), **(jinja_globals or {})},
+            jinja_tests={**(template_config.JINJA_TESTS or {}), **(jinja_tests or {})},
+        ).render(data)
+    except TemplateNotFound as e:
+        raise OperationError(f"Template not found: {e.name or src}")
     except (TemplateRuntimeError, TemplateSyntaxError, UndefinedError) as e:
         trace_frames = [
             frame
@@ -1457,8 +1533,7 @@ def template(
         line_number = trace_frames[-1][1]
 
         # Quickly read the line in question and one above/below for nicer debugging
-        with get_file_io(src, "r") as f:
-            template_lines = f.readlines()
+        template_lines = _read_template_lines(src, jinja_env_kwargs)
 
         template_lines = [line.strip() for line in template_lines]
         relevant_lines = template_lines[max(line_number - 2, 0) : line_number + 1]
@@ -1825,6 +1900,26 @@ def file(
             host.noop(f"file {path} already exists")
 
 
+def _directory_chmod_mode(current_mode: int | str | None, mode: int | str) -> int | str:
+    """
+    GNU chmod keeps a directory's setuid and setgid bits when given a numeric
+    mode such as ``755``; only an extra leading zero (``00755``) clears them.
+    So when the directory has either bit and the wanted numeric mode has
+    neither, write the mode that way, or the bits stay and every run changes
+    the directory again. Other chmods (BSD, busybox) read ``00755`` as ``755``.
+    """
+
+    special_bits = 6  # setuid (4) and setgid (2): the thousands digit
+    if (
+        isinstance(current_mode, int)
+        and isinstance(mode, int)
+        and (current_mode // 1000) & special_bits
+        and not (mode // 1000) & special_bits
+    ):
+        return f"0{mode:04d}"
+    return mode
+
+
 @operation()
 def directory(
     path: str,
@@ -1920,10 +2015,23 @@ def directory(
         if _no_check_owner_mode:
             return
 
+        # Skip a symbolic mode (eg "g+w") that wouldn't change the directory. Not
+        # when recursive, as files inside could still need it.
+        if (
+            not recursive
+            and isinstance(mode, str)
+            and apply_symbolic_mode(info["mode"], mode) == info["mode"]
+        ):
+            mode = None
+
         changed = False
 
         if mode and (not info or info["mode"] != mode):
-            yield file_utils.chmod(path, mode, recursive=recursive)
+            yield file_utils.chmod(
+                path,
+                _directory_chmod_mode(info["mode"], mode),
+                recursive=recursive,
+            )
             changed = True
 
         if (user and info["user"] != user) or (group and info["group"] != group):
@@ -2214,14 +2322,17 @@ def block(
                 not all(lines[0] == lines[1] for lines in zip(content, current, strict=True))
             ):  # marked_block found but text is different
                 prog = (
-                    'awk \'BEGIN {{f=1; x=ARGV[2]; ARGV[2]=""}}'
-                    f"/{mark_1}/ {{print; print x; f=0}} /{mark_2}/ {{print; f=1; next}} f'"
+                    "awk 'BEGIN {f=1; x=ARGV[2]; s=ARGV[3]; e=ARGV[4]; "
+                    'ARGV[2]=ARGV[3]=ARGV[4]=""} '
+                    "index($0, s) {print; print x; f=0} index($0, e) {print; f=1; next} f'"
                 )
                 cmd = StringCommand(
                     out_prep,
                     prog,
                     q_path,
                     QuoteString(block_content),
+                    QuoteString(mark_1),
+                    QuoteString(mark_2),
                     '> "$OUT"',
                     real_out,
                 )
@@ -2238,8 +2349,19 @@ def block(
         elif current == []:
             host.noop("no remove required: markers not found")
         else:
-            cmd = StringCommand(f"awk '/{mark_1}/,/{mark_2}/ {{next}} 1'")
-            yield StringCommand(out_prep, cmd, q_path, "> $OUT", real_out)
+            prog = (
+                'awk \'BEGIN {s=ARGV[2]; e=ARGV[3]; ARGV[2]=ARGV[3]=""} '
+                "index($0, s), index($0, e) {next} 1'"
+            )
+            yield StringCommand(
+                out_prep,
+                prog,
+                q_path,
+                QuoteString(mark_1),
+                QuoteString(mark_2),
+                "> $OUT",
+                real_out,
+            )
 
 
 _TAR_FORMATS = {
@@ -2267,7 +2389,13 @@ def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
     return None
 
 
-@operation()
+@operation(
+    is_idempotent=False,
+    idempotent_notice=(
+        "This operation will always extract the archive unless the ``creates`` "
+        "argument is provided."
+    ),
+)
 def unarchive(
     src: str,
     dest: str,

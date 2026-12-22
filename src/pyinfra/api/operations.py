@@ -253,6 +253,16 @@ def _run_host_op_with_context(state: State, host: Host, op_hash: str):
         return run_host_op(state, host, op_hash)
 
 
+def _is_nested_op(state: State, host: Host, op_hash: str) -> bool:
+    op_data = state.ops[host].get(op_hash)
+    if op_data is not None:
+        return op_data.parent_op_hash is not None
+    return any(
+        op_hash in host_ops and host_ops[op_hash].parent_op_hash is not None
+        for host_ops in state.ops.values()
+    )
+
+
 def _run_host_ops(state: State, host: Host, progress=None):
     """
     Run all ops for a single server.
@@ -261,6 +271,14 @@ def _run_host_ops(state: State, host: Host, progress=None):
     logger.debug("Running all ops on %s", host)
 
     for op_hash in state.get_op_order():
+        # Nested operations join the operation order when they first execute, so a host whose
+        # loop starts after that (serial or no-wait runs) sees them here, after its own parent
+        # operation already ran them.
+        if _is_nested_op(state, host, op_hash):
+            if progress:
+                progress((host, op_hash))
+            continue
+
         op_meta = state.get_op_meta(op_hash)
         log_operation_start(op_meta)
 

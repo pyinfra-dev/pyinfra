@@ -23,7 +23,8 @@ from pyinfra.context import ctx_host, ctx_state
 from .arguments import EXECUTION_KWARG_KEYS, AllArguments, pop_global_arguments
 from .arguments_typed import PyinfraOperation
 from .command import PyinfraCommand, StringCommand
-from .exceptions import NestedOperationError, OperationValueError, PyinfraError
+from .exceptions import ArgumentTypeError, NestedOperationError, OperationValueError, PyinfraError
+from .facts import FactBase, ShortFactBase
 from .host import Host
 from .operations import run_host_op
 from .state import State, StateOperationHostData, StateOperationMeta, StateStage
@@ -244,28 +245,48 @@ def operation(
     is_deprecated: bool = False,
     deprecated_for: str | None = None,
     _set_in_op: bool = True,
-) -> Callable[[Callable[P, Generator]], PyinfraOperation[P]]:
+    _hidden_args: tuple[str, ...] | None = None,
+) -> Callable[[Callable[P, Generator[PyinfraCommand | str, None, None]]], PyinfraOperation[P]]:
     """
     Decorator that takes a simple module function and turn it into the internal
     operation representation that consists of a list of commands + options
     (sudo, (sudo|su)_user, env).
+
+    Arguments listed in ``_hidden_args`` are omitted from displayed operation args,
+    whether supplied positionally or by keyword.
     """
 
-    def decorator(f: Callable[P, Generator]) -> PyinfraOperation[P]:
+    def decorator(
+        f: Callable[P, Generator[PyinfraCommand | str, None, None]],
+    ) -> PyinfraOperation[P]:
         f.is_idempotent = is_idempotent  # type: ignore[attr-defined]
         f.idempotent_notice = idempotent_notice  # type: ignore[attr-defined]
         f.is_deprecated = is_deprecated  # type: ignore[attr-defined]
         f.deprecated_for = deprecated_for  # type: ignore[attr-defined]
-        return _wrap_operation(f, _set_in_op=_set_in_op)
+        return _wrap_operation(f, _set_in_op=_set_in_op, _hidden_args=_hidden_args)
 
     return decorator
 
 
-def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> PyinfraOperation[P]:
+def _wrap_operation(
+    func: Callable[P, Generator[PyinfraCommand | str, None, None]],
+    _set_in_op: bool = True,
+    _hidden_args: tuple[str, ...] | None = None,
+) -> PyinfraOperation[P]:
+    hidden_args = _hidden_args or ()
+    parameters = signature(func).parameters
     named_parameters = {
         key
-        for key, parameter in signature(func).parameters.items()
-        if parameter.kind is not Parameter.VAR_KEYWORD
+        for key, parameter in parameters.items()
+        if parameter.kind is not Parameter.VAR_KEYWORD and key not in hidden_args
+    }
+    positional_parameters = [
+        key
+        for key, parameter in parameters.items()
+        if parameter.kind in (Parameter.POSITIONAL_ONLY, Parameter.POSITIONAL_OR_KEYWORD)
+    ]
+    hidden_arg_indices = {
+        index for index, key in enumerate(positional_parameters) if key in hidden_args
     }
 
     @wraps(func)
@@ -298,6 +319,15 @@ def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> Py
         # Get the meta kwargs (globals that apply to all hosts)
         global_arguments, global_argument_keys = pop_global_arguments(state, host, kwargs)
 
+        conditions = global_arguments.get("_if")
+        for condition in conditions if isinstance(conditions, list) else (conditions,):
+            if isinstance(condition, type) and issubclass(condition, (FactBase, ShortFactBase)):
+                raise ArgumentTypeError(
+                    "Invalid argument `_if`: bare fact classes are not conditions. "
+                    "Use any_fact(MyFact), all_fact(MyFact), or "
+                    "lambda: bool(host.get_fact(MyFact, ...)) for facts with arguments."
+                )
+
         names, add_args = generate_operation_name(func, host, kwargs, global_arguments)
         op_order, op_hash = solve_operation_consistency(names, args, kwargs, state, host)
 
@@ -306,7 +336,7 @@ def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> Py
 
         # Attach normal args, if we're auto-naming this operation
         if add_args:
-            op_meta = attach_args(op_meta, named_parameters, args, kwargs)
+            op_meta = attach_args(op_meta, named_parameters, args, kwargs, hidden_arg_indices)
 
         # Check if we're actually running the operation on this host
         # Run once and we've already added meta for this op? Stop here.
@@ -324,6 +354,8 @@ def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> Py
         # we later evaluate the operation at runtime.This means we put back the
         # expected deploy data.
         current_deploy_data = host.current_deploy_data
+        # Operations execute lazily, after the deploy-local config context has ended.
+        current_config = (context.ctx_config.get() or state.config).copy()
 
         # "Run" operation - here we make a generator that will yield out actual commands to execute
         # and, if we're diff-ing, we then iterate the generator now to determine if any changes
@@ -342,6 +374,8 @@ def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> Py
             host.current_op_hash = op_hash
             host.current_op_global_arguments = global_arguments
             host.current_op_deploy_data = current_deploy_data
+            previous_config = context.ctx_config.get()
+            context.ctx_config.set(current_config)
 
             try:
                 for command in func(*args, **kwargs):
@@ -349,6 +383,7 @@ def _wrap_operation(func: Callable[P, Generator], _set_in_op: bool = True) -> Py
                         command = StringCommand(command.strip())
                     yield command
             finally:
+                context.ctx_config.set(previous_config)
                 host.in_op = False
                 host.current_op_hash = None
                 host.current_op_global_arguments = None
@@ -504,8 +539,16 @@ def _get_arg_value(arg):
     return arg
 
 
-def attach_args(op_meta, named_parameters: set[str], args, kwargs):
-    for arg in args:
+def attach_args(
+    op_meta: StateOperationMeta,
+    named_parameters: set[str],
+    args: tuple[Any, ...],
+    kwargs: dict[str, Any],
+    hidden_arg_indices: set[int],
+) -> StateOperationMeta:
+    for index, arg in enumerate(args):
+        if index in hidden_arg_indices:
+            continue
         if arg not in op_meta.args:
             op_meta.args.append(str(_get_arg_value(arg)))
 
