@@ -129,8 +129,9 @@ def packages(
     + latest: whether to upgrade packages without a specified version
     + update: run ``zypper update`` before installing packages
     + clean: run ``zypper clean --all`` before installing packages
-    + extra_global_install_args: additional global arguments to the zypper install command
-    + extra_install_args: additional arguments to the zypper install command
+    + extra_global_install_args: additional global arguments to the zypper install and update
+      commands
+    + extra_install_args: additional arguments to the zypper install and update commands
     + extra_global_uninstall_args: additional global arguments to the zypper uninstall command
     + extra_uninstall_args: additional arguments to the zypper uninstall command
 
@@ -163,12 +164,15 @@ def packages(
         yield from _update()
 
     install_command = ["zypper", "--non-interactive", "--gpg-auto-import-keys", "install", "-y"]
+    upgrade_command = ["zypper", "--non-interactive", "--gpg-auto-import-keys", "update", "-y"]
 
     if extra_install_args:
         install_command.append(extra_install_args)
+        upgrade_command.append(extra_install_args)
 
     if extra_global_install_args:
         install_command.insert(1, extra_global_install_args)
+        upgrade_command.insert(1, extra_global_install_args)
 
     uninstall_command = ["zypper", "--non-interactive", "remove", "-y"]
 
@@ -178,8 +182,6 @@ def packages(
     if extra_global_uninstall_args:
         uninstall_command.insert(1, extra_global_uninstall_args)
 
-    upgrade_command = "zypper --non-interactive --gpg-auto-import-keys update -y"
-
     yield from ensure_packages(
         host,
         packages,
@@ -187,7 +189,7 @@ def packages(
         present,
         install_command=" ".join(install_command),
         uninstall_command=" ".join(uninstall_command),
-        upgrade_command=upgrade_command,
+        upgrade_command=" ".join(upgrade_command),
         version_join="=",
         latest=latest,
     )
