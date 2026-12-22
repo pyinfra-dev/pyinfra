@@ -242,6 +242,31 @@ server.shell(commands=["..."], _if=all_changed(create_user, create_otheruser))
 !!! important
     `_if` must be a callable, or a list of callables. Passing a value directly (e.g. `_if=host.get_fact(MyFact)`) does not gate the operation: most non-callable values raise `ArgumentTypeError` at prepare time, and `None` is treated as "no condition" so the operation always runs. Wrap the value in a lambda to gate on it: `_if=lambda: bool(host.get_fact(MyFact))`.
 
+Use `any_fact` (OR) or `all_fact` (AND) to gate an operation on the truthiness of facts that take no arguments:
+
+```python
+from pyinfra import host
+from pyinfra.facts.server import HasGui, LinuxName, Which
+from pyinfra.operations.util import any_fact, all_fact
+
+server.shell(commands=["..."], _if=any_fact(HasGui, LinuxName))
+server.shell(commands=["..."], _if=all_fact(HasGui, LinuxName))
+# Lists keep their AND semantics and can mix fact and operation conditions.
+server.shell(commands=["..."], _if=[any_fact(HasGui, LinuxName), create_user.did_change])
+
+# Facts that need arguments use an explicit lambda.
+server.shell(commands=["..."], _if=lambda: bool(host.get_fact(Which, "git")))
+```
+
+These helpers collect facts lazily when the condition runs, using the current executing host.
+They short-circuit: `any_fact` stops at the first truthy value, and `all_fact` stops at the
+first falsey value. Each invocation reads facts through the existing fact API.
+With no facts, `any_fact()` returns a condition that is always false and `all_fact()` returns
+one that is always true. An empty `_if` list also allows the operation to run.
+
+Passing a bare fact class, such as `_if=HasGui` or `_if=[HasGui]`, raises `ArgumentTypeError`
+during prepare. Wrap it with `any_fact` or `all_fact`, or use a lambda as above.
+
 ## Output & Callbacks
 
 pyinfra doesn't immediately execute operations, meaning output is not available right away. It is possible to access this output at runtime by providing a callback function using the [`python.call`](operations/python.md#python-call) operation. Callback functions may also call other operations which will be immediately executed.
@@ -345,6 +370,50 @@ config.SUDO = True
     - **Plain Python variables** (`APP_USER = "myapp"` at the top of a deploy file) are not config — they're just constants. Prefer host/group data (see [Inventory & Data](inventory-data.md)) when the value should vary by host.
 
     See [Global Arguments](arguments.md) for the full list of settings that can be set on `config`.
+
+### Customizing Jinja templates
+
+Set Jinja defaults once in `config.py` (or before template operations in a deploy):
+
+```python
+from pyinfra import config
+
+
+def is_positive(value: int) -> bool:
+    return value > 0
+
+
+config.JINJA_ENV_KWARGS = {"trim_blocks": True}
+config.JINJA_FILTERS = {"shout": str.upper}
+config.JINJA_GLOBALS = {"application": "myapp"}
+config.JINJA_TESTS = {"positive": is_positive}
+```
+
+Templates can then use `{{ application | shout }}` and `{% if count is positive %}`.
+Filters, globals, and tests are registered before compilation and are also available
+to included and imported templates. Jinja's built-in registrations remain available.
+
+Override defaults for an individual template using the matching arguments:
+
+```python
+from pyinfra.operations import files
+
+files.template(
+    src="templates/app.conf.j2",
+    dest="/etc/app.conf",
+    jinja_env_kwargs={"trim_blocks": False},
+    jinja_globals={"application": "another-app"},
+    jinja_filters={"shout": str.capitalize},
+    jinja_tests={"positive": lambda value: value >= 0},
+    count=3,
+)
+```
+
+Each mapping is merged by name, with per-call entries taking precedence. `None` or
+an empty mapping adds no overrides. Variables passed directly to `files.template`
+take precedence over Jinja globals, including the automatic `host`, `state`, and
+`inventory` variables. `JINJA_ENV_KWARGS` accepts Jinja `Environment` constructor
+options; use the separate registration settings for filters, globals, and tests.
 
 ## Retry Functionality
 

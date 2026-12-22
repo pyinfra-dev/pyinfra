@@ -257,8 +257,29 @@ class TestMakeUnixCommandConnectorUtil(TestCase):
 
         remove_any_sudo_askpass_file(host)
 
-        assert commands == ["rm -f '/tmp/weird path; id'"]
+        assert commands == ["rm -f '/tmp/weird path; id' '/tmp/weird path; id'.*.called"]
         assert host.connector_data["sudo_askpass_path__/tmp"] is None
+
+    def test_explicit_sudo_password_overrides_prompted_sudo_password(self):
+        state = State(make_inventory(), Config())
+        host = state.inventory.get_host("somehost")
+        host.init(state)
+        host.connector_data["prompted_sudo_password"] = "old-password"
+        host.run_shell_command = MagicMock(  # type: ignore[method-assign]
+            return_value=(True, CommandOutput([OutputLine("stdout", "/tmp/askpass-XYZ")])),
+        )
+
+        command = make_unix_command_for_host(
+            state,
+            host,
+            "uptime",
+            _sudo=True,
+            _sudo_password="new-password",
+        )
+        assert command.get_raw_value() == (
+            "env SUDO_ASKPASS=/tmp/askpass-XYZ PYINFRA_SUDO_PASSWORD=new-password "
+            "sudo -H -A -k sh -c uptime"
+        )
 
     def test_command_exists_su_config_only(self):
         """
@@ -279,41 +300,59 @@ class TestExecuteCommandWithSudoRetry(TestCase):
     cannot change the outcome, so the failed result is returned as-is and the usual
     failure handling (fail_hosts, _ignore_errors, --fail-percent) applies
     (issue #940).
+
+    Whether sudo needs a password is checked by probing `sudo -n` in the C locale, so
+    sudo's translated messages never need matching (issue #1125).
     """
 
-    def _make_host(self):
+    PASSWORD_REQUIRED = "sudo: a password is required"
+    INCORRECT_PASSWORD = "sudo: 1 incorrect password attempt"
+    PROBE = "env LC_ALL=C sudo -n true || true"
+
+    def _make_host(self, *probe_lines):
         state = State(make_inventory(hosts=("somehost",)), Config())
         host = state.inventory.get_host("somehost")
         host.init(state)
+        host.run_shell_command = MagicMock(  # type: ignore[method-assign]
+            return_value=(True, self._output(*probe_lines)),
+        )
         return host
 
     @staticmethod
-    def _sudo_required_output():
-        return CommandOutput([OutputLine("stderr", "sudo: a password is required")])
+    def _output(*lines):
+        return CommandOutput([OutputLine("stderr", line) for line in lines])
+
+    @staticmethod
+    def _probes(host):
+        return [call.args[0].get_raw_value() for call in host.run_shell_command.call_args_list]
 
     @patch("pyinfra.connectors.util.getpass")
     def test_no_retry_on_ordinary_failure(self, fake_getpass):
-        host = self._make_host()
-        execute_command = MagicMock(return_value=(1, CommandOutput([OutputLine("stderr", "boom")])))
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        execute_command = MagicMock(return_value=(1, self._output("boom")))
 
-        return_code, output = execute_command_with_sudo_retry(host, {}, execute_command)
+        return_code, output = execute_command_with_sudo_retry(
+            host, {"_sudo": True}, execute_command
+        )
 
         assert return_code == 1
         assert output.output == "boom"
         execute_command.assert_called_once_with()
+        assert self._probes(host) == []
         fake_getpass.assert_not_called()
 
     @patch("pyinfra.connectors.util.logger")
     @patch("pyinfra.connectors.util.getpass")
     def test_no_retry_without_sudo(self, fake_getpass, fake_logger):
-        host = self._make_host()
-        execute_command = MagicMock(return_value=(1, self._sudo_required_output()))
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        execute_command = MagicMock(return_value=(1, self._output(self.PASSWORD_REQUIRED)))
 
         return_code, output = execute_command_with_sudo_retry(host, {}, execute_command)
 
         assert return_code == 1
-        assert output.output == "sudo: a password is required"
+        assert output.output == self.PASSWORD_REQUIRED
         execute_command.assert_called_once_with()
+        assert self._probes(host) == [self.PROBE]
         fake_getpass.assert_not_called()
         fake_logger.warning.assert_called_once()
         assert "`_sudo=True`" in fake_logger.warning.call_args.args[0]
@@ -324,8 +363,8 @@ class TestExecuteCommandWithSudoRetry(TestCase):
     @patch("pyinfra.connectors.util.getpass")
     def test_no_retry_with_sudo_disabled(self, fake_getpass, fake_logger):
         # The rsync path passes an explicit `_sudo=False`
-        host = self._make_host()
-        execute_command = MagicMock(return_value=(1, self._sudo_required_output()))
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        execute_command = MagicMock(return_value=(1, self._output(self.PASSWORD_REQUIRED)))
 
         return_code, output = execute_command_with_sudo_retry(
             host, {"_sudo": False}, execute_command
@@ -339,15 +378,9 @@ class TestExecuteCommandWithSudoRetry(TestCase):
     @patch("pyinfra.connectors.util.logger")
     @patch("pyinfra.connectors.util.getpass")
     def test_no_retry_without_sudo_sudo_rs(self, fake_getpass, fake_logger):
-        host = self._make_host()
-        execute_command = MagicMock(
-            return_value=(
-                1,
-                CommandOutput(
-                    [OutputLine("stderr", "sudo-rs: interactive authentication is required")]
-                ),
-            )
-        )
+        sudo_rs_required = "sudo-rs: interactive authentication is required"
+        host = self._make_host(sudo_rs_required)
+        execute_command = MagicMock(return_value=(1, self._output(sudo_rs_required)))
 
         return_code, _ = execute_command_with_sudo_retry(host, {}, execute_command)
 
@@ -356,12 +389,29 @@ class TestExecuteCommandWithSudoRetry(TestCase):
         fake_getpass.assert_not_called()
         fake_logger.warning.assert_called_once()
 
-    @patch("pyinfra.connectors.util.getpass", return_value="password")
-    def test_retry_with_sudo(self, fake_getpass):
+    @patch("pyinfra.connectors.util.logger")
+    @patch("pyinfra.connectors.util.getpass")
+    def test_no_retry_when_sudo_requires_no_password(self, fake_getpass, fake_logger):
+        # eg a passwordless sudo user on a host with a broken /etc/hosts
         host = self._make_host()
         execute_command = MagicMock(
+            return_value=(1, self._output("sudo: unable to resolve host somehost", "boom")),
+        )
+
+        return_code, _ = execute_command_with_sudo_retry(host, {"_sudo": True}, execute_command)
+
+        assert return_code == 1
+        execute_command.assert_called_once_with()
+        assert self._probes(host) == [self.PROBE]
+        fake_getpass.assert_not_called()
+        fake_logger.warning.assert_not_called()
+
+    @patch("pyinfra.connectors.util.getpass", return_value="password")
+    def test_retry_with_sudo(self, fake_getpass):
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        execute_command = MagicMock(
             side_effect=[
-                (1, self._sudo_required_output()),
+                (1, self._output(self.PASSWORD_REQUIRED)),
                 (0, CommandOutput([])),
             ]
         )
@@ -372,6 +422,165 @@ class TestExecuteCommandWithSudoRetry(TestCase):
         assert execute_command.call_count == 2
         fake_getpass.assert_called_once()
         assert host.connector_data["prompted_sudo_password"] == "password"
+
+    @patch("pyinfra.connectors.util.getpass", return_value="secret")
+    def test_retry_on_translated_password_required(self, fake_getpass):
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        execute_command = MagicMock(
+            side_effect=[
+                (1, self._output("sudo: Ein Passwort ist notwendig")),
+                (0, CommandOutput([])),
+            ]
+        )
+
+        return_code, _ = execute_command_with_sudo_retry(host, {"_sudo": True}, execute_command)
+
+        assert return_code == 0
+        assert execute_command.call_count == 2
+        assert self._probes(host) == [self.PROBE]
+        fake_getpass.assert_called_once()
+        assert host.connector_data["prompted_sudo_password"] == "secret"
+
+    @patch("pyinfra.connectors.util.getpass", return_value="secret")
+    def test_probe_uses_sudo_user(self, fake_getpass):
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        execute_command = MagicMock(
+            side_effect=[
+                (1, self._output(self.PASSWORD_REQUIRED)),
+                (0, CommandOutput([])),
+            ]
+        )
+
+        execute_command_with_sudo_retry(
+            host, {"_sudo": True, "_sudo_user": "root; id"}, execute_command
+        )
+
+        assert self._probes(host) == ["env LC_ALL=C sudo -n -u 'root; id' true || true"]
+
+    @patch("pyinfra.connectors.util.getpass")
+    def test_retry_on_incorrect_password_attempt(self, fake_getpass):
+        fake_getpass.side_effect = ["wrong", "correct"]
+        host = self._make_host(self.PASSWORD_REQUIRED)
+
+        execute_command = MagicMock(
+            side_effect=[
+                (1, self._output(self.PASSWORD_REQUIRED)),
+                (1, self._output(self.INCORRECT_PASSWORD)),
+                (0, CommandOutput([])),
+            ]
+        )
+
+        return_code, _ = execute_command_with_sudo_retry(host, {"_sudo": True}, execute_command)
+        assert return_code == 0
+        assert fake_getpass.call_count == 2
+        assert host.connector_data["prompted_sudo_password"] == "correct"
+        assert execute_command.call_count == 3
+        assert self._probes(host) == [self.PROBE]
+
+    @patch("pyinfra.connectors.util.getpass")
+    def test_retry_on_incorrect_password_attempt_translated(self, fake_getpass):
+        fake_getpass.side_effect = ["wrong", "correct"]
+        host = self._make_host(self.PASSWORD_REQUIRED)
+
+        # The askpass script reports the wrong password in English, sudo in the remote locale
+        execute_command = MagicMock(
+            side_effect=[
+                (1, self._output("sudo: Ein Passwort ist notwendig")),
+                (
+                    1,
+                    self._output(
+                        self.INCORRECT_PASSWORD,
+                        "sudo: Es wurde kein Passwort angegeben",
+                        "sudo: 1 Fehlversuch bei der Passwort-Eingabe",
+                    ),
+                ),
+                (0, CommandOutput([])),
+            ]
+        )
+
+        return_code, _ = execute_command_with_sudo_retry(host, {"_sudo": True}, execute_command)
+        assert return_code == 0
+        assert fake_getpass.call_count == 2
+        assert host.connector_data["prompted_sudo_password"] == "correct"
+        assert execute_command.call_count == 3
+
+    @patch("pyinfra.connectors.util.getpass")
+    def test_no_retry_on_failure_with_prompted_password(self, fake_getpass):
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        host.connector_data["prompted_sudo_password"] = "correct"
+        execute_command = MagicMock(
+            return_value=(1, self._output("sudo: unable to resolve host somehost", "boom")),
+        )
+
+        return_code, _ = execute_command_with_sudo_retry(host, {"_sudo": True}, execute_command)
+
+        assert return_code == 1
+        execute_command.assert_called_once_with()
+        assert self._probes(host) == []
+        fake_getpass.assert_not_called()
+
+    @patch("pyinfra.connectors.util.getpass", return_value="wrong")
+    def test_max_attempts_exhausted(self, fake_getpass):
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        fail_output = self._output(self.INCORRECT_PASSWORD)
+        execute_command = MagicMock(
+            side_effect=[(1, self._output(self.PASSWORD_REQUIRED))] + [(1, fail_output)] * 3,
+        )
+
+        return_code, output = execute_command_with_sudo_retry(
+            host, {"_sudo": True}, execute_command
+        )
+        assert return_code == 1
+        assert output == fail_output
+        assert fake_getpass.call_count == 3
+        assert execute_command.call_count == 4
+
+    @patch("pyinfra.connectors.util.getpass")
+    def test_no_retry_with_explicit_sudo_password(self, fake_getpass):
+        host = self._make_host(self.PASSWORD_REQUIRED)
+        fail_output = self._output(self.INCORRECT_PASSWORD)
+        execute_command = MagicMock(return_value=(1, fail_output))
+
+        return_code, output = execute_command_with_sudo_retry(
+            host, {"_sudo": True, "_sudo_password": "wrongpassword"}, execute_command
+        )
+        assert return_code == 1
+        assert output == fail_output
+        execute_command.assert_called_once_with()
+        assert self._probes(host) == []
+        fake_getpass.assert_not_called()
+
+    @patch("pyinfra.connectors.util.getpass", return_value="correct")
+    def test_retry_when_use_sudo_password_prompted_wrong(self, fake_getpass):
+        state = State(make_inventory(hosts=("somehost",)), Config(USE_SUDO_PASSWORD=True))
+        host = state.inventory.get_host("somehost")
+        host.init(state)
+        host.run_shell_command = MagicMock(  # type: ignore[method-assign]
+            return_value=(True, CommandOutput([OutputLine("stdout", "/tmp/askpass-XYZ")])),
+        )
+        host.connector_data["prompted_sudo_password"] = "wrong"
+
+        commands_generated = []
+        fail_output = CommandOutput([OutputLine("stderr", "sudo: 1 incorrect password attempt")])
+        outcomes = [(1, fail_output), (0, CommandOutput([]))]
+
+        arguments = {"_sudo": True}
+
+        def execute_command():
+            cmd = make_unix_command_for_host(state, host, "uptime", **arguments)
+            commands_generated.append(cmd.get_raw_value())
+            return outcomes.pop(0)
+
+        return_code, _ = execute_command_with_sudo_retry(host, arguments, execute_command)
+        assert return_code == 0
+        assert fake_getpass.call_count == 1
+        assert host.connector_data["prompted_sudo_password"] == "correct"
+        assert commands_generated == [
+            "env SUDO_ASKPASS=/tmp/askpass-XYZ PYINFRA_SUDO_PASSWORD=wrong "
+            "sudo -H -A -k sh -c uptime",
+            "env SUDO_ASKPASS=/tmp/askpass-XYZ PYINFRA_SUDO_PASSWORD=correct "
+            "sudo -H -A -k sh -c uptime",
+        ]
 
 
 class TestRemoveAnySudoAskpassFile(TestCase):
@@ -387,8 +596,8 @@ class TestRemoveAnySudoAskpassFile(TestCase):
         remove_any_sudo_askpass_file(host)
 
         assert sorted(commands) == [
-            "rm -f /tmp/su-askpass",
-            "rm -f /tmp/sudo-askpass",
+            "rm -f /tmp/su-askpass /tmp/su-askpass.*.called",
+            "rm -f /tmp/sudo-askpass /tmp/sudo-askpass.*.called",
         ]
         assert host.connector_data["sudo_askpass_path__/tmp"] is None
         assert host.connector_data["su_askpass_path__/tmp"] is None
@@ -406,9 +615,9 @@ class TestRemoveAnySudoAskpassFile(TestCase):
         remove_any_sudo_askpass_file(host)
 
         assert sorted(commands) == [
-            "rm -f /dev/shm/su-askpass",
-            "rm -f /tmp/sudo-askpass",
-            "rm -f /var/tmp/sudo-askpass",
+            "rm -f /dev/shm/su-askpass /dev/shm/su-askpass.*.called",
+            "rm -f /tmp/sudo-askpass /tmp/sudo-askpass.*.called",
+            "rm -f /var/tmp/sudo-askpass /var/tmp/sudo-askpass.*.called",
         ]
         assert host.connector_data["sudo_askpass_path__/tmp"] is None
         assert host.connector_data["sudo_askpass_path__/var/tmp"] is None

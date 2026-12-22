@@ -1,0 +1,7 @@
+args:
+  - [hello, python3Packages.requests]
+facts:
+  nix.NixProfileElements:
+    profile=None: {}
+commands:
+  - "nix --extra-experimental-features 'nix-command flakes' profile install 'nixpkgs#hello' 'nixpkgs#python3Packages.requests'"

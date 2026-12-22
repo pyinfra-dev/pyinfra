@@ -45,11 +45,15 @@ class GitConfig(GitFactBase):
         return f"! test -d {repo} || (cd {repo} && git config --local -l)"
 
     @override
-    def process(self, output):
+    def process(self, output: list[str]) -> dict[str, list[str]]:
         items: dict[str, list[str]] = {}
 
         for line in output:
-            key, value = line.split("=", 1)
+            if "=" in line:
+                key, value = line.split("=", 1)
+            else:
+                # A valueless key is git shorthand for implicit boolean true
+                key, value = line, "true"
             items.setdefault(key, []).append(value)
 
         return items

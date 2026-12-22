@@ -1,0 +1,4 @@
+command: "! test -e /run/current-system || readlink /run/current-system"
+output:
+  - /nix/store/0a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-nixos-system-myhost-24.05.20240601.5ed6275
+fact: /nix/store/0a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p-nixos-system-myhost-24.05.20240601.5ed6275
