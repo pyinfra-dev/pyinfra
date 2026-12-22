@@ -1,0 +1,5 @@
+command: uv --version
+requires_command: uv
+output: |
+  unexpected output
+fact: ""

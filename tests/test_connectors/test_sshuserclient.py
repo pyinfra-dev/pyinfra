@@ -935,7 +935,25 @@ def test_fake_invoke_uses_shell(fake):
     with patch.dict(os.environ, {"SHELL": "/bin/dash"}):
         result = FakeInvoke.run("true")
     assert result.ok is True
-    fake.assert_called_with("true", shell=True, executable="/bin/dash")
+    fake.assert_called_with(["/bin/dash", "-c", "true"])
+
+
+@patch("pyinfra.connectors.sshuserclient.config.check_call", return_value=0)
+def test_fake_invoke_falls_back_to_bin_sh(fake):
+    with patch.dict(os.environ, {}, clear=True):
+        result = FakeInvoke.run("true")
+    assert result.ok is True
+    fake.assert_called_with(["/bin/sh", "-c", "true"])
+
+
+@patch("pyinfra.connectors.sshuserclient.config.check_call", return_value=0)
+def test_match_exec_with_nested_single_quotes(fake):
+    config = SSHConfig.from_text(
+        "Match exec \"echo '%h' 'lorem ipsum'\"\n    ProxyJump jump-host\n"
+    )
+    with patch.dict(os.environ, {"SHELL": "/bin/sh"}):
+        assert config.lookup("example.com")["proxyjump"] == "jump-host"
+    fake.assert_any_call(["/bin/sh", "-c", "echo 'example.com' 'lorem ipsum'"])
 
 
 def test_paramiko_floor_supports_ssh_client():

@@ -1,0 +1,17 @@
+# vi is not installed, and the installed vim-minimal provides it.
+# dnf5 remove does nothing for a name that is only provided, so there is
+# nothing to remove.
+args:
+  - - vi
+kwargs:
+  present: false
+facts:
+  rpm.RpmPackages:
+    vim-minimal:
+      - 9.1.1234-1.fc45
+  rpm.RpmPackageProvides:
+    "package=vi":
+      - - vim-minimal
+        - 9.1.1234-1.fc45
+commands: []
+noop_description: package vi is not installed

@@ -1,0 +1,4 @@
+kwargs:
+  action: boot
+commands:
+  - nixos-rebuild boot --rollback

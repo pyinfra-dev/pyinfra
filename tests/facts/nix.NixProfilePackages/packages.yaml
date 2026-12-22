@@ -1,0 +1,30 @@
+command: "nix --extra-experimental-features 'nix-command flakes' profile list --json"
+requires_command: nix
+output:
+  - '{"elements":{"hello":{"active":true,"attrPath":"legacyPackages.x86_64-linux.hello","originalUrl":"flake:nixpkgs","outputs":null,"priority":5,"storePaths":["/nix/store/63l345l7dgcfz789w1y93j1540czafqh-hello-2.12.1"],"url":"github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269"},"git":{"active":true,"attrPath":"legacyPackages.x86_64-linux.git","originalUrl":"flake:nixpkgs","outputs":["out","doc"],"priority":5,"storePaths":["/nix/store/1xz4q2b8vz7m7n4l6j2l0zq4rbj8hj2m-git-2.44.0","/nix/store/9k0f5w2j3x8b1r5y7c4n6d2p0q8s4t1v-git-2.44.0-doc"],"url":"github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269"},"requests":{"active":true,"attrPath":"legacyPackages.x86_64-linux.python3Packages.requests","originalUrl":"flake:nixpkgs","outputs":null,"priority":5,"storePaths":["/nix/store/2b4h6j8k0m2n4p6q8r0s2t4v6w8x0y2z-python3.12-requests-2.31.0"],"url":"github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269"},"man-pages":{"active":true,"attrPath":"legacyPackages.x86_64-linux.man-pages","originalUrl":"flake:nixpkgs","outputs":["man"],"priority":5,"storePaths":["/nix/store/3c5d7f9h1j3k5m7n9p1q3r5s7t9v1w3x-man-pages-6.7-man"],"url":"github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269"},"tool":{"active":true,"attrPath":"packages.x86_64-linux.default","originalUrl":"path:/src/tool","outputs":null,"priority":5,"storePaths":["/nix/store/4d6e8g0i2k4m6o8q0s2u4w6y8a0c2e4g-tool"],"url":"path:/src/tool"}},"version":3}'
+fact:
+  hello:
+    name: hello
+    installed_versions: ["2.12.1"]
+    available_version: null
+    status: installed
+  git:
+    name: git
+    installed_versions: ["2.44.0"]
+    available_version: null
+    status: installed
+  requests:
+    name: requests
+    installed_versions: ["2.31.0"]
+    available_version: null
+    status: installed
+  man-pages:
+    name: man-pages
+    installed_versions: ["6.7"]
+    available_version: null
+    status: installed
+  tool:
+    name: tool
+    installed_versions: []
+    available_version: null
+    status: installed
