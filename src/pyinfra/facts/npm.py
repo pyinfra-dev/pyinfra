@@ -29,7 +29,7 @@ class NpmPackages(FactBase):
     @override
     def command(self, directory=None):
         if directory:
-            return f"! test -d {directory} || (cd {directory} && npm list -g --depth=0)"
+            return f"! test -d {directory} || (cd {directory} && npm list --depth=0)"
         return "npm list -g --depth=0"
 
     @override
