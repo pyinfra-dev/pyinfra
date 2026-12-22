@@ -719,15 +719,23 @@ class TestOperationsApi(PatchSSHTestCase):
 
         assert len(state.get_op_order()) == 1
 
+        sudo_required_output = CommandOutput([OutputLine("stderr", "sudo: a password is required")])
         with (
             patch("pyinfra.connectors.ssh.run_local_process") as fake_run_local_process,
             patch("pyinfra.connectors.util.getpass", return_value="PASSWORD"),
+            patch.object(
+                host, "run_shell_command", return_value=(True, sudo_required_output)
+            ) as fake_sudo_probe,
         ):
             fake_run_local_process.side_effect = [
-                (1, CommandOutput([OutputLine("stderr", "sudo: a password is required")])),
+                (1, sudo_required_output),
                 (0, CommandOutput([])),
             ]
             run_ops(state)
+
+        assert fake_sudo_probe.call_args.args[0].get_raw_value() == (
+            "env LC_ALL=C sudo -n -u root true || true"
+        )
 
         assert fake_run_local_process.call_args_list[0].args[0] == (
             "rsync -ax --delete --rsh "
@@ -900,6 +908,34 @@ class TestNestedOperationsApi(PatchSSHTestCase):
                     disconnect_all(state)
                 finally:
                     pyinfra.is_cli = False
+
+    def test_nested_op_serial_multiple_hosts(self):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+
+        connect_all(state)
+
+        pyinfra.is_cli = True
+
+        def callback():
+            server.shell(commands="echo inner")
+
+        try:
+            with ctx_state.use(state):
+                for host in inventory:
+                    with ctx_host.use(host):
+                        python.call(function=callback)
+
+                run_ops(state, serial=True)
+        finally:
+            pyinfra.is_cli = False
+
+        for host in inventory:
+            assert state.results[host].success_ops == 2
+            assert state.results[host].error_ops == 0
+
+        disconnect_all(state)
 
     def test_nested_op_failure_propagates_to_host(self):
         """
