@@ -375,7 +375,7 @@ def git_upstream(tmp_path):
 def _shallow_clone(helpers, src, cwd):
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone depth=1",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\s+Success"],
         cwd=cwd,
     )
     return cwd / "clone"
@@ -389,7 +389,7 @@ def test_int_local_git_repo_shallow_branch_switch(helpers, tmp_path, git_upstrea
 
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone branch=feature depth=1",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\s+Success"],
         cwd=tmp_path,
     )
     assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "feature"
@@ -403,7 +403,7 @@ def test_int_local_git_repo_shallow_branch_switch(helpers, tmp_path, git_upstrea
     _git("checkout", "-q", "main", cwd=git_upstream)
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone branch=feature depth=1",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\s+Success"],
         cwd=tmp_path,
     )
     assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "feature", cwd=git_upstream)
@@ -418,7 +418,7 @@ def test_int_local_git_repo_shallow_tag_switch(helpers, tmp_path, git_upstream):
 
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone branch=v1 depth=1 fetch_tags=true",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\s+Success"],
         cwd=tmp_path,
     )
     assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "v1", cwd=git_upstream)
@@ -437,8 +437,8 @@ def test_int_local_git_repo_tagged_branch_no_changes(helpers, tmp_path):
     _git("tag", "--no-sign", "v1", cwd=upstream)
 
     cmd = f"pyinfra -y -v @local git.repo file://{upstream} clone branch=main"
-    helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
-    helpers.run_check_output(cmd, expected_lines=["@local] No changes"], cwd=tmp_path)
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+No changes"], cwd=tmp_path)
     assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=tmp_path / "clone") == "main"
 
 
@@ -451,12 +451,12 @@ def test_int_local_git_repo_shallow_pull(helpers, tmp_path):
     _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", "one", cwd=upstream)
 
     cmd = f"pyinfra -y -v @local git.repo file://{upstream} clone depth=1"
-    helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
 
     # more new commits than `depth` used to fail with "unrelated histories"
     for message in ("two", "three"):
         _git("commit", "-q", "--no-gpg-sign", "--allow-empty", "-m", message, cwd=upstream)
-    helpers.run_check_output(cmd, expected_lines=["@local] Success"], cwd=tmp_path)
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
 
     clone = tmp_path / "clone"
     assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "HEAD", cwd=upstream)
@@ -470,12 +470,12 @@ def test_int_local_git_repo_commit_switch(helpers, tmp_path, git_upstream):
     commit = _git("rev-parse", "feature", cwd=git_upstream)
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\s+Success"],
         cwd=tmp_path,
     )
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone branch={commit}",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\s+Success"],
         cwd=tmp_path,
     )
     assert _git("rev-parse", "HEAD", cwd=tmp_path / "clone") == commit
