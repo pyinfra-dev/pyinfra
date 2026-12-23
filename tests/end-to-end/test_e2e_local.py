@@ -2,6 +2,7 @@
 Local integration tests - mostly checking for idempotency on file operations.
 """
 
+import gzip
 from shutil import rmtree
 from tempfile import mkdtemp
 
@@ -342,3 +343,86 @@ def test_int_local_block_update_duplicate_blocks_no_changes(helpers, tmp_path):
     helpers.run_check_output(
         "pyinfra -y -v @local deploy.py", expected_lines=[r"@local\s+No changes"], cwd=tmp_path
     )
+
+
+GZ_CONTENT = b"content from the archive\n"
+GZ_EXISTING_CONTENT = b"existing content\n"
+GZ_COMMAND = "pyinfra -y -v @local files.unarchive src=app.conf.gz dest=dest"
+
+# (corrupt the archive, extra CLI arguments): two ways to make `gunzip -c` fail
+GZ_FAILURES = [
+    pytest.param(False, """'extra_opts=["--bogus-flag"]'""", id="bad-extra-opts"),
+    pytest.param(True, "", id="corrupt-archive"),
+]
+
+
+def _write_gz(path, corrupt=False):
+    data = gzip.compress(GZ_CONTENT)
+    path.write_bytes(data[: len(data) // 2] if corrupt else data)
+
+
+def _dir_names(path):
+    return sorted(item.name for item in path.iterdir())
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize(("corrupt", "extra_args"), GZ_FAILURES)
+def test_int_local_unarchive_gz_failed_extract_keeps_existing_file(
+    helpers, tmp_path, corrupt, extra_args
+):
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / "app.conf").write_bytes(GZ_EXISTING_CONTENT)
+    _write_gz(tmp_path / "app.conf.gz", corrupt=corrupt)
+
+    helpers.run_check_output(
+        f"{GZ_COMMAND} remote_src=True {extra_args}",
+        expected_lines=[r"@local\s+Error"],
+        cwd=tmp_path,
+        expected_exit_code=1,
+    )
+    assert (dest / "app.conf").read_bytes() == GZ_EXISTING_CONTENT
+    assert _dir_names(dest) == ["app.conf"]
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize(("corrupt", "extra_args"), GZ_FAILURES)
+def test_int_local_unarchive_gz_failed_extract_leaves_no_creates_file(
+    helpers, tmp_path, corrupt, extra_args
+):
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    cmd = f"{GZ_COMMAND} remote_src=True creates=dest/app.conf"
+
+    _write_gz(tmp_path / "app.conf.gz", corrupt=corrupt)
+    helpers.run_check_output(
+        f"{cmd} {extra_args}",
+        expected_lines=[r"@local\s+Error"],
+        cwd=tmp_path,
+        expected_exit_code=1,
+    )
+    assert _dir_names(dest) == []
+
+    _write_gz(tmp_path / "app.conf.gz")
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
+    assert (dest / "app.conf").read_bytes() == GZ_CONTENT
+    assert _dir_names(dest) == ["app.conf"]
+
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+No changes"], cwd=tmp_path)
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_unarchive_gz_upload_no_changes(helpers, tmp_path):
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    _write_gz(tmp_path / "app.conf.gz")
+    cmd = f"{GZ_COMMAND} creates=dest/app.conf"
+
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
+    assert (dest / "app.conf").read_bytes() == GZ_CONTENT
+    assert _dir_names(dest) == ["app.conf"]
+
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+No changes"], cwd=tmp_path)
