@@ -414,13 +414,17 @@ class TestChainFileTransfer(TestCase):
         assert seen["seekable"] is True
         assert seen["content"] == b"hello"
 
-    def test_get_file_sink_is_rewindable(self):
-        """A file destination is streamed as `_stdout`, which a retry resets."""
+    def test_get_file_streams_into_a_rewindable_buffer(self):
+        """Downloads stream into an internal rewindable buffer, then the destination."""
         chain, outer = self._make_chain()
         seen = {}
 
         def _capture(command, **kwargs):
-            seen["seekable"] = kwargs["_stdout"].seekable()
+            buff = kwargs["_stdout"]
+            buff.write(b"payload")
+            buff.seek(0)
+            # TODO: use buff.seekable() once Python 3.10 support is dropped.
+            seen["content"] = buff.read()
             return True, MagicMock()
 
         outer.run_shell_command.side_effect = _capture
@@ -430,10 +434,12 @@ class TestChainFileTransfer(TestCase):
 
         try:
             chain.get_file("/tmp/thing.txt", path)
+            with open(path, "rb") as handle:
+                assert handle.read() == b"payload"
         finally:
             os.remove(path)
 
-        assert seen["seekable"] is True
+        assert seen["content"] == b"payload"
 
 
 class TestChainConnect(TestCase):
