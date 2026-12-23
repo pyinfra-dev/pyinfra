@@ -1,0 +1,19 @@
+requires_command: systemctl
+command: systemctl show --all --property Id --property WantedBy --property RequiredBy --property UpheldBy '*'
+output:
+  - Id=ssh.service
+  - RequiredBy=
+  - WantedBy=multi-user.target graphical.target
+  - UpheldBy=
+  - ""
+  - Id=docker.socket
+  - RequiredBy=docker.service
+  - WantedBy=sockets.target
+  - ""
+  - Id=cups.service
+  - RequiredBy=
+  - WantedBy=
+fact:
+  ssh.service: [multi-user.target, graphical.target]
+  docker.socket: [docker.service, sockets.target]
+  cups.service: []

@@ -1,0 +1,18 @@
+args:
+  - redis-server.service
+kwargs:
+  running: false
+  enabled: false
+  masked: true
+facts:
+  systemd.SystemdStatus:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: false
+  systemd.SystemdMasked:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: masked
+  systemd.SystemdWantedBy:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: []
+commands: []
+noop_description: service redis-server.service is stopped
