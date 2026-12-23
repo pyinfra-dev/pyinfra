@@ -1,0 +1,10 @@
+args: []
+kwargs: {}
+facts:
+  uv.UvToolBinDir: /home/someone/.local/bin
+  uv.UvToolShellConfigured:
+    bin_dir=/home/someone/.local/bin: false
+  uv.UvShell: ""
+  server.Path: /usr/local/sbin:/usr/local/bin
+commands: []
+noop_description: uv cannot determine a supported shell (unknown)

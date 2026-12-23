@@ -1,0 +1,7 @@
+arg:
+  repo: "/srv/my repo; $(touch /tmp/pwned)"
+command: "! test -d '/srv/my repo; $(touch /tmp/pwned)' || (cd '/srv/my repo; $(touch /tmp/pwned)' && git status --branch --porcelain)"
+requires_command: git
+output:
+  - "## main...origin/main"
+fact: origin/main

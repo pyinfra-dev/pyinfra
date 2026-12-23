@@ -1,0 +1,8 @@
+args:
+  - nixpkgs
+  - https://nixos.org/channels/nixpkgs-unstable
+facts:
+  nix.NixChannels:
+    nixpkgs: https://nixos.org/channels/nixpkgs-unstable
+commands: []
+noop_description: channel nixpkgs exists
