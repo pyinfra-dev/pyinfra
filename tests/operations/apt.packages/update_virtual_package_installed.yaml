@@ -1,0 +1,13 @@
+# An installed package already provides this, so the package lists aren't updated.
+args:
+  - fortune
+kwargs:
+  update: true
+facts:
+  deb.DebPackages:
+    fortune-mod: ["1.99"]
+  apt.AptPackageProvides:
+    package=fortune:
+      - [fortune-mod, "1.99"]
+commands: []
+noop_description: package fortune is installed
