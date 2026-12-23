@@ -1,0 +1,8 @@
+arg:
+  repo: "/srv/my repo; $(touch /tmp/pwned)"
+  ref: "main; $(touch /tmp/pwned)"
+command: "! test -d '/srv/my repo; $(touch /tmp/pwned)' || (cd '/srv/my repo; $(touch /tmp/pwned)' && git rev-parse 'main; $(touch /tmp/pwned)' 2>/dev/null) || true"
+requires_command: git
+output:
+  - 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+fact: 1a2b3c4d5e6f7890abcdef1234567890abcdef12

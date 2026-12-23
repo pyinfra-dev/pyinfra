@@ -1,0 +1,8 @@
+arg:
+  repo: "/srv/my repo; $(touch /tmp/pwned)"
+command: "! test -d '/srv/my repo; $(touch /tmp/pwned)' || (cd '/srv/my repo; $(touch /tmp/pwned)' && git tag)"
+requires_command: git
+output:
+  - v1.0.0
+fact:
+  - v1.0.0
