@@ -573,3 +573,19 @@ class TestLocalProcessStreams(TestCase):
             run_local_process("cat", stdin=UnreadableInput(b"payload"))
 
         assert "read failed" in str(context.exception)
+
+    def test_stdin_read_error_does_not_wait_for_a_running_command(self):
+        class UnreadableInput(BytesIO):
+            def read(self, size=-1):
+                raise OSError(5, "read failed")
+
+        # The command keeps running after its stdin closes: a failed stdin writer must
+        # wake the wait and raise at once instead of waiting for the child to exit.
+        with gevent.Timeout(2):
+            with self.assertRaises(OSError) as context:
+                run_python(
+                    "import time\ntime.sleep(10)\n",
+                    stdin=UnreadableInput(b"payload"),
+                )
+
+        assert "read failed" in str(context.exception)

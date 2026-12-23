@@ -259,18 +259,19 @@ def read_output_buffers(
     if stdin_writer is not None:
         workers.insert(0, stdin_writer)
 
+    # A failed worker must wake the wait below: the failing stdin writer or stdout sink
+    # stops draining its pipe, and a command that keeps running would leave the peer
+    # readers blocked until it exits (or forever without a timeout). Kill the peers so
+    # gevent.wait returns and the real exception is raised.
+    def _kill_peers_on_failure(worker: gevent.Greenlet) -> None:
+        if worker.exception is not None:
+            gevent.killall([peer for peer in workers if peer is not worker])
+
+    if stdin_writer is not None:
+        stdin_writer.link(_kill_peers_on_failure)
+
     if stdout_sink is not None:
-        # A sink that fails stops draining stdout, so a command blocked writing into a
-        # full pipe would never exit: the stderr reader, and a writer still feeding it,
-        # would hang the wait below until the timeout (or forever). Kill the peers so the
-        # wait returns and the error is raised.
-        stdout_reader.link(
-            lambda reader: (
-                gevent.killall([worker for worker in workers if worker is not reader])
-                if reader.exception is not None
-                else None
-            )
-        )
+        stdout_reader.link(_kill_peers_on_failure)
 
     # Wait on output, with our timeout (or None)
     finished = gevent.wait(workers, timeout=timeout)
