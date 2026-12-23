@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterator
 from io import IOBase
+from posixpath import dirname
 from typing import IO, TYPE_CHECKING, Any, cast
 
 from typing_extensions import Unpack, override
@@ -96,7 +97,12 @@ class ChainedConnector(BaseConnector):
 
     Uploads are streamed into a ``cat`` running in the innermost target and downloads
     stream back out of one, so no intermediate layer ever stores a copy of the payload.
-    Chaining through a space constrained hop works whatever the file size.
+    Chaining through a space constrained hop works whatever the file size. Uploads are
+    staged in a temporary file next to the destination and renamed into place atomically
+    once complete. ``remote_temp_filename`` on the connector API can override that path,
+    for example to stage outside a watched directory; it must be on the same filesystem
+    as the destination for the rename to stay atomic, which the caller is responsible
+    for. See :meth:`put_file`.
 
     ## Writing a chain compatible connector
 
@@ -334,6 +340,28 @@ class ChainedConnector(BaseConnector):
                 "echoes the input back.",
             )
 
+    def _remove_temp_file(
+        self,
+        temp_file: str,
+        innermost: int,
+        print_output: bool,
+        print_input: bool,
+        arguments: ConnectorArguments,
+    ) -> None:
+        """Best-effort cleanup of an upload temporary file."""
+        try:
+            self._connectors[0].run_shell_command(
+                self._wrap_for_layer(
+                    StringCommand("rm", "-f", QuoteString(temp_file)),
+                    innermost,
+                ),
+                print_output=print_output,
+                print_input=print_input,
+                **arguments,
+            )
+        except Exception:
+            pass
+
     @override
     def put_file(
         self,
@@ -349,33 +377,73 @@ class ChainedConnector(BaseConnector):
 
         The payload is streamed into a ``cat`` running in the innermost target, so no
         intermediate layer stores a copy of it. Chaining through a space constrained hop
-        therefore works whatever the file size. It lands in a temporary file on the target
-        and is copied into place once complete, so a transfer that breaks or is retried
-        never leaves a truncated destination behind.
+        therefore works whatever the file size. It is staged in a temporary file in the
+        destination's directory, on the same filesystem, and renamed into place once
+        complete: the replacement is atomic and a failed transfer leaves the destination
+        untouched. Any existing destination's owner and mode are preserved.
+
+        ``remote_temp_filename`` overrides the staging path. This is useful when the
+        destination directory is watched or otherwise reacts to new files: stage in a
+        non-watched directory and the rename into the destination triggers only once the
+        file is complete. The caller is responsible for choosing a path on the same
+        filesystem as ``remote_filename`` and writable by the target user. A temporary
+        file on another filesystem cannot be renamed atomically; ``mv`` falls back to a
+        copy followed by a delete, so an interrupted replacement may leave the
+        destination partial or truncated.
 
         Privilege escalation applies to the whole wrapped command, as run by the
         outermost connector - see the class docstring.
         """
         self._check_no_pty(arguments)
 
-        temp_file = remote_temp_filename or self.host.get_temp_filename(remote_filename)
+        destination_dir = dirname(remote_filename) or "."
+        temp_file = remote_temp_filename or self.host.get_temp_filename(
+            remote_filename,
+            temp_directory=destination_dir,
+        )
         innermost = len(self._connectors) - 1
 
-        # `cp` rather than `mv`: it writes through to the existing destination, keeping its
-        # owner and mode, as `@ssh` does and as a plain `cat > dest` did.
         write_command = self._wrap_for_layer(
+            StringCommand("cat", ">", QuoteString(temp_file)),
+            innermost,
+        )
+        # Same-directory rename is an atomic replacement. Copy the existing destination's
+        # owner and mode onto the temporary file first because rename replaces the inode.
+        commit_command = self._wrap_for_layer(
             StringCommand(
-                "cat",
-                ">",
-                QuoteString(temp_file),
-                "&&",
-                "cp",
-                QuoteString(temp_file),
+                "if",
+                "[",
+                "-d",
                 QuoteString(remote_filename),
+                "];",
+                "then",
+                "echo",
+                QuoteString(f"@chain: destination is a directory: {remote_filename}"),
+                ">&2;",
+                "exit",
+                "1;",
+                "fi;",
+                "if",
+                "[",
+                "-e",
+                QuoteString(remote_filename),
+                "];",
+                "then",
+                "chown",
+                QuoteString(f"--reference={remote_filename}"),
+                QuoteString(temp_file),
                 "&&",
-                "rm",
+                "chmod",
+                QuoteString(f"--reference={remote_filename}"),
+                QuoteString(temp_file),
+                "||",
+                "exit",
+                "1;",
+                "fi;",
+                "mv",
                 "-f",
                 QuoteString(temp_file),
+                QuoteString(remote_filename),
             ),
             innermost,
         )
@@ -386,20 +454,57 @@ class ChainedConnector(BaseConnector):
             # The payload *is* stdin here, overriding anything the caller passed.
             transfer_arguments = arguments.copy()
             transfer_arguments["_stdin"] = file_io
-            status, output = self._connectors[0].run_shell_command(
-                write_command,
-                print_output=print_output,
-                print_input=print_input,
-                **transfer_arguments,
-            )
+            try:
+                status, output = self._connectors[0].run_shell_command(
+                    write_command,
+                    print_output=print_output,
+                    print_input=print_input,
+                    **transfer_arguments,
+                )
+            except BaseException:
+                self._remove_temp_file(
+                    temp_file,
+                    innermost,
+                    print_output,
+                    print_input,
+                    arguments,
+                )
+                raise
 
         if not status:
-            # Best effort: the temp file may hold a partial payload.
-            self._connectors[0].run_shell_command(
-                self._wrap_for_layer(StringCommand("rm", "-f", QuoteString(temp_file)), innermost),
+            self._remove_temp_file(
+                temp_file,
+                innermost,
+                print_output,
+                print_input,
+                arguments,
+            )
+            raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
+
+        try:
+            status, output = self._connectors[0].run_shell_command(
+                commit_command,
                 print_output=print_output,
                 print_input=print_input,
                 **arguments,
+            )
+        except BaseException:
+            self._remove_temp_file(
+                temp_file,
+                innermost,
+                print_output,
+                print_input,
+                arguments,
+            )
+            raise
+
+        if not status:
+            self._remove_temp_file(
+                temp_file,
+                innermost,
+                print_output,
+                print_input,
+                arguments,
             )
             raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
 

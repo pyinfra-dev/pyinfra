@@ -516,10 +516,14 @@ class TestOperationsApi(PatchSSHTestCase):
         run_ops(state)
 
         # Ensure first op used the right (upload) command
-        assert state.ops[somehost][first_op_hash].operation_meta._commands == [
+        first_commands = state.ops[somehost][first_op_hash].operation_meta._commands
+        assert first_commands == [
             StringCommand("mkdir -p /home/vagrant"),
             FileUploadCommand("files/file.txt", "/home/vagrant/file.txt"),
         ]
+        # Without an explicit _temp_dir, let the connector choose its staging location
+        # (the chain connector stages next to the destination for an atomic rename).
+        assert first_commands[1].remote_temp_filename is None
 
         # Ensure ops completed OK
         assert state.results[somehost].success_ops == 3
@@ -530,6 +534,33 @@ class TestOperationsApi(PatchSSHTestCase):
         # And w/o errors
         assert state.results[somehost].error_ops == 0
         assert state.results[anotherhost].error_ops == 0
+
+    @patch("pyinfra.api.util.open", mock_open(read_data="test!"), create=True)
+    @patch("pyinfra.operations.files.Path.is_file", lambda *args, **kwargs: True)
+    def test_file_upload_op_explicit_temp_dir(self):
+        inventory = make_inventory()
+
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        add_op(
+            state,
+            files.put,
+            src="files/file.txt",
+            dest="/home/vagrant/file.txt",
+            _temp_dir="/var/tmp",
+        )
+
+        op_hash = state.get_op_order()[0]
+        somehost = inventory.get_host("somehost")
+        run_ops(state)
+        commands = state.ops[somehost][op_hash].operation_meta._commands
+        upload = commands[-1]
+        assert upload.remote_temp_filename == somehost.get_temp_filename(
+            "/home/vagrant/file.txt",
+            temp_directory="/var/tmp",
+        )
 
     def test_file_download_op(self):
         inventory = make_inventory()

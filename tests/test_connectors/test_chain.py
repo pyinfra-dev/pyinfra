@@ -200,21 +200,33 @@ class TestChainFileTransfer(TestCase):
         chain.put_file(StringIO("payload"), "/etc/thing.conf")
 
         outer.put_file.assert_not_called()
-        assert outer.run_shell_command.call_count == 1
+        assert outer.run_shell_command.call_count == 2
 
-        # The temp file lives in the innermost target, next to the destination.
-        command = outer.run_shell_command.call_args.args[0].get_raw_value()
-        assert re.fullmatch(
-            r"cat > (/tmp/pyinfra-\w+) && cp \1 /etc/thing\.conf && rm -f \1", command
-        ), command
+        # The temp file lives in the innermost target, in the destination directory.
+        write_command = outer.run_shell_command.call_args_list[0].args[0].get_raw_value()
+        match = re.fullmatch(r"cat > (/etc/pyinfra-\w+)", write_command)
+        assert match, write_command
+        temp_file = match.group(1)
+
+        commit_command = outer.run_shell_command.call_args_list[1].args[0].get_raw_value()
+        assert commit_command == (
+            "if [ -d /etc/thing.conf ]; then "
+            "echo '@chain: destination is a directory: /etc/thing.conf' >&2; exit 1; fi; "
+            "if [ -e /etc/thing.conf ]; then "
+            f"chown --reference=/etc/thing.conf {temp_file} && "
+            f"chmod --reference=/etc/thing.conf {temp_file} || exit 1; fi; "
+            f"mv -f {temp_file} /etc/thing.conf"
+        )
 
     def test_put_file_uses_the_given_temp_filename(self):
         chain, outer = self._make_chain()
 
         chain.put_file(StringIO("payload"), "/etc/thing.conf", remote_temp_filename="/tmp/t")
 
-        command = outer.run_shell_command.call_args.args[0].get_raw_value()
-        assert command == "cat > /tmp/t && cp /tmp/t /etc/thing.conf && rm -f /tmp/t"
+        write_command = outer.run_shell_command.call_args_list[0].args[0].get_raw_value()
+        assert write_command == "cat > /tmp/t"
+        commit_command = outer.run_shell_command.call_args_list[1].args[0].get_raw_value()
+        assert commit_command.endswith("mv -f /tmp/t /etc/thing.conf")
 
     def test_put_file_removes_the_temp_file_on_failure(self):
         chain, outer = self._make_chain()
@@ -238,8 +250,41 @@ class TestChainFileTransfer(TestCase):
 
         chain.put_file(StringIO("hello"), "/tmp/thing.txt")
 
-        stdin = outer.run_shell_command.call_args.kwargs["_stdin"]
+        stdin = outer.run_shell_command.call_args_list[0].kwargs["_stdin"]
         assert stdin.read() == b"hello"
+
+    def test_put_file_cleans_up_when_streaming_raises(self):
+        chain, outer = self._make_chain()
+        outer.run_shell_command.side_effect = [
+            OSError("stream failed"),
+            (True, MagicMock()),
+        ]
+
+        with self.assertRaises(OSError) as context:
+            chain.put_file(StringIO("payload"), "/etc/thing.conf", remote_temp_filename="/tmp/t")
+
+        assert "stream failed" in str(context.exception)
+        assert outer.run_shell_command.call_count == 2
+        cleanup = outer.run_shell_command.call_args_list[1]
+        assert cleanup.args[0].get_raw_value() == "rm -f /tmp/t"
+        assert "_stdin" not in cleanup.kwargs
+
+    def test_put_file_cleans_up_when_commit_fails(self):
+        chain, outer = self._make_chain()
+        outer.run_shell_command.side_effect = [
+            (True, MagicMock()),
+            (False, MagicMock(stderr="Permission denied")),
+            (True, MagicMock()),
+        ]
+
+        with self.assertRaises(OSError) as context:
+            chain.put_file(StringIO("payload"), "/etc/thing.conf", remote_temp_filename="/tmp/t")
+
+        assert "Permission denied" in str(context.exception)
+        commands = [call.args[0].get_raw_value() for call in outer.run_shell_command.call_args_list]
+        assert commands[0] == "cat > /tmp/t"
+        assert commands[1].endswith("mv -f /tmp/t /etc/thing.conf")
+        assert commands[2] == "rm -f /tmp/t"
 
     def test_put_file_wraps_through_every_inner_layer(self):
         chain, outer = self._make_chain(depth=3)
@@ -247,7 +292,7 @@ class TestChainFileTransfer(TestCase):
         chain.put_file(StringIO("payload"), "/tmp/thing.txt")
 
         for layer in (1, 2):
-            chain._connectors[layer].wrap_exec_command.assert_called_once()
+            assert chain._connectors[layer].wrap_exec_command.call_count == 2
 
     def test_put_file_escalates_the_wrapped_command(self):
         chain, outer = self._make_chain()
@@ -300,9 +345,10 @@ class TestChainFileTransfer(TestCase):
         seen = {}
 
         def _capture(command, **kwargs):
-            payload = kwargs["_stdin"]
-            seen["seekable"] = payload.seekable()
-            seen["content"] = payload.read()
+            if "_stdin" in kwargs:
+                payload = kwargs["_stdin"]
+                seen["seekable"] = payload.seekable()
+                seen["content"] = payload.read()
             return True, MagicMock()
 
         outer.run_shell_command.side_effect = _capture
