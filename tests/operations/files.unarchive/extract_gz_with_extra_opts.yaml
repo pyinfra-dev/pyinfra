@@ -9,4 +9,4 @@ facts:
   files.File:
     path=/var/backups/dump.sql.gz: true
 commands:
-  - gunzip -c -f --quiet /var/backups/dump.sql.gz > /srv/restore/.dump.sql.pyinfra-tmp && mv /srv/restore/.dump.sql.pyinfra-tmp /srv/restore/dump.sql || ( rm -f /srv/restore/.dump.sql.pyinfra-tmp ; exit 1 )
+  - gunzip -c -f --quiet /var/backups/dump.sql.gz > /srv/restore/.dump.sql.pyinfra-tmp && ( test -s /srv/restore/.dump.sql.pyinfra-tmp || ( gunzip -c /var/backups/dump.sql.gz > /srv/restore/.dump.sql.pyinfra-tmp && test ! -s /srv/restore/.dump.sql.pyinfra-tmp ) ) && mv /srv/restore/.dump.sql.pyinfra-tmp /srv/restore/dump.sql || ( rm -f /srv/restore/.dump.sql.pyinfra-tmp ; exit 1 )

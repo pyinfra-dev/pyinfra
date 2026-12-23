@@ -9,4 +9,4 @@ facts:
     "path=/tmp/it's $(id).conf.gz": true
 commands:
   - |-
-    gunzip -c '/tmp/it'"'"'s $(id).conf.gz' > '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' && mv '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' '/opt/my app/it'"'"'s $(id).conf' || ( rm -f '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' ; exit 1 )
+    gunzip -c '/tmp/it'"'"'s $(id).conf.gz' > '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' && ( test -s '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' || ( gunzip -c '/tmp/it'"'"'s $(id).conf.gz' > '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' && test ! -s '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' ) ) && mv '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' '/opt/my app/it'"'"'s $(id).conf' || ( rm -f '/opt/my app/.it'"'"'s $(id).conf.pyinfra-tmp' ; exit 1 )

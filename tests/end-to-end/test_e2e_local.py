@@ -349,10 +349,14 @@ GZ_CONTENT = b"content from the archive\n"
 GZ_EXISTING_CONTENT = b"existing content\n"
 GZ_COMMAND = "pyinfra -y -v @local files.unarchive src=app.conf.gz dest=dest"
 
-# (corrupt the archive, extra CLI arguments): two ways to make `gunzip -c` fail
+GZ_BAD_OPTS = """'extra_opts=["--bogus-flag"]'"""
+
+# (corrupt the archive, extra CLI arguments). BSD gunzip exits 0 with no output on an unknown
+# option, so there the bad-extra-opts cases only fail because the operation rejects that.
 GZ_FAILURES = [
-    pytest.param(False, """'extra_opts=["--bogus-flag"]'""", id="bad-extra-opts"),
+    pytest.param(False, GZ_BAD_OPTS, id="bad-extra-opts"),
     pytest.param(True, "", id="corrupt-archive"),
+    pytest.param(True, GZ_BAD_OPTS, id="bad-extra-opts-corrupt-archive"),
 ]
 
 
@@ -426,3 +430,17 @@ def test_int_local_unarchive_gz_upload_no_changes(helpers, tmp_path):
     assert _dir_names(dest) == ["app.conf"]
 
     helpers.run_check_output(cmd, expected_lines=[r"@local\s+No changes"], cwd=tmp_path)
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_unarchive_gz_empty_file(helpers, tmp_path):
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (tmp_path / "app.conf.gz").write_bytes(gzip.compress(b""))
+
+    helpers.run_check_output(
+        f"{GZ_COMMAND} remote_src=True", expected_lines=[r"@local\s+Success"], cwd=tmp_path
+    )
+    assert (dest / "app.conf").read_bytes() == b""
+    assert _dir_names(dest) == ["app.conf"]

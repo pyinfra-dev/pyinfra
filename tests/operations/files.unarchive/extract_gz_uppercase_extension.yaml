@@ -8,4 +8,4 @@ facts:
   files.File:
     path=/tmp/README.GZ: true
 commands:
-  - gunzip -c /tmp/README.GZ > /opt/app/.README.pyinfra-tmp && mv /opt/app/.README.pyinfra-tmp /opt/app/README || ( rm -f /opt/app/.README.pyinfra-tmp ; exit 1 )
+  - gunzip -c /tmp/README.GZ > /opt/app/.README.pyinfra-tmp && ( test -s /opt/app/.README.pyinfra-tmp || ( gunzip -c /tmp/README.GZ > /opt/app/.README.pyinfra-tmp && test ! -s /opt/app/.README.pyinfra-tmp ) ) && mv /opt/app/.README.pyinfra-tmp /opt/app/README || ( rm -f /opt/app/.README.pyinfra-tmp ; exit 1 )

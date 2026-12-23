@@ -8,4 +8,4 @@ facts:
   files.File:
     path=/tmp/.env.gz: true
 commands:
-  - gunzip -c /tmp/.env.gz > /opt/app/..env.pyinfra-tmp && mv /opt/app/..env.pyinfra-tmp /opt/app/.env || ( rm -f /opt/app/..env.pyinfra-tmp ; exit 1 )
+  - gunzip -c /tmp/.env.gz > /opt/app/..env.pyinfra-tmp && ( test -s /opt/app/..env.pyinfra-tmp || ( gunzip -c /tmp/.env.gz > /opt/app/..env.pyinfra-tmp && test ! -s /opt/app/..env.pyinfra-tmp ) ) && mv /opt/app/..env.pyinfra-tmp /opt/app/.env || ( rm -f /opt/app/..env.pyinfra-tmp ; exit 1 )

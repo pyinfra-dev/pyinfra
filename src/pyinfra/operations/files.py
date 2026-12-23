@@ -2498,12 +2498,20 @@ def unarchive(
         name = Path(src).name[: -len(".gz")]
         extracted_path = unix_path_join(dest, name)
         temp_path = unix_path_join(dest, f".{name}.pyinfra-tmp")
+        # BSD gunzip exits 0 with no output on an unknown option, so an empty result is only
+        # kept when extracting without extra_opts succeeds and is empty too.
+        plain_extract = StringCommand(tool, *flags, QuoteString(archive_path))
         # One command: with _continue_on_error a separate mv would run after a failed gunzip.
         yield make_formatted_string_command(
-            "{0} > {1} && mv {1} {2} || ( rm -f {1} ; exit 1 )",
-            StringCommand(tool, *flags, *extras, QuoteString(archive_path)),
-            QuoteString(temp_path),
-            QuoteString(extracted_path),
+            (
+                "{extract} > {temp} "
+                "&& ( test -s {temp} || ( {plain_extract} > {temp} && test ! -s {temp} ) ) "
+                "&& mv {temp} {target} || ( rm -f {temp} ; exit 1 )"
+            ),
+            extract=StringCommand(tool, *flags, *extras, QuoteString(archive_path)),
+            plain_extract=plain_extract,
+            temp=QuoteString(temp_path),
+            target=QuoteString(extracted_path),
         )
     else:
         # unzip <flags> <extras> <archive> -d <dest>
