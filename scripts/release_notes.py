@@ -27,7 +27,11 @@ def get_release_notes(tag: str) -> str:
     if not found:
         raise ValueError(f"No `# {tag}` section in {CHANGELOG_PATH.name}")
 
-    return "\n".join(lines).strip()
+    notes = "\n".join(lines).strip()
+    if not notes:
+        raise ValueError(f"Empty `# {tag}` section in {CHANGELOG_PATH.name}")
+
+    return notes
 
 
 if __name__ == "__main__":
