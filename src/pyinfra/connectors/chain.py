@@ -10,6 +10,8 @@ import re
 from collections.abc import Iterator
 from io import IOBase
 from posixpath import dirname
+from shutil import copyfileobj
+from tempfile import SpooledTemporaryFile
 from typing import IO, TYPE_CHECKING, Any, cast
 
 from typing_extensions import Unpack, override
@@ -28,6 +30,9 @@ if TYPE_CHECKING:
     from pyinfra.api.state import State
 
     from .util import CommandOutput
+
+# Downloads are buffered here before touching the local destination.
+GET_FILE_BUFFER_MAX_SIZE = 1024 * 1024
 
 # Segment pattern: @connector_name/optional_arg
 # connector names are alphanum + hyphens
@@ -122,16 +127,11 @@ class ChainedConnector(BaseConnector):
       ``~/.ssh/config`` for ssh-over-ssh.
     - Every segment must resolve to exactly one host, so inventory connectors that
       expand to many hosts (``@terraform``, ``@vagrant``) cannot be chained.
-    - Privilege escalation is applied by the outermost connector, to the whole wrapped
-      command. For ``server.shell`` this escalates inside the innermost target, because
-      the command is built first and escalated last; for file transfers it escalates
-      the ``docker exec`` / ``chroot`` invocation on the outer host.
-
-    .. caution::
-        ``_sudo_password`` does not work for inner layers. pyinfra writes a
-        ``SUDO_ASKPASS`` helper script onto the host it connects to, but the
-        escalated command runs inside the container or chroot where that path does
-        not exist. Configure passwordless sudo in the target instead.
+    - Privilege escalation (``_sudo``, ``_su_user``, etc.) and environment/chdir
+      wrapping are applied inside the innermost target for both commands and file
+      transfers, through ``make_unix_command_for_host``. The outermost connector only
+      carries the wrapped command and stream controls. ``_sudo_password`` works because
+      the askpass helper is created through the chain in the same target.
     """
 
     __examples_doc__ = """
@@ -235,6 +235,11 @@ class ChainedConnector(BaseConnector):
 
     @override
     def connect(self) -> None:
+        # Reset any previous connection attempt state: `Host` reuses the connector
+        # instance across reconnects (server.reboot, failed outer connect retries).
+        self._connectors = []
+        self._container_ids = {}
+
         self._build_connector_stack()
 
         # Connect the outermost connector (the one that owns the real socket).
@@ -253,24 +258,35 @@ class ChainedConnector(BaseConnector):
             runtime_id = self._runtime_id_for(connector, arg_string)
             self._container_ids[i] = runtime_id
 
+        if len(self._connectors) > 1:
+            # Validate that every inner layer is reachable and has the chain hooks.
+            # This catches e.g. an inner @docker/<image> naming an image instead of a
+            # running container at connect time, with a clear error.
+            try:
+                status, output = self.run_shell_command(StringCommand("true"))
+            except NotImplementedError as e:
+                self._connectors[0].disconnect()
+                raise ConnectError(f"@chain: inner connector is not chain-compatible: {e}") from e
+            if not status:
+                self._connectors[0].disconnect()
+                raise ConnectError(
+                    f"@chain: inner target is not reachable: {output.stderr.strip()}"
+                )
+
     def _runtime_id_for(self, connector: BaseConnector, arg_string: str | None) -> str:
         """
         Return the runtime identifier for an *inner* connector layer.
 
         Each connector self-reports its identifier via :meth:`~.base.BaseConnector.get_runtime_id`.
-        Falls back to the raw ``arg_string`` for connectors that do not implement
-        ``get_runtime_id`` (backward compatibility with third-party connectors).
+        Connectors that cannot be used as inner layers raise ``ConnectError`` here.
         """
         try:
             return connector.get_runtime_id()
-        except NotImplementedError:
-            if arg_string:
-                return arg_string
+        except NotImplementedError as e:
             raise ConnectError(
-                f"@chain: cannot determine runtime ID for inner connector "
-                f"{connector.__class__.__name__!r} — connector does not provide "
-                f"get_runtime_id() and no arg_string fallback available."
-            )
+                f"@chain: inner connector {connector.__class__.__name__!r} is not "
+                "chain-compatible: it must implement get_runtime_id() and wrap_exec_command()."
+            ) from e
 
     @override
     def disconnect(self) -> None:
@@ -324,6 +340,15 @@ class ChainedConnector(BaseConnector):
             command = self._connectors[i].wrap_exec_command(command, self._container_ids[i])
         return command
 
+    def _wrap_inner_command(
+        self,
+        command: StringCommand,
+        arguments: ConnectorArguments,
+    ) -> StringCommand:
+        """Apply command-level options in the innermost target, then wrap all inner layers."""
+        wrapped = make_unix_command_for_host(self.state, self.host, command, **arguments)
+        return self._wrap_for_layer(wrapped, len(self._connectors) - 1)
+
     def _check_no_pty(self, arguments: ConnectorArguments) -> None:
         """
         Refuse ``_get_pty`` on a file transfer.
@@ -343,21 +368,22 @@ class ChainedConnector(BaseConnector):
     def _remove_temp_file(
         self,
         temp_file: str,
-        innermost: int,
+        command_arguments: ConnectorArguments,
+        control_arguments: ConnectorArguments,
         print_output: bool,
         print_input: bool,
-        arguments: ConnectorArguments,
     ) -> None:
         """Best-effort cleanup of an upload temporary file."""
         try:
+            cleanup_command = self._wrap_inner_command(
+                StringCommand("rm", "-f", QuoteString(temp_file)),
+                command_arguments,
+            )
             self._connectors[0].run_shell_command(
-                self._wrap_for_layer(
-                    StringCommand("rm", "-f", QuoteString(temp_file)),
-                    innermost,
-                ),
+                cleanup_command,
                 print_output=print_output,
                 print_input=print_input,
-                **arguments,
+                **control_arguments,
             )
         except Exception:
             pass
@@ -391,25 +417,30 @@ class ChainedConnector(BaseConnector):
         copy followed by a delete, so an interrupted replacement may leave the
         destination partial or truncated.
 
-        Privilege escalation applies to the whole wrapped command, as run by the
-        outermost connector - see the class docstring.
+        Command-level options (such as ``_sudo`` and ``_env``) are applied inside
+        the innermost target, like :meth:`run_shell_command`.
         """
         self._check_no_pty(arguments)
+
+        command_arguments = arguments.copy()
+        control_arguments = extract_control_arguments(command_arguments)
+        # The transfer controls its own stdin/stdout streams.
+        control_arguments.pop("_stdin", None)
+        control_arguments.pop("_stdout", None)
 
         destination_dir = dirname(remote_filename) or "."
         temp_file = remote_temp_filename or self.host.get_temp_filename(
             remote_filename,
             temp_directory=destination_dir,
         )
-        innermost = len(self._connectors) - 1
 
-        write_command = self._wrap_for_layer(
+        write_command = self._wrap_inner_command(
             StringCommand("cat", ">", QuoteString(temp_file)),
-            innermost,
+            command_arguments,
         )
         # Same-directory rename is an atomic replacement. Copy the existing destination's
         # owner and mode onto the temporary file first because rename replaces the inode.
-        commit_command = self._wrap_for_layer(
+        commit_command = self._wrap_inner_command(
             StringCommand(
                 "if",
                 "[",
@@ -445,14 +476,14 @@ class ChainedConnector(BaseConnector):
                 QuoteString(temp_file),
                 QuoteString(remote_filename),
             ),
-            innermost,
+            command_arguments,
         )
 
         # `IOBase` (the base connector signature) and `IO` (what get_file_io takes) do not
         # overlap for mypy, though every real file object satisfies both.
         with get_file_io(cast("str | IO[Any]", filename_or_io)) as file_io:
             # The payload *is* stdin here, overriding anything the caller passed.
-            transfer_arguments = arguments.copy()
+            transfer_arguments = control_arguments.copy()
             transfer_arguments["_stdin"] = file_io
             try:
                 status, output = self._connectors[0].run_shell_command(
@@ -464,20 +495,20 @@ class ChainedConnector(BaseConnector):
             except BaseException:
                 self._remove_temp_file(
                     temp_file,
-                    innermost,
+                    command_arguments,
+                    control_arguments,
                     print_output,
                     print_input,
-                    arguments,
                 )
                 raise
 
         if not status:
             self._remove_temp_file(
                 temp_file,
-                innermost,
+                command_arguments,
+                control_arguments,
                 print_output,
                 print_input,
-                arguments,
             )
             raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
 
@@ -486,25 +517,25 @@ class ChainedConnector(BaseConnector):
                 commit_command,
                 print_output=print_output,
                 print_input=print_input,
-                **arguments,
+                **control_arguments,
             )
         except BaseException:
             self._remove_temp_file(
                 temp_file,
-                innermost,
+                command_arguments,
+                control_arguments,
                 print_output,
                 print_input,
-                arguments,
             )
             raise
 
         if not status:
             self._remove_temp_file(
                 temp_file,
-                innermost,
+                command_arguments,
+                control_arguments,
                 print_output,
                 print_input,
-                arguments,
             )
             raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
 
@@ -527,28 +558,37 @@ class ChainedConnector(BaseConnector):
         Download ``remote_filename`` from the innermost target to ``filename_or_io``.
 
         Mirror of :meth:`put_file`: the file is streamed out of a ``cat`` running in the
-        innermost target straight into the local destination, so no layer stores a copy
-        of it.
+        innermost target. The bytes are buffered before touching the local destination,
+        so a failed transfer leaves an existing file or ``StringIO`` untouched.
         """
         self._check_no_pty(arguments)
 
-        read_command = self._wrap_for_layer(
+        command_arguments = arguments.copy()
+        control_arguments = extract_control_arguments(command_arguments)
+        control_arguments.pop("_stdin", None)
+        control_arguments.pop("_stdout", None)
+
+        read_command = self._wrap_inner_command(
             StringCommand("cat", QuoteString(remote_filename)),
-            len(self._connectors) - 1,
+            command_arguments,
         )
 
-        with get_file_io(cast("str | IO[Any]", filename_or_io), "wb") as file_io:
+        with SpooledTemporaryFile(max_size=GET_FILE_BUFFER_MAX_SIZE, mode="w+b") as buff:
+            download_arguments = control_arguments.copy()
             # The file contents *are* stdout here, overriding anything the caller passed.
-            arguments["_stdout"] = file_io
+            download_arguments["_stdout"] = buff
             status, output = self._connectors[0].run_shell_command(
                 read_command,
                 print_output=print_output,
                 print_input=print_input,
-                **arguments,
+                **download_arguments,
             )
+            if not status:
+                raise OSError(f"@chain: failed to download {remote_filename}: {output.stderr}")
 
-        if not status:
-            raise OSError(f"@chain: failed to download {remote_filename}: {output.stderr}")
+            buff.seek(0)
+            with get_file_io(cast("str | IO[Any]", filename_or_io), "wb") as file_io:
+                copyfileobj(buff, file_io)
 
         if print_output:
             echo(f"{self.host.print_prefix}file downloaded: {remote_filename}", err=True)

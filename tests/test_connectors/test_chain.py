@@ -204,19 +204,15 @@ class TestChainFileTransfer(TestCase):
 
         # The temp file lives in the innermost target, in the destination directory.
         write_command = outer.run_shell_command.call_args_list[0].args[0].get_raw_value()
-        match = re.fullmatch(r"cat > (/etc/pyinfra-\w+)", write_command)
+        match = re.search(r"cat > (/etc/pyinfra-\w+)", write_command)
         assert match, write_command
         temp_file = match.group(1)
 
         commit_command = outer.run_shell_command.call_args_list[1].args[0].get_raw_value()
-        assert commit_command == (
-            "if [ -d /etc/thing.conf ]; then "
-            "echo '@chain: destination is a directory: /etc/thing.conf' >&2; exit 1; fi; "
-            "if [ -e /etc/thing.conf ]; then "
-            f"chown --reference=/etc/thing.conf {temp_file} && "
-            f"chmod --reference=/etc/thing.conf {temp_file} || exit 1; fi; "
-            f"mv -f {temp_file} /etc/thing.conf"
-        )
+        assert commit_command.startswith("sh -c 'if [ -d /etc/thing.conf ]; then ")
+        assert f"chown --reference=/etc/thing.conf {temp_file}" in commit_command
+        assert f"chmod --reference=/etc/thing.conf {temp_file}" in commit_command
+        assert f"mv -f {temp_file} /etc/thing.conf" in commit_command
 
     def test_put_file_uses_the_given_temp_filename(self):
         chain, outer = self._make_chain()
@@ -224,9 +220,9 @@ class TestChainFileTransfer(TestCase):
         chain.put_file(StringIO("payload"), "/etc/thing.conf", remote_temp_filename="/tmp/t")
 
         write_command = outer.run_shell_command.call_args_list[0].args[0].get_raw_value()
-        assert write_command == "cat > /tmp/t"
+        assert write_command == "sh -c 'cat > /tmp/t'"
         commit_command = outer.run_shell_command.call_args_list[1].args[0].get_raw_value()
-        assert commit_command.endswith("mv -f /tmp/t /etc/thing.conf")
+        assert "mv -f /tmp/t /etc/thing.conf" in commit_command
 
     def test_put_file_removes_the_temp_file_on_failure(self):
         chain, outer = self._make_chain()
@@ -241,7 +237,7 @@ class TestChainFileTransfer(TestCase):
         assert "No space left on device" in str(context.exception)
 
         cleanup = outer.run_shell_command.call_args_list[1]
-        assert cleanup.args[0].get_raw_value() == "rm -f /tmp/t"
+        assert cleanup.args[0].get_raw_value() == "sh -c 'rm -f /tmp/t'"
         # The exhausted payload must not be replayed into the cleanup command.
         assert "_stdin" not in cleanup.kwargs
 
@@ -266,7 +262,7 @@ class TestChainFileTransfer(TestCase):
         assert "stream failed" in str(context.exception)
         assert outer.run_shell_command.call_count == 2
         cleanup = outer.run_shell_command.call_args_list[1]
-        assert cleanup.args[0].get_raw_value() == "rm -f /tmp/t"
+        assert cleanup.args[0].get_raw_value() == "sh -c 'rm -f /tmp/t'"
         assert "_stdin" not in cleanup.kwargs
 
     def test_put_file_cleans_up_when_commit_fails(self):
@@ -282,9 +278,9 @@ class TestChainFileTransfer(TestCase):
 
         assert "Permission denied" in str(context.exception)
         commands = [call.args[0].get_raw_value() for call in outer.run_shell_command.call_args_list]
-        assert commands[0] == "cat > /tmp/t"
-        assert commands[1].endswith("mv -f /tmp/t /etc/thing.conf")
-        assert commands[2] == "rm -f /tmp/t"
+        assert commands[0] == "sh -c 'cat > /tmp/t'"
+        assert "mv -f /tmp/t /etc/thing.conf" in commands[1]
+        assert commands[2] == "sh -c 'rm -f /tmp/t'"
 
     def test_put_file_wraps_through_every_inner_layer(self):
         chain, outer = self._make_chain(depth=3)
@@ -297,9 +293,19 @@ class TestChainFileTransfer(TestCase):
     def test_put_file_escalates_the_wrapped_command(self):
         chain, outer = self._make_chain()
 
-        chain.put_file(StringIO("payload"), "/etc/thing.conf", _sudo=True)
+        chain.put_file(
+            StringIO("payload"),
+            "/etc/thing.conf",
+            remote_temp_filename="/tmp/t",
+            _sudo=True,
+        )
 
-        assert outer.run_shell_command.call_args.kwargs["_sudo"] is True
+        write_call = outer.run_shell_command.call_args_list[0]
+        commit_call = outer.run_shell_command.call_args_list[1]
+        assert "_sudo" not in write_call.kwargs
+        assert "_sudo" not in commit_call.kwargs
+        assert write_call.args[0].get_raw_value() == "sudo -H -n sh -c 'cat > /tmp/t'"
+        assert "sudo -H -n sh -c 'if [ -d /etc/thing.conf ]" in commit_call.args[0].get_raw_value()
 
     def test_get_file_stages_nothing(self):
         """The file streams straight out of the target, so no layer holds a copy."""
@@ -311,7 +317,7 @@ class TestChainFileTransfer(TestCase):
         assert outer.run_shell_command.call_count == 1
 
         command = outer.run_shell_command.call_args.args[0].get_raw_value()
-        assert command == "cat /tmp/thing.txt"
+        assert command == "sh -c 'cat /tmp/thing.txt'"
 
     def test_get_file_receives_contents_as_stdout(self):
         chain, outer = self._make_chain()
@@ -333,7 +339,49 @@ class TestChainFileTransfer(TestCase):
 
         chain.get_file("/etc/thing.conf", StringIO(), _sudo=True)
 
-        assert outer.run_shell_command.call_args.kwargs["_sudo"] is True
+        call = outer.run_shell_command.call_args
+        assert "_sudo" not in call.kwargs
+        assert call.args[0].get_raw_value() == "sudo -H -n sh -c 'cat /etc/thing.conf'"
+
+    def test_get_file_failure_leaves_existing_destination_untouched(self):
+        chain, outer = self._make_chain()
+
+        def _fail(command, **kwargs):
+            kwargs["_stdout"].write(b"PARTIAL_DATA")
+            return False, MagicMock(stderr="remote failure")
+
+        outer.run_shell_command.side_effect = _fail
+
+        with NamedTemporaryFile(delete=False) as destination:
+            destination.write(b"ORIGINAL CONTENT")
+            path = destination.name
+
+        try:
+            with self.assertRaises(OSError) as context:
+                chain.get_file("/etc/thing.conf", path)
+            assert "remote failure" in str(context.exception)
+            with open(path, "rb") as handle:
+                assert handle.read() == b"ORIGINAL CONTENT"
+        finally:
+            os.remove(path)
+
+        destination_io = StringIO("ORIGINAL TEXT")
+        with self.assertRaises(OSError):
+            chain.get_file("/etc/thing.conf", destination_io)
+        assert destination_io.getvalue() == "ORIGINAL TEXT"
+
+    def test_get_file_exception_leaves_existing_destination_untouched(self):
+        chain, outer = self._make_chain()
+
+        def _raise(command, **kwargs):
+            kwargs["_stdout"].write(b"PARTIAL_DATA")
+            raise OSError("connection lost")
+
+        outer.run_shell_command.side_effect = _raise
+        destination_io = StringIO("ORIGINAL TEXT")
+        with self.assertRaises(OSError):
+            chain.get_file("/etc/thing.conf", destination_io)
+        assert destination_io.getvalue() == "ORIGINAL TEXT"
 
     def test_put_file_payload_is_rewindable(self):
         """A file payload is streamed as `_stdin`, which a retry rewinds.
@@ -388,6 +436,37 @@ class TestChainFileTransfer(TestCase):
         assert seen["seekable"] is True
 
 
+class TestChainConnect(TestCase):
+    def test_connect_resets_previous_connector_stack(self):
+        from pyinfra.api import Config, State, StringCommand
+
+        inventory = make_inventory(hosts=("@ssh/outer/@docker/inner",))
+        state = State(inventory, Config())
+        host = inventory.get_host("@ssh/outer/@docker/inner")
+
+        outer_cls = MagicMock()
+        outer = outer_cls.return_value
+        outer.run_shell_command.return_value = (True, MagicMock())
+        inner_cls = MagicMock()
+        inner = inner_cls.return_value
+        inner.get_runtime_id.return_value = "inner-id"
+        inner.wrap_exec_command.side_effect = lambda command, _: command
+
+        with patch(
+            "pyinfra.api.connectors.get_all_connectors",
+            return_value={"ssh": outer_cls, "docker": inner_cls},
+        ):
+            chain = ChainedConnector(state, host)
+            chain.connect()
+            chain.disconnect()
+            chain.connect()
+
+            assert len(chain._connectors) == 2
+            assert chain._container_ids == {1: "inner-id"}
+            status, _ = chain.run_shell_command(StringCommand("true"))
+            assert status is True
+
+
 class TestChainWrapMethods(TestCase):
     """Unit tests for the wrap_* methods on inner connectors."""
 
@@ -407,6 +486,13 @@ class TestChainWrapMethods(TestCase):
         assert "docker" in raw
         assert "exec" in raw
         assert "mycontainer" in raw
+        assert "--user" not in raw
+
+        connector.data["docker_user"] = "app"
+        result = connector.wrap_exec_command(cmd, "mycontainer")
+        raw = result.get_raw_value()
+        assert "--user app" in raw
+        assert raw == "docker exec --user app -i mycontainer sh -c 'ls /tmp'"
 
     def test_chroot_wrap_exec_command(self):
         from pyinfra.api import Config, State
@@ -503,20 +589,12 @@ class TestRuntimeIdFor(TestCase):
         assert result == "runtime-42"
         connector.get_runtime_id.assert_called_once()
 
-    def test_falls_back_to_arg_string(self):
-        """When get_runtime_id() raises NotImplementedError, use arg_string."""
+    def test_not_implemented_raises_connect_error(self):
+        """A connector without get_runtime_id() is rejected with a clear error."""
         connector = MagicMock()
         connector.get_runtime_id.side_effect = NotImplementedError()
 
         chain = ChainedConnector.__new__(ChainedConnector)
-        result = chain._runtime_id_for(connector, "fallback-id")
-        assert result == "fallback-id"
-
-    def test_no_runtime_id_and_no_arg_string_raises(self):
-        """When both get_runtime_id() and arg_string are unavailable, raise ConnectError."""
-        connector = MagicMock()
-        connector.get_runtime_id.side_effect = NotImplementedError()
-
-        chain = ChainedConnector.__new__(ChainedConnector)
-        with self.assertRaises(ConnectError):
-            chain._runtime_id_for(connector, None)
+        with self.assertRaises(ConnectError) as context:
+            chain._runtime_id_for(connector, "fallback-id")
+        assert "not chain-compatible" in str(context.exception)
