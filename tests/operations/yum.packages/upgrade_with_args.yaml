@@ -1,0 +1,16 @@
+args:
+  - docker-ce
+kwargs:
+  latest: true
+  nobest: true
+  extra_install_args: --enablerepo=docker-ce-test
+facts:
+  rpm.RpmPackages:
+    docker-ce:
+      - "27.0.0"
+  rpm.RpmPackageProvides:
+    package=docker-ce: null
+commands:
+  - yum update -y --nobest --enablerepo=docker-ce-test docker-ce
+idempotent: false
+disable_idempotent_warning_reason: package upgrades are always executed
