@@ -1,0 +1,20 @@
+{
+    "args": ["com.fizzadar.thing"],
+    "kwargs": {
+        "command": "kickstart"
+    },
+    "facts": {
+        "launchd.LaunchdStatus": {
+            "com.fizzadar.thing": false
+        }
+    },
+    "commands": [
+        "launchctl start com.fizzadar.thing",
+        "launchctl kickstart com.fizzadar.thing"
+    ],
+    "second_output_commands": [
+        "launchctl kickstart com.fizzadar.thing"
+    ],
+    "idempotent": false,
+    "disable_idempotent_warning_reason": "service commands are always executed"
+}

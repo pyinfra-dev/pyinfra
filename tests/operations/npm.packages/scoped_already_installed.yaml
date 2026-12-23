@@ -1,0 +1,8 @@
+args:
+  - ["@scope/name"]
+facts:
+  npm.NpmPackages:
+    directory=None:
+      "@scope/name": ["1.2.3"]
+commands: []
+noop_description: "package @scope/name is installed (1.2.3)"

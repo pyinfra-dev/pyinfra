@@ -4,7 +4,8 @@ except ImportError:
     import importlib.metadata as importlib_metadata  # type: ignore[no-redef]
 
 from pathlib import Path
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
 from packaging.markers import Marker
 from packaging.requirements import Requirement
@@ -18,6 +19,11 @@ from .exceptions import PyinfraError
 
 
 class ConfigDefaults:
+    # Defaults for files.template environment options and registrations.
+    JINJA_ENV_KWARGS: dict[str, Any] | None = None
+    JINJA_FILTERS: dict[str, Callable[..., Any]] | None = None
+    JINJA_GLOBALS: dict[str, Any] | None = None
+    JINJA_TESTS: dict[str, Callable[..., Any]] | None = None
     # % of hosts which have to fail for all operations to stop
     FAIL_PERCENT: int | None = None
     # Seconds to timeout SSH connections
@@ -245,4 +251,11 @@ class Config(ConfigDefaults):
         self.set_current_state(self._locked_config)
 
     def copy(self) -> "Config":
-        return Config(**dict(self.get_current_state()))
+        config = dict(self.get_current_state())
+        # Host configs and lazy operation snapshots must own their registrations.
+        # Keep the values (callables, loaders, and user objects) unchanged.
+        for key in ("JINJA_ENV_KWARGS", "JINJA_FILTERS", "JINJA_GLOBALS", "JINJA_TESTS"):
+            value = config[key]
+            if value is not None:
+                config[key] = value.copy()
+        return Config(**config)

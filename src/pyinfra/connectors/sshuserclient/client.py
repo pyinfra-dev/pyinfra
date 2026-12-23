@@ -4,6 +4,7 @@ source has now vanished (https://github.com/tobald/sshuserclient).
 """
 
 import os
+import socket
 from base64 import b64decode
 from binascii import Error as BinasciiError
 from collections.abc import Iterator
@@ -31,6 +32,7 @@ from pyinfra import logger
 from pyinfra.api.exceptions import PyinfraError
 from pyinfra.api.util import memoize
 from pyinfra.connectors.ssh_util import (
+    _patch_paramiko_dss_key_value_error,
     _patch_paramiko_sk_key_support,
     load_key_with_certificate,
 )
@@ -403,11 +405,133 @@ def get_host_keys(filenames):
         return host_keys
 
 
+def _copy_host_keys(host_keys: HostKeys) -> HostKeys:
+    copied_host_keys = HostKeys()
+    # Copy Paramiko's private entries directly to preserve their order and keep
+    # distinct plain and hashed records that a hostname lookup may combine.
+    copied_host_keys._entries = [  # type: ignore[attr-defined]
+        HostKeyEntry(list(entry.hostnames or []), entry.key)
+        for entry in host_keys._entries  # type: ignore[attr-defined]
+    ]
+
+    cert_authorities = _get_cert_authorities(host_keys)
+    if cert_authorities:
+        setattr(copied_host_keys, "_pyinfra_cert_authorities", list(cert_authorities))
+
+    return copied_host_keys
+
+
+def _copy_new_host_keys(source_host_keys: HostKeys, target_host_keys: HostKeys) -> None:
+    copied_entry_ids: set[int] = getattr(
+        source_host_keys, "_pyinfra_copied_host_key_entry_ids", set()
+    )
+    for entry in source_host_keys._entries:  # type: ignore[attr-defined]
+        if id(entry) in copied_entry_ids or entry.key is None:
+            continue
+
+        key_type = entry.key.get_name()
+        hostnames_to_add = []
+        for hostname in entry.hostnames or []:
+            already_present = any(
+                hostname in (target_entry.hostnames or [])
+                and target_entry.key is not None
+                and target_entry.key.get_name() == key_type
+                for target_entry in target_host_keys._entries  # type: ignore[attr-defined]
+            )
+            if not already_present:
+                hostnames_to_add.append(hostname)
+
+        if hostnames_to_add:
+            target_host_keys._entries.append(  # type: ignore[attr-defined]
+                HostKeyEntry(hostnames_to_add, entry.key)
+            )
+
+
+class HostKeyAliasHostKeys(HostKeys):
+    _host_keys: HostKeys
+    _entries: list[HostKeyEntry]
+    _pyinfra_copied_host_key_entry_ids: set[int]
+
+    def __init__(self, host_keys: HostKeys, server_hostkey_name: str, host_key_alias: str):
+        copied_host_keys = _copy_host_keys(host_keys)
+        self._host_keys = host_keys
+        self._entries = copied_host_keys._entries  # type: ignore[attr-defined]
+        self._pyinfra_copied_host_key_entry_ids = {id(entry) for entry in self._entries}
+        self._server_hostkey_name = server_hostkey_name
+        self._host_key_alias = host_key_alias
+        cert_authorities = _get_cert_authorities(copied_host_keys)
+        if cert_authorities:
+            setattr(self, "_pyinfra_cert_authorities", cert_authorities)
+
+    @override
+    def lookup(self, hostname):
+        if hostname == self._server_hostkey_name:
+            # Look up the host key by HostKeyAlias, without falling back to the connection name.
+            hostname = self._host_key_alias
+        return super().lookup(hostname)
+
+    @override
+    def items(self):
+        hostnames = HostKeys.keys(self)
+        hostname_set = set(hostnames)
+        plain_hostnames = [hostname for hostname in hostnames if not hostname.startswith("|1|")]
+        exact_matches: dict[str, dict[int, HostKeyEntry]] = {hostname: {} for hostname in hostnames}
+        hashed_matches: dict[str, dict[int, HostKeyEntry]] = {
+            hostname: {} for hostname in hostnames
+        }
+
+        # Collect exact entries in one pass. Hashed entries can also match a
+        # stored plain hostname, so compare those against the plain names
+        # without rescanning every entry once per hostname.
+        for index, entry in enumerate(self._entries):
+            entry_hostnames = entry.hostnames or []
+            for entry_hostname in entry_hostnames:
+                if entry_hostname in hostname_set:
+                    exact_matches[entry_hostname][index] = entry
+
+            if any(entry_hostname.startswith("|1|") for entry_hostname in entry_hostnames):
+                for hostname in plain_hostnames:
+                    # Reuse Paramiko's private matcher to keep its hashed-name semantics.
+                    if HostKeys._hostname_matches(  # type: ignore[attr-defined]
+                        self, hostname, entry
+                    ):
+                        hashed_matches[hostname][index] = entry
+
+        items = {}
+        for hostname in hostnames:
+            hostname_keys: dict[str, PKey] = {}
+            matches = exact_matches[hostname] or hashed_matches[hostname]
+            for index in sorted(matches):
+                entry = matches[index]
+                if entry.key is not None:
+                    hostname_keys.setdefault(entry.key.get_name(), entry.key)
+            if hostname_keys:
+                items[hostname] = hostname_keys
+        return items.items()
+
+
+class HostKeyAliasPolicy(MissingHostKeyPolicy):
+    def __init__(self, policy, server_hostkey_name: str, host_key_alias: str):
+        self._policy = policy
+        self._server_hostkey_name = server_hostkey_name
+        self._host_key_alias = host_key_alias
+
+    @override
+    def missing_host_key(self, client, hostname, key):
+        if hostname == self._server_hostkey_name:
+            hostname = self._host_key_alias
+        return self._policy.missing_host_key(client, hostname, key)
+
+
 class SSHClient(ParamikoClient):
     """
     An SSHClient which honors ssh_config and supports proxyjumping
     original idea at http://bitprophet.org/blog/2012/11/05/gateway-solutions/.
     """
+
+    _system_host_keys: HostKeys
+    _host_keys: HostKeys
+    _host_keys_filename: str | None
 
     @override
     def connect(  # type: ignore[override]
@@ -421,6 +545,7 @@ class SSHClient(ParamikoClient):
         **kwargs,
     ):
         _patch_paramiko_sk_key_support()
+        _patch_paramiko_dss_key_value_error()
 
         (
             hostname,
@@ -436,6 +561,7 @@ class SSHClient(ParamikoClient):
             ssh_config_file=_pyinfra_ssh_config_file,
             strict_host_key_checking=_pyinfra_ssh_strict_host_key_checking,
         )
+        host_key_alias = config.pop("_pyinfra_ssh_host_key_alias", None)
         self.set_missing_host_key_policy(missing_host_key_policy)
         proxyjump_sock = config.get("sock")
         config.update(kwargs)
@@ -447,12 +573,32 @@ class SSHClient(ParamikoClient):
 
         # Overwrite paramiko empty defaults with @memoize-d host keys object
         self._host_keys = get_host_keys(host_keys_files)
+
         # Use the first file for writing new host keys
         if len(host_keys_files) > 0:
             self._host_keys_filename = host_keys_files[0]
 
         if _pyinfra_ssh_paramiko_connect_kwargs:
             config.update(_pyinfra_ssh_paramiko_connect_kwargs)
+
+        unwrapped_system_host_keys = self._system_host_keys
+        while isinstance(unwrapped_system_host_keys, HostKeyAliasHostKeys):
+            unwrapped_system_host_keys = unwrapped_system_host_keys._host_keys
+        self._system_host_keys = unwrapped_system_host_keys
+
+        unwrapped_host_keys = self._host_keys
+        if host_key_alias:
+            port = int(config.get("port", 22))
+            server_hostkey_name = hostname if port == 22 else f"[{hostname}]:{port}"
+            self._host_keys = HostKeyAliasHostKeys(
+                unwrapped_host_keys, server_hostkey_name, host_key_alias
+            )
+            self._system_host_keys = HostKeyAliasHostKeys(
+                unwrapped_system_host_keys, server_hostkey_name, host_key_alias
+            )
+            self.set_missing_host_key_policy(
+                HostKeyAliasPolicy(missing_host_key_policy, server_hostkey_name, host_key_alias)
+            )
 
         self._ssh_config = config
         self.identity_agent = identity_agent
@@ -464,7 +610,92 @@ class SSHClient(ParamikoClient):
             os.environ["SSH_AUTH_SOCK"] = identity_agent
         try:
             super().connect(hostname, **config)
+        except (socket.gaierror, IndexError) as original_error:
+            # Paramiko 3.5.1 raises IndexError (from NoValidConnectionsError({}))
+            # when getaddrinfo returns an empty list instead of raising gaierror.
+            if config.get("sock") is not None:
+                raise
+
+            port = config["port"]
+            try:
+                addresses = socket.getaddrinfo(
+                    hostname, port, socket.AF_UNSPEC, socket.SOCK_STREAM, 0, 0
+                )
+            except OSError:
+                addresses = []
+
+            if isinstance(original_error, IndexError) and addresses:
+                # The resolver returns addresses, so this IndexError is not the
+                # empty result case: do not mask it.
+                raise
+
+            candidates = []
+            for family, _, _, _, address in addresses:
+                # sockaddr is IPv4 (host, port), IPv6 (host, port, flow, scope), or other.
+                raw_host = address[0]
+                if not isinstance(raw_host, str):
+                    continue
+                ip = raw_host
+                if family == socket.AF_INET6 and len(address) == 4:
+                    scope_id: int = address[3]
+                    if scope_id and "%" not in ip:
+                        ip = f"{ip}%{scope_id}"
+                candidates.append((ip, port))
+
+            if not candidates:
+                try:
+                    candidates = [(socket.gethostbyname(hostname), port)]
+                except OSError:
+                    if isinstance(original_error, socket.gaierror):
+                        raise original_error from None
+                    raise socket.gaierror(
+                        socket.EAI_NONAME,
+                        f"No addresses found for {hostname}: getaddrinfo returned no results",
+                    ) from None
+
+            # Only pass timeout when it is set: timeout=None would override a
+            # process-wide default from socket.setdefaulttimeout.
+            create_kwargs = {}
+            if config.get("timeout") is not None:
+                create_kwargs["timeout"] = config["timeout"]
+
+            # candidates is non-empty here, so last_error is set if every attempt fails.
+            last_error: OSError | None = None
+            for candidate in candidates:
+                try:
+                    sock = socket.create_connection(candidate, **create_kwargs)
+                    break
+                except OSError as error:
+                    last_error = error
+            else:
+                assert last_error is not None
+                raise last_error
+
+            try:
+                super().connect(hostname, **{**config, "sock": sock})
+            except BaseException as connect_error:
+                try:
+                    sock.close()
+                except Exception as close_error:
+                    # close() failed, so this socket is still open. Keep it on the
+                    # error that propagates: report the failure, and do not drop
+                    # the only reference to what we could not release.
+                    logger.warning(
+                        "Failed to close fallback socket %s: %s",
+                        sock,
+                        close_error,
+                    )
+                    setattr(connect_error, "unclosed_fallback_sock", sock)
+                raise
         finally:
+            if host_key_alias:
+                aliased_host_keys = self._host_keys
+                aliased_system_host_keys = self._system_host_keys
+                self._host_keys = unwrapped_host_keys
+                self._system_host_keys = unwrapped_system_host_keys
+                self.set_missing_host_key_policy(missing_host_key_policy)
+                _copy_new_host_keys(aliased_host_keys, unwrapped_host_keys)
+                _copy_new_host_keys(aliased_system_host_keys, unwrapped_system_host_keys)
             if identity_agent:
                 if old_auth_sock is not None:
                     os.environ["SSH_AUTH_SOCK"] = old_auth_sock
@@ -524,6 +755,8 @@ class SSHClient(ParamikoClient):
             )
 
         host_config = ssh_config.lookup(hostname)
+        if "hostkeyalias" in host_config:
+            cfg["_pyinfra_ssh_host_key_alias"] = host_config["hostkeyalias"]
         forward_agent = host_config.get("forwardagent") == "yes"
 
         # If not overridden, apply any StrictHostKeyChecking

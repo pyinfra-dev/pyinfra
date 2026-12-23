@@ -1,0 +1,12 @@
+arg:
+  profile: /nix/var/nix/profiles/my profile
+command: "nix --extra-experimental-features 'nix-command flakes' profile list --json --profile '/nix/var/nix/profiles/my profile'"
+requires_command: nix
+output:
+  - '{"elements":{"hello":{"active":true,"attrPath":"legacyPackages.x86_64-linux.hello","originalUrl":"flake:nixpkgs","outputs":null,"priority":5,"storePaths":["/nix/store/63l345l7dgcfz789w1y93j1540czafqh-hello-2.12.1"],"url":"github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269"}},"version":3}'
+fact:
+  hello:
+    original_url: flake:nixpkgs
+    url: github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269
+    attr_path: legacyPackages.x86_64-linux.hello
+    versions: ["2.12.1"]

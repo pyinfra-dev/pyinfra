@@ -150,7 +150,7 @@ class PostgresDatabases(PostgresFactBase):
     """
 
     default = dict
-    psql_command = "SELECT pg_catalog.pg_encoding_to_char(encoding), *, pg_catalog.pg_get_userbyid(datdba) AS owner FROM pg_catalog.pg_database"  # noqa: E501
+    psql_command = "SELECT pg_catalog.pg_encoding_to_char(encoding), pg_catalog.pg_database.*, pg_catalog.pg_get_userbyid(datdba) AS owner, pg_catalog.pg_tablespace.spcname AS tablespace_name FROM pg_catalog.pg_database LEFT JOIN pg_catalog.pg_tablespace ON pg_catalog.pg_tablespace.oid = pg_catalog.pg_database.dattablespace"  # noqa: E501
 
     @override
     def process(self, output):
@@ -168,10 +168,10 @@ class PostgresDatabases(PostgresFactBase):
         for details in rows:
             details["encoding"] = details.pop("pg_encoding_to_char")
             details["owner"] = details.pop("owner")
+            details["tablespace"] = details.pop("tablespace_name")
             for key, value in list(details.items()):
                 if key.endswith("id") or key in (
                     "dba",
-                    "tablespace",
                     "connlimit",
                 ):
                     details[key] = try_int(value)

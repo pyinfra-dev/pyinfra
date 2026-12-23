@@ -14,6 +14,7 @@ from fnmatch import fnmatch
 from io import StringIO
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
+from collections.abc import Callable
 
 from jinja2 import (
     Environment,
@@ -37,6 +38,7 @@ from pyinfra.api import (
 )
 from pyinfra.api.command import make_formatted_string_command
 from pyinfra.api.output import format_text
+from pyinfra.context import ctx_config
 from pyinfra.api.util import (
     get_call_location,
     get_file_io,
@@ -74,7 +76,7 @@ from .util.files import (
     adjust_regex,
     apply_symbolic_mode,
     ensure_mode_int,
-    generate_color_diff,
+    generate_diff,
     get_timestamp,
     sed_delete,
     sed_replace,
@@ -247,21 +249,15 @@ def download(
         else:
             yield f"( {curl_command} ) || ( {wget_command} )"
 
-        yield StringCommand("mv", QuoteString(temp_file), QuoteString(dest))
-
-        if user or group:
-            yield file_utils.chown(dest, user, group)
-
-        if mode:
-            yield file_utils.chmod(dest, mode)
-
+        # Verify the downloaded temp file before moving it into place so a bad
+        # download never replaces the destination or has metadata applied to it.
         if sha1sum:
             yield make_formatted_string_command(
                 (
                     "(( sha1sum {0} 2> /dev/null || shasum {0} || sha1 {0} ) | grep {1} ) "
                     "|| ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha1sum,
                 QuoteString("SHA1 did not match!"),
             )
@@ -272,7 +268,7 @@ def download(
                     "(( sha256sum {0} 2> /dev/null || shasum -a 256 {0} || sha256 {0} ) "
                     "| grep {1} ) || ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha256sum,
                 QuoteString("SHA256 did not match!"),
             )
@@ -283,7 +279,7 @@ def download(
                     "(( sha384sum {0} 2> /dev/null || shasum -a 384 {0} ) "
                     "| grep {1} ) || ( echo {2} && exit 1 )"
                 ),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 sha384sum,
                 QuoteString("SHA384 did not match!"),
             )
@@ -291,10 +287,18 @@ def download(
         if md5sum:
             yield make_formatted_string_command(
                 ("(( md5sum {0} 2> /dev/null || md5 {0} ) | grep {1} ) || ( echo {2} && exit 1 )"),
-                QuoteString(dest),
+                QuoteString(temp_file),
                 md5sum,
                 QuoteString("MD5 did not match!"),
             )
+
+        yield StringCommand("mv", QuoteString(temp_file), QuoteString(dest))
+
+        if user or group:
+            yield file_utils.chown(dest, user, group)
+
+        if mode:
+            yield file_utils.chmod(dest, mode)
     else:
         # No re-download needed, but still reconcile ownership + mode against the
         # existing file so a changed mode/user/group argument takes effect
@@ -515,9 +519,7 @@ def line(
     elif present_lines and not present:
         if state.config.DIFF:
             host.log(f"Will Remove lines in {format_text(path, bold=True)}", logger.info)
-            for line in generate_color_diff(present_lines, []):
-                logger.info("  %s", line)
-            logger.info("")
+            host.log_diff("\n".join(generate_diff(present_lines, [])))
         yield sed_delete(
             path,
             match_line,
@@ -535,8 +537,7 @@ def line(
             if state.config.DIFF:
                 host.log(f"Will replace lines in {format_text(path, bold=True)}", logger.info)
                 new_lines = [re.sub(match_line, replace, line) for line in present_lines]
-                for line in generate_color_diff(present_lines, new_lines):
-                    logger.info("  %s", line)
+                host.log_diff("\n".join(generate_diff(present_lines, new_lines)))
             yield sed_replace_command
         else:
             host.noop(f'line "{replace or line}" exists in {path}')
@@ -1194,11 +1195,9 @@ def put(
                 with get_file_io(src, "r") as f:
                     desired_lines = f.readlines()
 
-                for line in generate_color_diff([], desired_lines):
-                    logger.info("  %s", line)
+                host.log_diff("\n".join(generate_diff([], desired_lines)))
             except UnicodeDecodeError:
                 logger.info("Binary file uploaded")
-            logger.info("")
 
         yield FileUploadCommand(
             local_file,
@@ -1247,9 +1246,7 @@ def put(
                     else:
                         current_lines = []
 
-                    for line in generate_color_diff(current_lines, desired_lines):
-                        logger.info("  %s", line)
-                logger.info("")
+                    host.log_diff("\n".join(generate_diff(current_lines, desired_lines)))
 
             yield FileUploadCommand(
                 local_file,
@@ -1352,7 +1349,7 @@ def _read_template_lines(src, jinja_env_kwargs) -> list[str]:
         return f.readlines()
 
 
-@operation()
+@operation(_hidden_args=("jinja_globals",))
 def template(
     src: str | IO[Any],
     dest: str,
@@ -1361,6 +1358,9 @@ def template(
     mode: int | str | None = None,
     create_remote_dir: bool = True,
     jinja_env_kwargs: dict[str, Any] | None = None,
+    jinja_filters: dict[str, Callable[..., Any]] | None = None,
+    jinja_globals: dict[str, Any] | None = None,
+    jinja_tests: dict[str, Callable[..., Any]] | None = None,
     **data,
 ):
     '''
@@ -1373,6 +1373,9 @@ def template(
     + mode: permissions of the files
     + create_remote_dir: create the remote directory if it doesn't exist
     + jinja_env_kwargs: keyword arguments to be passed into the jinja Environment()
+    + jinja_filters: custom jinja filters, overriding config.JINJA_FILTERS by name
+    + jinja_globals: custom jinja globals, overriding config.JINJA_GLOBALS by name
+    + jinja_tests: custom jinja tests, overriding config.JINJA_TESTS by name
 
     ``create_remote_dir``:
         If the remote directory does not exist it will be created using the same
@@ -1383,6 +1386,13 @@ def template(
         To have more control over how jinja2 renders your template, you can pass
         a dict with arguments that will be passed as keyword args to the jinja2
         `Environment() <https://jinja.palletsprojects.com/en/3.0.x/api/#jinja2.Environment>`_.
+        These override matching entries in ``config.JINJA_ENV_KWARGS``.
+
+    ``jinja_filters``, ``jinja_globals``, and ``jinja_tests``:
+        Registrations are merged with their corresponding config defaults before
+        compiling the template, preserving jinja's built-ins. Per-call entries win
+        by name; empty dictionaries add no overrides. Variables passed as render
+        data take precedence over globals.
 
     The ``host``, ``state``, and ``inventory`` objects will be automatically passed to the template.
     To pass additional data or variables, explicitly add them as keyword arguments to the operation
@@ -1479,6 +1489,9 @@ def template(
         )
     '''
 
+    template_config = ctx_config.get() if ctx_config.isset() else state.config
+    jinja_env_kwargs = {**(template_config.JINJA_ENV_KWARGS or {}), **(jinja_env_kwargs or {})}
+
     if not hasattr(src, "read") and state.cwd:
         # A custom loader searches by template name. Only absolutize when we
         # will read the file ourselves (no loader, or the path already exists).
@@ -1494,7 +1507,13 @@ def template(
 
     # Render and make file-like it's output
     try:
-        output = get_template(src, jinja_env_kwargs).render(data)
+        output = get_template(
+            src,
+            jinja_env_kwargs=jinja_env_kwargs,
+            jinja_filters={**(template_config.JINJA_FILTERS or {}), **(jinja_filters or {})},
+            jinja_globals={**(template_config.JINJA_GLOBALS or {}), **(jinja_globals or {})},
+            jinja_tests={**(template_config.JINJA_TESTS or {}), **(jinja_tests or {})},
+        ).render(data)
     except TemplateNotFound as e:
         raise OperationError(f"Template not found: {e.name or src}")
     except (TemplateRuntimeError, TemplateSyntaxError, UndefinedError) as e:

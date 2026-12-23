@@ -1,0 +1,10 @@
+args:
+  - ["@scope/name@1.2.3"]
+kwargs:
+  present: false
+facts:
+  npm.NpmPackages:
+    directory=None:
+      "@scope/name": ["1.2.3"]
+commands:
+  - npm uninstall -g @scope/name@1.2.3
