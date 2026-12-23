@@ -298,17 +298,20 @@ def repo(
             **safe_directory_fact_kwargs,
         )
         if branch is not None and current_branch != branch:
+            # Probe the new source when the remote URL changes, since `origin`
+            # still points to the old one when facts are gathered.
             is_remote_branch = bool(
                 host.get_fact(
                     GitRemoteBranchCommit,
                     repo=dest,
+                    remote=src if remote_changed else "origin",
                     branch=f"refs/heads/{branch}",
                     **safe_directory_fact_kwargs,
                 ),
             )
             # A tag or commit not fetched yet checks out as a detached HEAD, which
-            # cannot be pulled. The fact ran against the old origin if it changed.
-            is_detached_target = not is_remote_branch and not remote_changed
+            # cannot be pulled.
+            is_detached_target = not is_remote_branch
 
             # Shallow/single-branch clones only fetch the cloned branch, so a
             # plain fetch never creates `origin/<branch>` and checkout fails

@@ -479,3 +479,52 @@ def test_int_local_git_repo_commit_switch(helpers, tmp_path, git_upstream):
         cwd=tmp_path,
     )
     assert _git("rev-parse", "HEAD", cwd=tmp_path / "clone") == commit
+
+
+@pytest.fixture()
+def git_new_upstream(tmp_path, git_upstream):
+    # a copy of `git_upstream` with a branch and a tag that only exist here
+    new_upstream = tmp_path / "new-upstream"
+    _git("clone", "-q", str(git_upstream), str(new_upstream), cwd=tmp_path)
+    _git("checkout", "-q", "-b", "only-new", cwd=new_upstream)
+    _git_commit("new", cwd=new_upstream)
+    _git("tag", "--no-sign", "v-new", cwd=new_upstream)
+    _git("checkout", "-q", "main", cwd=new_upstream)
+    return new_upstream
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_shallow_change_src_branch_switch(
+    helpers, tmp_path, git_upstream, git_new_upstream
+):
+    clone = _shallow_clone(helpers, f"file://{git_upstream}", tmp_path)
+
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo file://{git_new_upstream} clone branch=only-new depth=1",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "only-new"
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git(
+        "rev-parse", "only-new", cwd=git_new_upstream
+    )
+    assert _git("rev-parse", "--abbrev-ref", "only-new@{upstream}", cwd=clone) == (
+        "origin/only-new"
+    )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_shallow_change_src_tag_switch(
+    helpers, tmp_path, git_upstream, git_new_upstream
+):
+    clone = _shallow_clone(helpers, f"file://{git_upstream}", tmp_path)
+
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo file://{git_new_upstream} clone "
+        "branch=v-new depth=1 fetch_tags=true",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "v-new", cwd=git_new_upstream)
