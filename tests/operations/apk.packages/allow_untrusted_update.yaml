@@ -1,0 +1,10 @@
+args:
+  - [curl]
+kwargs:
+  allow_untrusted: true
+  update: true
+facts:
+  apk.ApkPackages: {}
+commands:
+  - apk update --allow-untrusted
+  - apk add --allow-untrusted curl

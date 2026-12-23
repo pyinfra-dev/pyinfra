@@ -1,0 +1,10 @@
+args:
+  - [curl]
+kwargs:
+  allow_untrusted: true
+  latest: true
+facts:
+  apk.ApkPackages:
+    curl: [8.5.0-r0]
+commands:
+  - apk upgrade --allow-untrusted curl

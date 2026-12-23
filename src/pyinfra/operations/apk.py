@@ -5,36 +5,39 @@ Manage apk packages. (Alpine Linux)
 from __future__ import annotations
 
 from pyinfra import host
-from pyinfra.api import OperationValueError, operation
+from pyinfra.api import operation
 from pyinfra.facts.apk import ApkPackages
 
 from .util.packaging import ensure_packages
 
 
 @operation(is_idempotent=False)
-def upgrade(available: bool = False):
+def upgrade(available: bool = False, allow_untrusted: bool = False):
     """
     Upgrades all apk packages.
 
     + available: force all packages to be upgraded (recommended on whole Alpine version upgrades)
+    + allow_untrusted: pass ``--allow-untrusted`` to apk, disabling package signature verification
     """
 
-    if available:
-        yield "apk upgrade --available"
-    else:
-        yield "apk upgrade"
+    command = "apk upgrade --available" if available else "apk upgrade"
+    if allow_untrusted:
+        command += " --allow-untrusted"
+    yield command
 
 
 _upgrade = upgrade._inner  # noqa: E305
 
 
 @operation(is_idempotent=False)
-def update():
+def update(allow_untrusted: bool = False):
     """
     Updates apk repositories.
+
+    + allow_untrusted: pass ``--allow-untrusted`` to apk, disabling package signature verification
     """
 
-    yield "apk update"
+    yield "apk update --allow-untrusted" if allow_untrusted else "apk update"
 
 
 _update = update._inner  # noqa: E305
@@ -82,16 +85,11 @@ def packages(
         )
     """
 
-    package_list = [packages] if isinstance(packages, str) else packages
-    for package in package_list or []:
-        if package.startswith("-"):
-            raise OperationValueError(f"APK options cannot be passed as packages: {package}")
-
     if update:
-        yield from _update()
+        yield from _update(allow_untrusted=allow_untrusted)
 
     if upgrade:
-        yield from _upgrade()
+        yield from _upgrade(allow_untrusted=allow_untrusted)
 
     yield from ensure_packages(
         host,
@@ -100,7 +98,7 @@ def packages(
         present,
         install_command="apk add --allow-untrusted" if allow_untrusted else "apk add",
         uninstall_command="apk del",
-        upgrade_command="apk upgrade",
+        upgrade_command="apk upgrade --allow-untrusted" if allow_untrusted else "apk upgrade",
         version_join="=",
         latest=latest,
     )
