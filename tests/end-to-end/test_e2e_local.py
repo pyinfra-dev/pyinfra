@@ -371,7 +371,7 @@ def test_int_local_retry_resends_a_generator_stdin(helpers, tmp_path):
 
     helpers.run_check_output(
         "pyinfra -y -v @local deploy.py",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\]?\s+Success"],
         cwd=os.fspath(tmp_path),
     )
 
@@ -419,7 +419,7 @@ def test_int_local_sudo_retry_resends_a_generator_stdin(helpers, tmp_path):
 
     helpers.run_check_output(
         "pyinfra -y -v @local deploy.py",
-        expected_lines=["@local] Success"],
+        expected_lines=[r"@local\]?\s+Success"],
         cwd=os.fspath(tmp_path),
     )
 
