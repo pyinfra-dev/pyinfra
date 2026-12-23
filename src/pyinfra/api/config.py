@@ -198,7 +198,11 @@ def check_require_packages(requirements_config):
         requirements = requirements_config
     else:
         with open(Path(state.cwd or "") / requirements_config, encoding="utf-8") as f:
-            requirements = [line.split("#egg=")[-1] for line in f.read().splitlines()]
+            requirements = [
+                line.split("#egg=")[-1]
+                for line in f.read().splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+            ]
 
     requirements_not_met = _check_requirements(requirements)
     if requirements_not_met:
