@@ -119,7 +119,10 @@ def process_json(command: str, output: Iterable[str], key: str, value: str) -> P
         logger.warning(f"{command} produced unexpected output: '{output}")
         info = []
 
-    return {v[key]: {v[value]} for v in sorted(info, key=itemgetter(key))}
+    result: PackageVersionDict = {}
+    for item in sorted(info, key=itemgetter(key)):
+        result.setdefault(item[key], set()).add(item[value])
+    return result
 
 
 class UvPipPackages(FactBase[PackageVersionDict]):
