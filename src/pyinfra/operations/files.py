@@ -2419,7 +2419,8 @@ def unarchive(
         ``.tar.xz``/``.txz``, ``.tar.zst``, ``.zip``, ``.gz``
 
     A ``.gz`` file holds a single file, which is written to ``dest`` under the archive's name
-    without the ``.gz`` suffix. ``user`` and ``group`` then apply to that file only.
+    without the ``.gz`` suffix. ``user`` and ``group`` then apply to that file only. An existing
+    file of that name is replaced only if extraction succeeds.
 
     **Examples:**
 
@@ -2493,17 +2494,15 @@ def unarchive(
             QuoteString(dest),
         )
     elif tool == "gunzip":
-        # gunzip <flags> <extras> <archive> > <dest>/<name>
         # Name the output after src: an uploaded archive has a hashed temp name.
-        extracted_path = unix_path_join(dest, Path(src).name[: -len(".gz")])
-        # The redirect creates the output even on failure, which would then satisfy ``creates``
-        yield StringCommand(tool, "-t", QuoteString(archive_path))
-        yield StringCommand(
-            tool,
-            *flags,
-            *extras,
-            QuoteString(archive_path),
-            ">",
+        name = Path(src).name[: -len(".gz")]
+        extracted_path = unix_path_join(dest, name)
+        temp_path = unix_path_join(dest, f".{name}.pyinfra-tmp")
+        # One command: with _continue_on_error a separate mv would run after a failed gunzip.
+        yield make_formatted_string_command(
+            "{0} > {1} && mv {1} {2} || ( rm -f {1} ; exit 1 )",
+            StringCommand(tool, *flags, *extras, QuoteString(archive_path)),
+            QuoteString(temp_path),
             QuoteString(extracted_path),
         )
     else:

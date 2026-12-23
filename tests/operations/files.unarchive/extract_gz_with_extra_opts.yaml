@@ -1,0 +1,12 @@
+kwargs:
+  src: /var/backups/dump.sql.gz
+  dest: /srv/restore
+  remote_src: true
+  extra_opts: ["-f", "--quiet"]
+facts:
+  files.Directory:
+    path=/srv/restore: true
+  files.File:
+    path=/var/backups/dump.sql.gz: true
+commands:
+  - gunzip -c -f --quiet /var/backups/dump.sql.gz > /srv/restore/.dump.sql.pyinfra-tmp && mv /srv/restore/.dump.sql.pyinfra-tmp /srv/restore/dump.sql || ( rm -f /srv/restore/.dump.sql.pyinfra-tmp ; exit 1 )

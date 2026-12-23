@@ -8,5 +8,4 @@ facts:
   files.File:
     path=/tmp/my app.conf.gz: true
 commands:
-  - gunzip -t '/tmp/my app.conf.gz'
-  - gunzip -c '/tmp/my app.conf.gz' > '/opt/app/my app.conf'
+  - gunzip -c '/tmp/my app.conf.gz' > '/opt/app/.my app.conf.pyinfra-tmp' && mv '/opt/app/.my app.conf.pyinfra-tmp' '/opt/app/my app.conf' || ( rm -f '/opt/app/.my app.conf.pyinfra-tmp' ; exit 1 )

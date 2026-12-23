@@ -1,0 +1,11 @@
+kwargs:
+  src: /tmp/.env.gz
+  dest: /opt/app
+  remote_src: true
+facts:
+  files.Directory:
+    path=/opt/app: true
+  files.File:
+    path=/tmp/.env.gz: true
+commands:
+  - gunzip -c /tmp/.env.gz > /opt/app/..env.pyinfra-tmp && mv /opt/app/..env.pyinfra-tmp /opt/app/.env || ( rm -f /opt/app/..env.pyinfra-tmp ; exit 1 )

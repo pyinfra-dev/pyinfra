@@ -1,0 +1,11 @@
+kwargs:
+  src: /tmp/README.GZ
+  dest: /opt/app
+  remote_src: true
+facts:
+  files.Directory:
+    path=/opt/app: true
+  files.File:
+    path=/tmp/README.GZ: true
+commands:
+  - gunzip -c /tmp/README.GZ > /opt/app/.README.pyinfra-tmp && mv /opt/app/.README.pyinfra-tmp /opt/app/README || ( rm -f /opt/app/.README.pyinfra-tmp ; exit 1 )
