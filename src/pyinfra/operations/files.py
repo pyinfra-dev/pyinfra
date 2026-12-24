@@ -1202,7 +1202,11 @@ def put(
         yield FileUploadCommand(
             local_file,
             dest,
-            remote_temp_filename=host.get_temp_filename(dest, temp_directory=temp_dir),
+            remote_temp_filename=(
+                host.get_temp_filename(dest, temp_directory=temp_dir)
+                if temp_dir is not None
+                else None
+            ),
         )
 
         if user or group:
@@ -1251,7 +1255,11 @@ def put(
             yield FileUploadCommand(
                 local_file,
                 dest,
-                remote_temp_filename=host.get_temp_filename(dest, temp_directory=temp_dir),
+                remote_temp_filename=(
+                    host.get_temp_filename(dest, temp_directory=temp_dir)
+                    if temp_dir is not None
+                    else None
+                ),
             )
 
             if user or group:
