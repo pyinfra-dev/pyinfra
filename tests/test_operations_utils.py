@@ -4,8 +4,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from pyinfra.context import ctx_host
+from pyinfra.facts.apt import AptPackageProvides, SimulateOperationWillChange
+from pyinfra.facts.deb import DebPackages
 from pyinfra.facts.server import Hostname, LinuxName
 from pyinfra.facts.util.packages import PackageInfo, PackageStatus
+from pyinfra.operations import apt
 from pyinfra.operations.util import all_fact, any_fact
 from pyinfra.operations.util.docker import parse_image_reference, parse_registry
 from pyinfra.operations.util.files import (
@@ -654,3 +657,55 @@ class TestEnsurePackagesDualFormat(TestCase):
         )
         assert commands == []
         host.noop.assert_called_once_with("package kernel is installed (5.10.0-26,6.1.0-13)")
+
+
+class TestAptPackagesOrdering(TestCase):
+    """
+    Commands are executed as the operation yields them, so ``apt.packages`` must read the
+    facts again after ``update`` and ``upgrade`` have run, or it misses what they changed.
+    Static fixtures can't change a fact part way through, hence these tests.
+    """
+
+    def _make_host(self, installed, provides):
+        def get_fact(fact_cls, *args, **kwargs):
+            if fact_cls is DebPackages:
+                return installed
+            if fact_cls is AptPackageProvides:
+                return provides
+            if fact_cls is SimulateOperationWillChange:
+                return {}
+            raise AssertionError(f"unexpected fact: {fact_cls}")
+
+        host = MagicMock()
+        host.get_fact.side_effect = get_fact
+        return host
+
+    def test_installed_packages_are_read_after_upgrade(self):
+        installed = {"foo": ["1.0"]}
+
+        with ctx_host.use(self._make_host(installed, [])):
+            commands = apt.packages._inner(packages=["foo=1.0"], update=True, upgrade=True)
+
+            assert next(commands) == "apt-get update"
+            assert "upgrade" in str(next(commands))
+
+            # The upgrade moves foo past the requested version
+            installed["foo"] = ["2.0"]
+
+            remaining = [str(command) for command in commands]
+
+        assert len(remaining) == 1
+        assert remaining[0].endswith("install foo=1.0")
+
+    def test_package_providers_are_read_after_update(self):
+        provides: list[list[str]] = []
+
+        with ctx_host.use(self._make_host({"foo-impl": ["1.0"]}, provides)):
+            commands = apt.packages._inner(packages=["foo"], update=True)
+
+            assert next(commands) == "apt-get update"
+
+            # The updated lists show that an installed package already provides foo
+            provides.append(["foo-impl", "1.0"])
+
+            assert list(commands) == []

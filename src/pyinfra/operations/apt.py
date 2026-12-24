@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import io
 import re
+from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
@@ -615,7 +616,7 @@ def packages(
     + packages: list of packages to ensure
     + present: whether the packages should be installed
     + latest: whether to upgrade packages without a specified version
-    + update: run ``apt update`` before installing packages
+    + update: run ``apt update`` before installing packages, see below
     + cache_time: when used with ``update``, cache for this many seconds
     + upgrade: run ``apt upgrade`` before installing packages
     + force: whether to force package installs by passing `--force-yes` to apt
@@ -630,6 +631,13 @@ def packages(
 
     Versions:
         Package versions can be pinned like apt: ``<pkg>=<version>``
+
+    Update:
+        When ``packages`` are given, ``update`` only runs ``apt update`` if a package needs
+        installing, or if ``latest`` or ``upgrade`` are set, since those need up to date lists
+        to tell whether anything can be upgraded. Without ``packages`` it always updates.
+        To always refresh the package lists, for example for later operations, use
+        ``apt.update``.
 
     Cache time:
         When ``cache_time`` is set the ``/var/lib/apt/periodic/update-success-stamp`` file
@@ -662,12 +670,6 @@ def packages(
         )
     """
 
-    if update:
-        yield from _update._inner(cache_time=cache_time, wait_for_lock=wait_for_lock)
-
-    if upgrade:
-        yield from _upgrade._inner(wait_for_lock=wait_for_lock)
-
     install_command_args = ["install"]
     if no_recommends is True:
         install_command_args.append("--no-install-recommends")
@@ -685,37 +687,55 @@ def packages(
 
     uninstall_command = " ".join(uninstall_command_args)
 
-    current_packages = host.get_fact(DebPackages)
+    def ensure() -> Iterator[str]:
+        current_packages = host.get_fact(DebPackages)
 
-    def expand_package(package: str) -> list[str | list[str]]:
-        # An installed package is matched by name, so skip the provider lookup
-        if package in current_packages:
-            return [package]
-        # "Reverse Provides:" lists only other packages, so check the name itself too
-        return [package, *host.get_fact(AptPackageProvides, package=package)]
+        def expand_package(package: str) -> list[str | list[str]]:
+            # An installed package is matched by name, so skip the provider lookup
+            if package in current_packages:
+                return [package]
+            # "Reverse Provides:" lists only other packages, so check the name itself too
+            return [package, *host.get_fact(AptPackageProvides, package=package)]
 
-    # Compare/ensure packages are present/not
-    yield from ensure_packages(
-        host,
-        packages,
-        current_packages,
-        present,
-        install_command=noninteractive_apt(
-            install_command, force=force, wait_for_lock=wait_for_lock
-        ),
-        uninstall_command=noninteractive_apt(
-            uninstall_command, force=force, wait_for_lock=wait_for_lock
-        ),
-        upgrade_command=noninteractive_apt(
-            install_command, force=force, wait_for_lock=wait_for_lock
-        ),
-        version_join="=",
-        latest=latest,
-        # apt-get remove does nothing for a name that is only provided, so
-        # removals match the name alone
-        expand_package_fact=expand_package if present else None,
-        expand_match_any=True,
-    )
+        # Compare/ensure packages are present/not
+        return ensure_packages(
+            host,
+            packages,
+            current_packages,
+            present,
+            install_command=noninteractive_apt(
+                install_command, force=force, wait_for_lock=wait_for_lock
+            ),
+            uninstall_command=noninteractive_apt(
+                uninstall_command, force=force, wait_for_lock=wait_for_lock
+            ),
+            upgrade_command=noninteractive_apt(
+                install_command, force=force, wait_for_lock=wait_for_lock
+            ),
+            version_join="=",
+            latest=latest,
+            # apt-get remove does nothing for a name that is only provided, so
+            # removals match the name alone
+            expand_package_fact=expand_package if present else None,
+            expand_match_any=True,
+        )
+
+    # Without latest/upgrade, updating the lists only matters when something is about to
+    # be installed, so skip it otherwise
+    if update and packages and not latest and not upgrade:
+        commands = list(ensure())
+        if not present or not commands:
+            yield from commands
+            return
+
+    if update:
+        yield from _update._inner(cache_time=cache_time, wait_for_lock=wait_for_lock)
+
+    if upgrade:
+        yield from _upgrade._inner(wait_for_lock=wait_for_lock)
+
+    # Reads the facts (again), as the update and upgrade can change them
+    yield from ensure()
 
 
 @operation()
