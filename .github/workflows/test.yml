@@ -9,6 +9,11 @@ on:
       - 0.x
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Only cancel superseded PR runs: branch pushes should always produce a full result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Linting
   #
@@ -58,6 +63,7 @@ jobs:
       - type-check
       - spell-check
     strategy:
+      fail-fast: false
       matrix:
         os: [blacksmith-6vcpu-macos-26, blacksmith-4vcpu-windows-2025, windows-2022, blacksmith-4vcpu-ubuntu-2404, blacksmith-4vcpu-ubuntu-2204]
         # Test every OS vs. the default Python version (the newest stable release), and only one for
@@ -95,6 +101,7 @@ jobs:
       - type-check
       - spell-check
     strategy:
+      fail-fast: false
       matrix:
         os: [blacksmith-4vcpu-ubuntu-2204, blacksmith-4vcpu-ubuntu-2404]
         test-name: [local, ssh, docker, podman]
