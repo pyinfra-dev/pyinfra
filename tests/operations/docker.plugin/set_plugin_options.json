@@ -14,10 +14,7 @@
                     "Enabled": true,
                     "Id": "1234567890abcdef",
                     "Settings": {
-                        "Env": {
-                            "MY_VAR1": "value1",
-                            "MY_VAR2": "value2"
-                        }
+                        "Env": ["MY_VAR1=value1", "MY_VAR2=value2"]
                     }
                 }
             ]

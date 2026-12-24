@@ -1,0 +1,15 @@
+{
+    "kwargs": {
+        "container": "nginx",
+        "image": "nginx:alpine",
+        "present": false,
+        "start": true
+    },
+    "facts": {
+        "docker.DockerContainer": {
+            "object_id=nginx": []
+        }
+    },
+    "commands": [],
+    "noop_description": "Container 'nginx' is not present."
+}

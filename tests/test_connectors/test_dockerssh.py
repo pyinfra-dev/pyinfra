@@ -131,6 +131,7 @@ class TestDockerSSHConnector(TestCase):
         host = inventory.get_host("@dockerssh/somehost:not-an-image")
         host.connect()
         assert host.data.docker_container_id == "abc"
+        host.disconnect()
 
     def test_connect_all_error(self):
         inventory = make_inventory(hosts=("@dockerssh/somehost:a-broken-image",))
@@ -329,6 +330,7 @@ class TestPodmanSSHConnector(TestCase):
         host = inventory.get_host("@podmanssh/somehost:not-an-image")
         host.connect()
         assert host.data.docker_container_id == "abc"
+        host.disconnect()
 
     def test_connect_all_error(self):
         inventory = make_inventory(hosts=("@podmanssh/somehost:a-broken-image",))
