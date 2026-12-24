@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import dataclasses
 import enum
+import inspect
 import json
 from datetime import datetime
 from importlib import import_module
@@ -133,8 +134,14 @@ def json_encode(obj):
     if isinstance(obj, bytes):
         return obj.decode()
 
-    if hasattr(obj, "to_json"):
+    # Skip classes where to_json is an instance method, it can't be called on the class
+    if hasattr(obj, "to_json") and not (
+        isinstance(obj, type) and inspect.isfunction(inspect.getattr_static(obj, "to_json"))
+    ):
         return obj.to_json()
+
+    if isinstance(obj, type):
+        return f"Class: {obj.__name__}"
 
     if isinstance(obj, enum.Enum):
         return obj.value
@@ -142,7 +149,8 @@ def json_encode(obj):
     if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
         return dataclasses.asdict(obj)
 
-    raise TypeError(f"Cannot serialize: {type(obj)} ({obj})")
+    # Show unknown objects rather than failing the whole output over one value
+    return repr(obj)
 
 
 def parse_cli_arg(arg):
