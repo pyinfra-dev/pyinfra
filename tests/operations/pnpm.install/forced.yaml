@@ -1,0 +1,8 @@
+args: [/opt/app]
+kwargs:
+  force: true
+facts:
+  pnpm.PnpmModulesUpToDate:
+    directory=/opt/app: true
+commands:
+  - cd /opt/app && pnpm install --force
