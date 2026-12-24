@@ -14,6 +14,8 @@ fi
 
 echo "# Releasing pyinfra v${VERSION} (branch ${BRANCH})"
 
+uv run python scripts/release_notes.py "v${VERSION}" > /dev/null
+
 echo "# Running tests..."
 uv run pytest
 
@@ -21,14 +23,4 @@ echo "# Git tag & push..."
 git tag -a "v$VERSION" -m "v$VERSION"
 git push --atomic origin "${BRANCH}" "v$VERSION"
 
-echo "Clear existing build/dist..."
-rm -rf build/* dist/*
-echo "Build source and wheel packages..."
-uv build
-echo "Publishing to PyPI..."
-uv publish
-
-echo "Making GitHub release..."
-uv run python scripts/make_github_release.py
-
-echo "# All done!"
+echo "# Tag pushed, the Release workflow publishes to PyPI and GitHub"
