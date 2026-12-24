@@ -13,6 +13,6 @@
         }
     },
     "commands": [
-        "uv python uninstall --no-progress --managed-python  3.10.19"
+        "uv python uninstall --no-progress --managed-python  cpython@3.10.19"
     ]
 }
