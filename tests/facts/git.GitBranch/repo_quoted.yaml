@@ -1,7 +1,7 @@
 arg:
   repo: "/srv/my repo; $(touch /tmp/pwned)"
-command: "! test -d '/srv/my repo; $(touch /tmp/pwned)' || (cd '/srv/my repo; $(touch /tmp/pwned)' && git describe --all)"
+command: "! test -d '/srv/my repo; $(touch /tmp/pwned)' || (cd '/srv/my repo; $(touch /tmp/pwned)' && (git symbolic-ref -q HEAD || git describe --all))"
 requires_command: git
 output:
-  - heads/main
+  - refs/heads/main
 fact: main
