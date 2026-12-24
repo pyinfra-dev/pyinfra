@@ -1,0 +1,10 @@
+# Without update_only_if_needed the lists are always updated.
+args:
+  - git
+kwargs:
+  update: true
+facts:
+  deb.DebPackages:
+    git: ["1.0"]
+commands:
+  - apt-get update
