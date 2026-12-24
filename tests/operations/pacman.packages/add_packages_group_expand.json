@@ -7,6 +7,6 @@
         "pacman.PacmanPackages": {}
     },
     "commands": [
-        "pacman --noconfirm -S xorg-fonts"
+        "pacman --noconfirm --noprogressbar -S xorg-fonts"
     ]
 }

@@ -1,0 +1,14 @@
+facts:
+  pacman.PacmanPackages:
+    ncurses:
+      name: ncurses
+      installed_versions: ["6.1-6"]
+      available_version: null
+      status: installed
+    nettle:
+      name: nettle
+      installed_versions: ["3.5.1-1"]
+      available_version: 3.5.2-1
+      status: upgradeable
+commands:
+  - pacman --noconfirm --noprogressbar -Su

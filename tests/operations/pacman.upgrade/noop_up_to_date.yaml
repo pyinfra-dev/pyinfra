@@ -1,0 +1,9 @@
+facts:
+  pacman.PacmanPackages:
+    cronie:
+      name: cronie
+      installed_versions: ['1.7.2-2']
+      available_version: null
+      status: installed
+commands: []
+noop_description: all packages are up to date

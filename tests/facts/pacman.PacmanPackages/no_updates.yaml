@@ -1,0 +1,11 @@
+command: LC_ALL=C pacman -Q --color never && echo __pyinfra_separator__ && LC_ALL=C pacman -Su --noconfirm --color never --print --print-format '%n %v'
+requires_command: pacman
+output: |
+  lz4 1:1.9.2-1
+  __pyinfra_separator__
+fact:
+  lz4:
+    name: lz4
+    installed_versions: ["1:1.9.2-1"]
+    available_version: null
+    status: installed
