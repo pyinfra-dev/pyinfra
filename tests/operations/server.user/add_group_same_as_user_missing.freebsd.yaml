@@ -1,0 +1,13 @@
+args: [someuser]
+kwargs:
+  group: someuser
+facts:
+  server.Os: FreeBSD
+  server.Users: {}
+  server.Groups: []
+  files.Directory:
+    path=/home/someuser: null
+commands:
+  - pw useradd -n someuser -d /home/someuser
+  - mkdir -p /home/someuser
+  - chown someuser:someuser /home/someuser
