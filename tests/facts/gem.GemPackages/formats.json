@@ -1,0 +1,48 @@
+{
+    "command": "gem list --local",
+    "requires_command": "gem",
+    "output": [
+        "*** LOCAL GEMS ***",
+        "",
+        "bigdecimal (default: 3.1.1)",
+        "bundler (default: 2.4.1, 2.3.0)",
+        "nokogiri (1.15.4 x86_64-linux)",
+        "json (2.6.3, 2.6.1)",
+        "net-http (default: 0.3.2)",
+        "pydash (3.48)",
+        "rake (13.0.6)",
+        "sorbet-runtime (0.5.1 arm64-darwin)",
+        "thing.rb (1.0.0.pre1)"
+    ],
+    "fact": {
+        "bigdecimal": [
+            "3.1.1"
+        ],
+        "bundler": [
+            "2.3.0",
+            "2.4.1"
+        ],
+        "nokogiri": [
+            "1.15.4"
+        ],
+        "json": [
+            "2.6.1",
+            "2.6.3"
+        ],
+        "net-http": [
+            "0.3.2"
+        ],
+        "pydash": [
+            "3.48"
+        ],
+        "rake": [
+            "13.0.6"
+        ],
+        "sorbet-runtime": [
+            "0.5.1"
+        ],
+        "thing.rb": [
+            "1.0.0.pre1"
+        ]
+    }
+}
