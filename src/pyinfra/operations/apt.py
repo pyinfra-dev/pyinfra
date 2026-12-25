@@ -608,6 +608,7 @@ def packages(
     extra_install_args: str | None = None,
     extra_uninstall_args: str | None = None,
     wait_for_lock: bool | int = False,
+    only_upgrade: bool = False,
 ):
     """
     Install/remove/update packages & update apt.
@@ -615,6 +616,8 @@ def packages(
     + packages: list of packages to ensure
     + present: whether the packages should be installed
     + latest: whether to upgrade packages without a specified version
+    + only_upgrade: with ``present=True``, skip missing packages and upgrade installed packages
+      (implies ``latest=True`` for packages without a version)
     + update: run ``apt update`` before installing packages
     + cache_time: when used with ``update``, cache for this many seconds
     + upgrade: run ``apt upgrade`` before installing packages
@@ -669,6 +672,8 @@ def packages(
         yield from _upgrade._inner(wait_for_lock=wait_for_lock)
 
     install_command_args = ["install"]
+    if present and only_upgrade:
+        install_command_args.append("--only-upgrade")
     if no_recommends is True:
         install_command_args.append("--no-install-recommends")
     if allow_downgrades:
@@ -686,6 +691,20 @@ def packages(
     uninstall_command = " ".join(uninstall_command_args)
 
     current_packages = host.get_fact(DebPackages)
+
+    if present and only_upgrade and packages is not None:
+        requested = [packages] if isinstance(packages, str) else packages
+        packages = []
+        for spec in requested:
+            name, _, version = spec.partition("=")
+            base_name = re.split(r"[:/]", name, maxsplit=1)[0]
+            if base_name not in current_packages:
+                host.noop(f"package {spec} is not installed")
+            elif name == base_name and version in current_packages[name]:
+                host.noop(f"package {name} is installed ({version})")
+            else:
+                packages.append(spec)
+        latest = True
 
     def expand_package(package: str) -> list[str | list[str]]:
         # An installed package is matched by name, so skip the provider lookup
