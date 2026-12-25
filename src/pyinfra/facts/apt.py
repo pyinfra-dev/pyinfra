@@ -447,6 +447,8 @@ class AptPackageProvides(FactBase):
         [
             ["package_name", "version"],
         ]
+
+    Returns an empty list for a pattern that matches more than one package (eg ``hello*``).
     """
 
     default = list
@@ -463,9 +465,17 @@ class AptPackageProvides(FactBase):
     def process(self, output: list[str]) -> list[list[str]]:
         packages: list[list[str]] = []
         in_reverse_provides = False
+        seen_package = False
 
         for line in output:
             line = line.strip()
+            if line.startswith("Package: "):
+                if seen_package:
+                    # A pattern matched several packages, and a provider of one of them
+                    # does not provide the others
+                    return []
+                seen_package = True
+                continue
             if line == "Reverse Provides:":
                 in_reverse_provides = True
                 continue
