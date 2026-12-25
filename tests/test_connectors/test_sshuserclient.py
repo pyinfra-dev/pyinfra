@@ -772,7 +772,9 @@ class TestSSHUserConfig(TestCase):
 
 
 @pytest.fixture
-def _clear_ssh_config_cache():
+def _clear_ssh_config_cache(monkeypatch):
+    # Prevent disk-key tests from contacting a live developer SSH agent.
+    monkeypatch.delenv("SSH_AUTH_SOCK", raising=False)
     get_ssh_config.cache = {}
     yield
     get_ssh_config.cache = {}
@@ -906,6 +908,509 @@ def test_parse_config_encrypted_identityfile_wrong_passphrase_falls_through(
 
     assert "pkey" not in cfg
     assert cfg["key_filename"] == [str(ssh_encrypted_key["key"])]
+
+
+def _make_agent_key(pub_blob: bytes, agent: MagicMock | None = None):
+    from paramiko.agent import AgentKey
+
+    return AgentKey(agent or MagicMock(), pub_blob)
+
+
+def _encrypted_key_pub_blob(ssh_encrypted_key) -> bytes:
+    pub_path = Path(f"{ssh_encrypted_key['key']}.pub")
+    return b64decode(pub_path.read_text(encoding="utf-8").split()[1])
+
+
+def test_parse_config_encrypted_identityfile_uses_matching_agent_key_without_prompt(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    # Regression for #2066: when ssh-agent already has the encrypted IdentityFile
+    # unlocked, parse_config must select that exact AgentKey without prompting.
+    other_blob = ECDSAKey.generate().asbytes()
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+
+    fake_agent = MagicMock()
+    other_key = _make_agent_key(other_blob, fake_agent)
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (other_key, target_key)
+
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+    )
+
+    client = SSHClient()
+    with (
+        patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent),
+        patch("pyinfra.connectors.ssh_util.getpass") as fake_getpass,
+        patch("pyinfra.is_cli", True),
+    ):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    fake_getpass.assert_not_called()
+    assert cfg["pkey"] is target_key
+    assert "key_filename" not in cfg
+    # Agent stays open for signing until connect() completes.
+    fake_agent.close.assert_not_called()
+
+
+def test_parse_config_encrypted_identityfile_without_pub_uses_agent_via_openssh_header(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    # Even when <key>.pub is absent, the unencrypted public key blob in the
+    # OpenSSH private key header lets us match the agent key without prompting.
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    key_copy = tmp_path / "no_sidecar_key"
+    key_copy.write_bytes(ssh_encrypted_key["key"].read_bytes())
+    assert not Path(f"{key_copy}.pub").exists()
+
+    fake_agent = MagicMock()
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (target_key,)
+
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(config_path, host="myhost", IdentityFile=str(key_copy))
+
+    client = SSHClient()
+    with (
+        patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent),
+        patch("pyinfra.connectors.ssh_util.getpass") as fake_getpass,
+        patch("pyinfra.is_cli", True),
+    ):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    fake_getpass.assert_not_called()
+    assert cfg["pkey"] is target_key
+    assert "key_filename" not in cfg
+
+
+def test_parse_config_pub_identityfile_uses_matching_agent_key(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    pub_file = Path(f"{ssh_encrypted_key['key']}.pub")
+
+    fake_agent = MagicMock()
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (target_key,)
+
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(config_path, host="myhost", IdentityFile=str(pub_file))
+
+    client = SSHClient()
+    with patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    assert cfg["pkey"] is target_key
+    assert "key_filename" not in cfg
+
+
+def test_parse_config_agent_key_attaches_adjacent_certificate(
+    ssh_ca_keypair, tmp_path, _clear_ssh_config_cache
+):
+    pub_blob = Ed25519Key(filename=str(ssh_ca_keypair["user_key"])).asbytes()
+    fake_agent = MagicMock()
+    agent_key = _make_agent_key(pub_blob, fake_agent)
+    fake_agent.get_keys.return_value = (agent_key,)
+
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_ca_keypair["user_key"]),
+    )
+
+    client = SSHClient()
+    with patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    assert cfg["pkey"] is agent_key
+    assert agent_key.public_blob is not None
+    assert agent_key.public_blob.key_type == CERT_KEY_TYPE
+
+
+def test_parse_config_respects_allow_agent_false_and_identityagent_none(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    fake_agent = MagicMock()
+    fake_agent.get_keys.return_value = (_make_agent_key(target_blob, fake_agent),)
+
+    # 1. allow_agent=False skips the agent and prompts for passphrase in CLI mode.
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+    )
+    client = SSHClient()
+    with (
+        patch(
+            "pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent
+        ) as agent_cls,
+        patch(
+            "pyinfra.connectors.ssh_util.getpass",
+            return_value=ssh_encrypted_key["passphrase"],
+        ) as fake_getpass,
+        patch("pyinfra.is_cli", True),
+    ):
+        _, cfg, *_ = client.parse_config(
+            "myhost",
+            {"allow_agent": False},
+            ssh_config_file=str(config_path),
+        )
+    agent_cls.assert_not_called()
+    fake_getpass.assert_called_once()
+    assert isinstance(cfg["pkey"], PKey)
+
+    # 2. IdentityAgent none in ssh_config also skips the agent.
+    config_none = tmp_path / "ssh_config_none"
+    _write_ssh_config(
+        config_none,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+        IdentityAgent="none",
+    )
+    with (
+        patch(
+            "pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent
+        ) as agent_cls,
+        patch(
+            "pyinfra.connectors.ssh_util.getpass",
+            return_value=ssh_encrypted_key["passphrase"],
+        ) as fake_getpass,
+        patch("pyinfra.is_cli", True),
+    ):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_none))
+    agent_cls.assert_not_called()
+    fake_getpass.assert_called_once()
+    assert isinstance(cfg["pkey"], PKey)
+
+
+def test_parse_config_identityagent_socket_used_and_restored_for_lookup(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    seen_socks: list[str | None] = []
+    fake_agent = MagicMock()
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (target_key,)
+
+    def _agent_factory():
+        seen_socks.append(os.environ.get("SSH_AUTH_SOCK"))
+        return fake_agent
+
+    custom_sock = str(tmp_path / "custom-agent.sock")
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+        IdentityAgent=custom_sock,
+    )
+
+    client = SSHClient()
+    with (
+        patch.dict(os.environ, {"SSH_AUTH_SOCK": "/orig/agent.sock"}),
+        patch("pyinfra.connectors.sshuserclient.client.Agent", side_effect=_agent_factory),
+    ):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+        assert os.environ.get("SSH_AUTH_SOCK") == "/orig/agent.sock"
+
+    assert seen_socks == [custom_sock]
+    assert cfg["pkey"] is target_key
+
+
+def test_parse_config_unmatched_agent_closes_agent_and_falls_back_to_disk(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    other_blob = ECDSAKey.generate().asbytes()
+    fake_agent = MagicMock()
+    fake_agent.get_keys.return_value = (_make_agent_key(other_blob, fake_agent),)
+
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+    )
+
+    client = SSHClient()
+    with (
+        patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent),
+        patch(
+            "pyinfra.connectors.ssh_util.getpass",
+            return_value=ssh_encrypted_key["passphrase"],
+        ) as fake_getpass,
+        patch("pyinfra.is_cli", True),
+    ):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    fake_agent.close.assert_called_once()
+    fake_getpass.assert_called_once()
+    assert isinstance(cfg["pkey"], PKey)
+
+
+def test_connect_closes_identity_agent_connection_after_handshake(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    fake_agent = MagicMock()
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (target_key,)
+
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+    )
+
+    client = SSHClient()
+    with (
+        patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent),
+        patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect") as mock_connect,
+    ):
+        client.connect("myhost", _pyinfra_ssh_config_file=str(config_path))
+
+    assert mock_connect.call_args.kwargs["pkey"] is target_key
+    fake_agent.close.assert_called_once()
+
+
+def test_parse_config_agent_key_ignores_malformed_and_incompatible_certificates(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    ecdsa_key = ECDSAKey.generate()
+    incompatible_cert = tmp_path / "incompatible-cert.pub"
+    incompatible_cert.write_text(
+        f"{ecdsa_key.get_name()} {ecdsa_key.get_base64()} wrong-type\n",
+        encoding="utf-8",
+    )
+
+    bad_b64_cert = tmp_path / "bad-b64-cert.pub"
+    bad_b64_cert.write_text(
+        f"{CERT_KEY_TYPE} !!!not-base64!!!\n",
+        encoding="utf-8",
+    )
+
+    malformed_cert = tmp_path / "malformed-cert.pub"
+    malformed_cert.write_text("not-enough-fields\n", encoding="utf-8")
+
+    for idx, cert_path in enumerate((malformed_cert, bad_b64_cert, incompatible_cert)):
+        fake_agent = MagicMock()
+        target_key = _make_agent_key(target_blob, fake_agent)
+        fake_agent.get_keys.return_value = (target_key,)
+
+        config_path = tmp_path / f"ssh_config_bad_cert_{idx}"
+        _write_ssh_config(
+            config_path,
+            host="myhost",
+            IdentityFile=str(ssh_encrypted_key["key"]),
+            CertificateFile=str(cert_path),
+        )
+
+        client = SSHClient()
+        with patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent):
+            _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+        assert cfg["pkey"] is target_key
+        assert target_key.public_blob is None
+        assert "key_filename" not in cfg
+
+
+def test_parse_config_agent_key_ignores_malformed_implicit_certificate(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    key_copy = tmp_path / "agent_bad_implicit_key"
+    key_copy.write_bytes(ssh_encrypted_key["key"].read_bytes())
+    (tmp_path / "agent_bad_implicit_key-cert.pub").write_bytes(b"\xff\xfe\x00\x01")
+
+    fake_agent = MagicMock()
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (target_key,)
+
+    config_path = tmp_path / "ssh_config_bad_implicit"
+    _write_ssh_config(config_path, host="myhost", IdentityFile=str(key_copy))
+
+    client = SSHClient()
+    with patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    assert cfg["pkey"] is target_key
+    assert target_key.public_blob is None
+    assert "key_filename" not in cfg
+
+
+def test_parse_config_disk_identity_ignores_malformed_and_incompatible_certificates(
+    ssh_ca_keypair, tmp_path, _clear_ssh_config_cache
+):
+    # Unencrypted key on disk with a malformed or incompatible cert must not
+    # abort parse_config with an unhandled ValueError.
+    bare_key = tmp_path / "disk_ed25519"
+    bare_key.write_bytes(ssh_ca_keypair["user_key"].read_bytes())
+    (tmp_path / "disk_ed25519-cert.pub").write_text("malformed-cert\n", encoding="utf-8")
+
+    config_implicit = tmp_path / "ssh_config_disk_bad_implicit"
+    _write_ssh_config(config_implicit, host="myhost", IdentityFile=str(bare_key))
+
+    client = SSHClient()
+    _, cfg, *_ = client.parse_config(
+        "myhost",
+        {"allow_agent": False},
+        ssh_config_file=str(config_implicit),
+    )
+    assert "pkey" not in cfg
+    assert cfg["key_filename"] == [str(bare_key)]
+
+    ecdsa_key = ECDSAKey.generate()
+    incompatible_cert = tmp_path / "disk_incompatible-cert.pub"
+    incompatible_cert.write_text(
+        f"{ecdsa_key.get_name()} {ecdsa_key.get_base64()} wrong-type\n",
+        encoding="utf-8",
+    )
+    config_explicit = tmp_path / "ssh_config_disk_incompat"
+    _write_ssh_config(
+        config_explicit,
+        host="myhost",
+        IdentityFile=str(bare_key),
+        CertificateFile=str(incompatible_cert),
+    )
+
+    _, cfg, *_ = client.parse_config(
+        "myhost",
+        {"allow_agent": False},
+        ssh_config_file=str(config_explicit),
+    )
+    assert "pkey" not in cfg
+    assert cfg["key_filename"] == [str(bare_key)]
+
+
+def test_parse_config_truncated_openssh_key_skips_agent_lookup(tmp_path, _clear_ssh_config_cache):
+    from base64 import b64encode
+
+    from paramiko.message import Message
+
+    msg = Message()
+    msg.add_string("none")
+    msg.add_string("none")
+    msg.add_string("")
+    msg.add_int(1)
+    # Truncated before the public key blob string.
+    raw = b"openssh-key-v1\x00" + msg.asbytes()
+    trunc_key = tmp_path / "truncated_openssh_key"
+    trunc_key.write_text(
+        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+        + b64encode(raw).decode("ascii")
+        + "\n-----END OPENSSH PRIVATE KEY-----\n",
+        encoding="utf-8",
+    )
+
+    config_path = tmp_path / "ssh_config_trunc"
+    _write_ssh_config(config_path, host="myhost", IdentityFile=str(trunc_key))
+
+    client = SSHClient()
+    with patch("pyinfra.connectors.sshuserclient.client.Agent") as agent_cls:
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    agent_cls.assert_not_called()
+    assert "pkey" not in cfg
+    assert cfg["key_filename"] == [str(trunc_key)]
+
+
+def test_parse_config_does_not_leak_identity_agent_conn_if_proxyjump_fails(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    fake_agent = MagicMock()
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (target_key,)
+
+    config_path = tmp_path / "ssh_config_proxyjump_fail"
+    config_path.write_text(
+        f"Host bastion\n"
+        f"    HostName 127.0.0.1\n"
+        f"Host myhost\n"
+        f"    IdentityFile {ssh_encrypted_key['key']}\n"
+        f"    ProxyJump bastion\n",
+        encoding="utf-8",
+    )
+
+    client = SSHClient()
+    with (
+        patch(
+            "pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent
+        ) as agent_cls,
+        patch.object(SSHClient, "connect", side_effect=SSHException("bastion unreachable")),
+    ):
+        with pytest.raises(SSHException, match="bastion unreachable"):
+            client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    agent_cls.assert_not_called()
+    assert client._identity_agent_conn is None
+
+
+def test_connect_closes_identity_agent_connection_on_handshake_error(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    fake_agent = MagicMock()
+    target_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (target_key,)
+
+    config_path = tmp_path / "ssh_config_connect_error"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+    )
+
+    client = SSHClient()
+    with (
+        patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent),
+        patch(
+            "pyinfra.connectors.sshuserclient.client.ParamikoClient.connect",
+            side_effect=SSHException("handshake failed"),
+        ),
+    ):
+        with pytest.raises(SSHException, match="handshake failed"):
+            client.connect("myhost", _pyinfra_ssh_config_file=str(config_path))
+
+    fake_agent.close.assert_called_once()
+    assert client._identity_agent_conn is None
+
+
+def test_find_matching_agent_key_prefers_exact_blob_match(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    target_blob = _encrypted_key_pub_blob(ssh_encrypted_key)
+    fake_agent = MagicMock()
+    # Simulate a cert-wrapped AgentKey whose asbytes() equals target_blob but
+    # whose wire blob differs, listed before the plain key with exact blob match.
+    cert_like_key = MagicMock()
+    cert_like_key.blob = b"cert-wire-blob"
+    cert_like_key.asbytes.return_value = target_blob
+    plain_key = _make_agent_key(target_blob, fake_agent)
+    fake_agent.get_keys.return_value = (cert_like_key, plain_key)
+
+    config_path = tmp_path / "ssh_config_exact_blob"
+    _write_ssh_config(
+        config_path,
+        host="myhost",
+        IdentityFile=str(ssh_encrypted_key["key"]),
+    )
+
+    client = SSHClient()
+    with patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=fake_agent):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    assert cfg["pkey"] is plain_key
+    client.close()
+    fake_agent.close.assert_called_once()
+    assert client._identity_agent_conn is None
 
 
 def test_ssh_config_same_file_included_by_multiple_hosts(tmp_path):
