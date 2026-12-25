@@ -167,7 +167,7 @@ def key(
         return
 
     # Resolve destination path under /etc/apt/keyrings/
-    if dest and not dest.startswith("/"):
+    if dest and not str(dest).startswith("/"):
         dest = f"/etc/apt/keyrings/{dest}"
     elif not dest:
         if src:
@@ -674,8 +674,6 @@ def packages(
     if allow_downgrades:
         install_command_args.append("--allow-downgrades")
 
-    upgrade_command = " ".join(install_command_args)
-
     if extra_install_args:
         install_command_args.append(extra_install_args)
 
@@ -709,7 +707,7 @@ def packages(
             uninstall_command, force=force, wait_for_lock=wait_for_lock
         ),
         upgrade_command=noninteractive_apt(
-            upgrade_command, force=force, wait_for_lock=wait_for_lock
+            install_command, force=force, wait_for_lock=wait_for_lock
         ),
         version_join="=",
         latest=latest,

@@ -154,8 +154,8 @@ def packages(
     + latest: whether to upgrade packages without a specified version
     + update: run ``yum update`` before installing packages
     + clean: run ``yum clean all`` before installing packages
-    + nobest: add the no best option to install
-    + extra_install_args: additional arguments to the yum install command
+    + nobest: add the no best option to install and update
+    + extra_install_args: additional arguments to the yum install and update commands
     + extra_uninstall_args: additional arguments to the yum uninstall command
 
     Versions:
@@ -186,13 +186,16 @@ def packages(
     if update:
         yield from _update()
 
-    install_command = ["yum", "install", "-y"]
+    install_options: list[str] = []
 
     if nobest:
-        install_command.append("--nobest")
+        install_options.append("--nobest")
 
     if extra_install_args:
-        install_command.append(extra_install_args)
+        install_options.append(extra_install_args)
+
+    install_command = ["yum", "install", "-y", *install_options]
+    upgrade_command = ["yum", "update", "-y", *install_options]
 
     uninstall_command = ["yum", "remove", "-y"]
 
@@ -206,7 +209,7 @@ def packages(
         present,
         install_command=" ".join(install_command),
         uninstall_command=" ".join(uninstall_command),
-        upgrade_command="yum update -y",
+        upgrade_command=" ".join(upgrade_command),
         version_join="=",
         latest=latest,
         expand_package_fact=lambda package: host.get_fact(RpmPackageProvides, package=package),

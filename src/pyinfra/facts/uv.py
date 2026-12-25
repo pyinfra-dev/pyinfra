@@ -12,6 +12,7 @@ See https://docs.astral.sh/uv/ for details of ``uv``
 """
 
 import json
+import re
 from collections.abc import Iterable
 from operator import itemgetter
 from typing import cast
@@ -27,6 +28,85 @@ from pyinfra.facts.util.python import parse_python_version
 UV_CMD = "uv"
 MANAGED_PYTHON = "--managed-python"
 ONLY_INSTALLED = "--only-installed"
+UV_VERSION_MATCHER = re.compile(r"^uv\s+(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?:\s|$)")
+UV_SUPPORTED_SHELLS = ("bash", "csh", "fish", "ksh", "zsh")
+
+_UV_SHELL_CHECK_AWK = " ".join(
+    line.strip()
+    for line in r"""
+        BEGIN { dq=sprintf("%c",34); sq=sprintf("%c",39) }
+        function trim(s) { sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
+        function first_token(s, q, rest, pos) {
+            s=trim(s);
+            if (s=="") return "";
+            q=substr(s,1,1);
+            if (q==dq || q==sq) {
+                rest=substr(s,2);
+                pos=index(rest,q);
+                if (pos==0) return "";
+                return substr(rest,1,pos-1)
+            }
+            sub(/[[:space:];&#].*$/, "", s);
+            return s
+        }
+        function normalize(p) {
+            if (p=="~" || substr(p,1,2)=="~/") return home substr(p,2);
+            if (p=="$HOME" || substr(p,1,6)=="$HOME/") return home substr(p,6);
+            if (p=="${HOME}" || substr(p,1,8)=="${HOME}/") return home substr(p,8);
+            return p
+        }
+        function path_matches(v, p, n) {
+            n=length(v);
+            if (n>8 && substr(v,n-7)==":${PATH}") p=substr(v,1,n-8);
+            else if (n>6 && substr(v,n-5)==":$PATH") p=substr(v,1,n-6);
+            else return 0;
+            return normalize(p)==bin
+        }
+        {
+            line=trim($0);
+            if (line=="" || substr(line,1,1)=="#") next;
+            if (kind=="fish") {
+                if (line ~ /^source[[:space:]]+/) {
+                    rest=line;
+                    sub(/^source[[:space:]]+/, "", rest);
+                    p=normalize(first_token(rest));
+                    if (p==bin "/env.fish" || p==bin "/env") { found=1; exit }
+                } else if (line ~ /^fish_add_path[[:space:]]+/) {
+                    rest=line;
+                    sub(/^fish_add_path[[:space:]]+/, "", rest);
+                    while (rest ~ /^[[:space:]]*-/) {
+                        sub(/^[[:space:]]*-[^[:space:]]+[[:space:]]*/, "", rest);
+                    }
+                    if (normalize(first_token(rest))==bin) { found=1; exit }
+                }
+            } else if (kind=="csh") {
+                if (line ~ /^source[[:space:]]+/) {
+                    rest=line;
+                    sub(/^source[[:space:]]+/, "", rest);
+                    p=normalize(first_token(rest));
+                    if (p==bin "/env" || p==bin "/env.fish") { found=1; exit }
+                } else if (line ~ /^setenv[[:space:]]+PATH[[:space:]]+/) {
+                    rest=line;
+                    sub(/^setenv[[:space:]]+PATH[[:space:]]+/, "", rest);
+                    if (path_matches(first_token(rest))) { found=1; exit }
+                }
+            } else {
+                if (line ~ /^(\.|source)[[:space:]]+/) {
+                    rest=line;
+                    sub(/^(\.|source)[[:space:]]+/, "", rest);
+                    p=normalize(first_token(rest));
+                    if (p==bin "/env" || p==bin "/env.fish") { found=1; exit }
+                } else if (line ~ /^export[[:space:]]+PATH[[:space:]]*=/) {
+                    rest=line;
+                    sub(/^export[[:space:]]+PATH[[:space:]]*=/, "", rest);
+                    if (path_matches(first_token(rest))) { found=1; exit }
+                }
+            }
+        }
+        END { exit(found ? 0 : 1) }
+    """.splitlines()
+    if line.strip()
+)
 
 
 def process_json(command: str, output: Iterable[str], key: str, value: str) -> PackageVersionDict:
@@ -39,7 +119,10 @@ def process_json(command: str, output: Iterable[str], key: str, value: str) -> P
         logger.warning(f"{command} produced unexpected output: '{output}")
         info = []
 
-    return {v[key]: {v[value]} for v in sorted(info, key=itemgetter(key))}
+    result: PackageVersionDict = {}
+    for item in sorted(info, key=itemgetter(key)):
+        result.setdefault(item[key], set()).add(item[value])
+    return result
 
 
 class UvPipPackages(FactBase[PackageVersionDict]):
@@ -227,6 +310,114 @@ class UvToolDir(UvPythonDir):
         return f"{UV_CMD} tool dir 2>/dev/null"
 
 
+class UvToolBinDir(UvPythonDir):
+    """
+    Provides the directory in which uv installs tool executables.
+
+    **Example:**
+
+    .. code:: python
+
+        /home/someone/.local/bin
+    """
+
+    @override
+    def command(self) -> StringCommand | str:
+        return f"{UV_CMD} tool dir --bin 2>/dev/null"
+
+
+class UvShell(FactBase[str]):
+    """
+    Provides the basename of the shell in ``$SHELL``.
+
+    **Example:**
+
+    .. code:: python
+
+        bash
+    """
+
+    @override
+    @staticmethod
+    def default() -> str:
+        return ""
+
+    @override
+    def command(self) -> StringCommand | str:
+        return "printf '%s\\n' \"${SHELL##*/}\""
+
+    @override
+    def process(self, output: list[str]) -> str:
+        if not output:
+            return self.default()
+        return output[0].strip()
+
+
+class UvToolShellConfigured(FactBase[bool]):
+    """
+    Returns whether uv's tool executable directory is already configured in the
+    shell startup files.
+
+    + bin_dir: the tool executable directory, as printed by ``uv tool dir --bin``
+
+    Checks the startup files for the current shell (Bash, Zsh, Fish, Csh, Ksh or
+    POSIX sh) for the PATH entry written by ``uv tool update-shell``, including
+    equivalent ``$HOME``/``~`` paths and indirect entries such as
+    ``. "$HOME/.local/bin/env"``. A pyinfra SSH session is non-interactive and
+    does not source these files, so its ``PATH`` never reflects a change made by
+    ``uv tool update-shell``.
+    """
+
+    @override
+    @staticmethod
+    def default() -> bool:
+        return False
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self, bin_dir: str) -> StringCommand:
+        bin_dir_assignment = StringCommand("bin_dir=", QuoteString(bin_dir), ";", _separator="")
+        check_file = (
+            f'check_file() {{ [ -f "$1" ] || return 1; '
+            f'awk -v bin="$bin_dir" -v home="$HOME" -v kind="$2" '
+            f"'{_UV_SHELL_CHECK_AWK}' \"$1\"; }};"
+        )
+        return StringCommand(
+            "shell=${SHELL##*/}; ok=0;",
+            bin_dir_assignment,
+            check_file,
+            'if [ "$shell" = "bash" ]; then',
+            'profile="$HOME/.bash_profile";',
+            'if [ ! -f "$profile" ] && [ -f "$HOME/.bash_login" ]; then '
+            'profile="$HOME/.bash_login"; fi;',
+            'if [ ! -f "$profile" ] && [ -f "$HOME/.profile" ]; then profile="$HOME/.profile"; fi;',
+            'if check_file "$HOME/.bashrc" posix && check_file "$profile" posix; then ok=1; fi;',
+            'elif [ "$shell" = "zsh" ]; then',
+            'if check_file "${ZDOTDIR:-$HOME}/.zshenv" posix; then ok=1; fi;',
+            'elif [ "$shell" = "fish" ]; then',
+            'if check_file "${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish" fish; then ok=1; '
+            'else for f in "${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d"/*.fish; do '
+            'if [ -f "$f" ] && check_file "$f" fish; then ok=1; break; fi; done; fi;',
+            'elif [ "$shell" = "csh" ]; then',
+            'if check_file "$HOME/.cshrc" csh && check_file "$HOME/.login" csh; then ok=1; fi;',
+            'elif [ "$shell" = "ksh" ]; then',
+            'if check_file "$HOME/.profile" posix && check_file "$HOME/.kshrc" posix; then ok=1; fi;',
+            'elif [ "$shell" = "sh" ] || [ "$shell" = "ash" ] || [ "$shell" = "dash" ]; then',
+            'if check_file "$HOME/.profile" posix; then ok=1; fi;',
+            "fi;",
+            'if [ "$ok" -eq 1 ]; then echo configured; else echo not_configured; fi',
+        )
+
+    @override
+    def process(self, output: list[str]) -> bool:
+        if not output:
+            return self.default()
+        return output[0].strip() == "configured"
+
+
 class UvTools(FactBase[PackageVersionDict]):
     """
     Provides the tool(s) currently installed along with their version(s).
@@ -271,9 +462,51 @@ class UvTools(FactBase[PackageVersionDict]):
         return result
 
 
+class UvToolEntrypoints(FactBase[dict[str, set[str]]]):
+    """
+    Provides the executable(s) each installed tool installs.
+
+    **Example:**
+
+    .. code:: python
+
+        {
+            "pyinfra": ["pyinfra"]
+        }
+    """
+
+    @override
+    @staticmethod
+    def default() -> dict[str, set[str]]:
+        return cast("dict[str, set[str]]", {})
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self) -> StringCommand | str:
+        return f"{UV_CMD} tool list 2>/dev/null"
+
+    @override
+    def process(self, output: Iterable[str]) -> dict[str, set[str]]:
+        result: dict[str, set[str]] = {}
+        current = ""
+        for line in output:
+            if line.startswith("- "):
+                if current:
+                    result[current].add(line[2:])
+            elif len(pieces := line.split(" ")) > 1:
+                current = pieces[0]
+                result[current] = set()
+            else:
+                logger.warning(f"ignoring unexpected output from {self.command()}: {line}")
+        return result
+
+
 class UvVersion(FactBase[str]):
     """
-    Provides the version of uv installed.
+    Provides the raw output of ``uv --version``, including any build or packaging metadata.
 
     **Example:**
 
@@ -300,6 +533,43 @@ class UvVersion(FactBase[str]):
         output_iter = iter(output)
         if ((result := next(output_iter, None)) is not None) and (next(output_iter, None) is None):
             return result
+        logger.warning(f"ignoring unexpected output from '{self.command()}': '{output}'")
+        return ""
+
+
+class UvSemanticVersion(FactBase[str]):
+    """
+    Provides the semantic version of uv installed as a string, extracted from ``uv --version``.
+
+    **Example:**
+
+    .. code:: python
+
+        "0.8.5"
+    """
+
+    @override
+    @staticmethod
+    def default() -> str:
+        return ""
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self) -> str | StringCommand:
+        return f"{UV_CMD} --version"
+
+    @override
+    def process(self, output: Iterable[str]) -> str:
+        output_iter = iter(output)
+        if (
+            (result := next(output_iter, None)) is not None
+            and (next(output_iter, None) is None)
+            and (match := UV_VERSION_MATCHER.match(result)) is not None
+        ):
+            return match.group("version")
         logger.warning(f"ignoring unexpected output from '{self.command()}': '{output}'")
         return ""
 

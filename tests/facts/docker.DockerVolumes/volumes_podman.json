@@ -1,6 +1,6 @@
 {
     "arg": {"docker_cmd": "podman"},
-    "command": "podman volume inspect `podman volume ls -q`",
+    "command": "ids=$(podman volume ls -q) && if [ -n \"$ids\" ]; then podman volume inspect $ids; else echo \"[]\"; fi",
     "requires_command": "podman",
     "output": ["[{\"Name\": \"vol1\"}]"],
     "fact": [{"Name": "vol1"}]

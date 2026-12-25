@@ -55,6 +55,7 @@ class DockerSSHConnector(BaseConnector):
     def __init__(self, state: "State", host: "Host"):
         super().__init__(state, host)
         self.ssh = SSHConnector(state, host)
+        self._created_container = False
 
     @override
     @staticmethod
@@ -104,9 +105,17 @@ class DockerSSHConnector(BaseConnector):
             raise ConnectError(e.args[0])
 
         self.host.host_data["docker_container_id"] = container_id
+        self._created_container = True
 
     @override
     def disconnect(self) -> None:
+        if not self._created_container:
+            logger.info(
+                f"{self.host.print_prefix}{self.docker_cmd} build complete, "
+                "user-provided container left running",
+            )
+            return
+
         container_id = self.host.host_data["docker_container_id"][:12]
 
         with progress_spinner({f"{self.docker_cmd} commit"}):

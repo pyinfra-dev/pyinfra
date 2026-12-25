@@ -1,0 +1,20 @@
+args:
+  - redis-server.service
+kwargs:
+  running: false
+  enabled: false
+  masked: true
+facts:
+  systemd.SystemdStatus:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: false
+  systemd.SystemdMasked:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: masked-runtime
+  systemd.SystemdWantedBy:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: [multi-user.target]
+commands:
+  - systemctl unmask --runtime redis-server.service
+  - systemctl disable redis-server.service
+  - systemctl mask redis-server.service

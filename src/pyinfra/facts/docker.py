@@ -128,7 +128,7 @@ class DockerVolumes(DockerFactBase):
     @override
     def command(self, *args, **kwargs) -> str:
         docker_cmd = _docker_cmd(kwargs)
-        return f"{docker_cmd} volume inspect `{docker_cmd} volume ls -q`"
+        return f'ids=$({docker_cmd} volume ls -q) && if [ -n "$ids" ]; then {docker_cmd} volume inspect $ids; else echo "[]"; fi'
 
 
 class DockerPlugins(DockerFactBase):

@@ -1,0 +1,21 @@
+# systemctl ignores disable while a unit is masked, so it is unmasked for it.
+args:
+  - redis-server.service
+kwargs:
+  running: false
+  enabled: false
+  masked: true
+facts:
+  systemd.SystemdStatus:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: false
+  systemd.SystemdMasked:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: masked
+  systemd.SystemdWantedBy:
+    "machine=None, services=['redis-server.service'], user_mode=False, user_name=None":
+      redis-server.service: [multi-user.target]
+commands:
+  - systemctl unmask redis-server.service
+  - systemctl disable redis-server.service
+  - systemctl mask redis-server.service

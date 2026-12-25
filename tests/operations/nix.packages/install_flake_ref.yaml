@@ -1,0 +1,9 @@
+args:
+  - github:NixOS/nixpkgs/nixos-24.05#hello
+kwargs:
+  flake: unused
+facts:
+  nix.NixProfileElements:
+    profile=None: {}
+commands:
+  - "nix --extra-experimental-features 'nix-command flakes' profile install 'github:NixOS/nixpkgs/nixos-24.05#hello'"

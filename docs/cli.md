@@ -183,6 +183,18 @@ For additional debug info, use one of these options:
 + `--debug-operations` Print operations after generating and exit.
 
 
+## Progress output
+
+On a terminal, deploys show a live progress tree with per-operation and per-host
+status. Set `PYINFRA_PROGRESS=off` to disable the live tree and progress spinners
+and use streaming log output instead:
+
+```sh
+PYINFRA_PROGRESS=off pyinfra inventory.py deploy.py
+```
+
+Non-terminal output, `--json` and `--debug` also use the non-live output paths.
+
 ## JSON output
 
 Pass `--json` to emit machine-readable JSON on stdout instead of the usual pretty printer. This works with `debug-inventory`, `fact`, `--debug-operations`, `--dry` runs and regular deploys so the output can be piped into other tools.
@@ -216,7 +228,7 @@ Interactive prompts from deploy code (e.g. `input(...)`) will still block, so av
 
 ### Caveats
 
-+ Inventory `data` is serialised as-is. If a host carries values that are not JSON-serialisable (custom Python objects, sets, datetimes with no encoder, etc.) the command will fail. Use primitive/JSON-friendly types in inventory data when you plan to consume the output.
++ Inventory `data` is serialised as-is. Values with no JSON equivalent are converted: classes are written as `Class: <name>` and other custom Python objects as their `repr()`. Use primitive/JSON-friendly types in inventory data when you plan to consume the output.
 + Log messages and errors are still written to stderr, so redirect with `pyinfra ... --json 2>/dev/null > out.json` if you need stdout to contain only JSON.
 
 
