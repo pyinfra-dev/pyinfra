@@ -161,17 +161,17 @@ def build(
     + target: ``--target`` stage for multi-stage Dockerfiles
     + platform: ``--platform`` (e.g. ``linux/amd64``)
     + network: ``--network`` (e.g. ``host``)
-    + cache_from: ``--cache-from`` value or list of values
-    + cache_to: ``--cache-to`` value or list of values
+    + cache_from: not supported by Podman; raises ``OperationError``
+    + cache_to: not supported by Podman; raises ``OperationError``
     + secrets: list of raw ``--secret`` specs
     + pull: pass ``--pull`` to always fetch newer base images
     + no_cache: pass ``--no-cache``
     + force: rebuild even if all provided tags already exist locally
-    + builder: optional name passed via ``--builder`` to select a buildx builder instance
+    + builder: not supported by Podman; raises ``OperationError``
     + build_cmd: command used to invoke the build, defaults to ``podman build``
     """
 
-    if builder or cache_from or cache_to:
+    if builder is not None or cache_from is not None or cache_to is not None:
         raise OperationError(
             "podman.build does not support --builder, --cache-from or --cache-to: "
             "podman build ignores cache flags without --layers and has no builder option",
@@ -244,6 +244,7 @@ def network(
     labels: list[str] | None = None,
     ingress: bool = False,
     attachable: bool = False,
+    internal: bool = False,
     present: bool = True,
 ):
     """
@@ -262,19 +263,21 @@ def network(
     + scope: not supported by Podman; leave empty
     + aux_addresses: not supported by Podman; leave empty
     + opts: driver-specific options
-    + ipam_opts: IPAM driver-specific options
+    + ipam_opts: not supported by Podman; leave ``None``
     + labels: label list to attach to the network
     + ingress: not supported by Podman; leave ``False``
     + attachable: not supported by Podman; leave ``False``
+    + internal: pass ``--internal`` to ``podman network create``
     + present: whether the Podman network should exist
 
     ``podman network create`` does not support ``--scope``, ``--ingress``,
-    ``--attachable`` or ``--aux-address``; passing any of them raises an
-    ``OperationError``.
+    ``--attachable``, ``--aux-address`` or ``--ipam-opt``; passing any of
+    them raises an ``OperationError``.
     """
-    if scope or ingress or attachable or aux_addresses:
+    if scope or ingress or attachable or aux_addresses or ipam_opts:
         raise OperationError(
-            "podman.network does not support --scope, --ingress, --attachable or --aux-address",
+            "podman.network does not support --scope, --ingress, --attachable, "
+            "--aux-address or --ipam-opt",
         )
     yield from docker.network._inner(
         network=network,
@@ -290,6 +293,7 @@ def network(
         labels=labels,
         ingress=ingress,
         attachable=attachable,
+        internal=internal,
         present=present,
         docker_cmd="podman",
     )

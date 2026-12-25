@@ -6,6 +6,7 @@ as inventory directly.
 
 from __future__ import annotations
 
+import os
 import shlex
 from pyinfra import host
 from pyinfra.api import HiddenValue, OperationError, QuoteString, StringCommand, operation
@@ -759,12 +760,15 @@ def login(
     + username: username to authenticate with
     + password: password to authenticate with
     + server: registry server to log in to (defaults to Docker Hub)
+    + force: re-run the login command even if already authenticated
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
-    Idempotency is checked against the auths section of the CLI's config file:
-    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker,
-    ``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json`` for Podman.
-    If the server is already present, the operation is a no-op. Use
+    Idempotency is checked against the merged auths of every file the CLI
+    looks up: ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker, and
+    for Podman the ``${REGISTRY_AUTH_FILE}``, ``/run/containers/$(id -u)``,
+    ``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json`` and
+    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` files. If the server is
+    already present, the operation is a no-op. Use
     ``force=True`` to re-run the login command (e.g. after rotating credentials).
 
     The password is piped to the `login --password-stdin` subcommand so it is not
@@ -828,9 +832,12 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
     + server: registry server to log out of (defaults to Docker Hub)
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
-    No-ops when the server is not present in the CLI's auth config file:
-    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker,
-    ``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json`` for Podman.
+    No-ops when the server is not present in the file the logout command
+    edits: ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker, and the
+    Podman auth file
+    (``${REGISTRY_AUTH_FILE:-/run/containers/$(id -u)}/containers/auth.json``)
+    for Podman. Docker-config-only entries are not removed by
+    ``podman logout`` and are therefore treated as logged out for Podman.
 
     **Examples:**
 
@@ -849,7 +856,14 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
     """
     target_server = server or DOCKER_HUB_SERVER
 
-    existing_auths = host.get_fact(DockerAuths, docker_cmd=docker_cmd)
+    # `podman logout` only edits the Podman auth file, so Docker-config-only
+    # entries are not removed by it. The no-op check looks only at that file
+    # so a futile `podman logout` is not re-run on every deploy.
+    existing_auths = host.get_fact(
+        DockerAuths,
+        docker_cmd=docker_cmd,
+        merged=not os.path.basename(docker_cmd).startswith("podman"),
+    )
     if target_server not in existing_auths:
         host.noop(f"Not logged in to Docker registry {target_server}")
         return

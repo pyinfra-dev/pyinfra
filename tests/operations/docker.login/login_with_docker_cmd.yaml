@@ -5,7 +5,7 @@ kwargs:
   docker_cmd: podman
 facts:
   docker.DockerAuths:
-    "docker_cmd=podman": []
+    "docker_cmd=podman, merged=True": []
 commands:
   - raw: "printf '%s' s3cret | podman login --username ci --password-stdin myregistry.io:5000"
     masked: "printf '%s' '*MASKED*' | podman login --username ci --password-stdin myregistry.io:5000"

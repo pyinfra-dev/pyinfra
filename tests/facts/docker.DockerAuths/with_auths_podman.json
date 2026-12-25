@@ -1,6 +1,8 @@
 {
     "arg": {"docker_cmd": "podman"},
-    "command": "config=\"${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json}\"; if [ -r \"$config\" ]; then cat \"$config\"; else config=\"${DOCKER_CONFIG:-$HOME/.docker}/config.json\"; [ -r \"$config\" ] && cat \"$config\" || echo \"{}\"; fi",
-    "output": ["{\"auths\": {\"myregistry.io:5000\": {\"auth\": \"yyy\"}}}"],
-    "fact": ["myregistry.io:5000"]
+    "command": "sep=\"__PYINFRA_DOCKERAUTS__\"; for f in \"${REGISTRY_AUTH_FILE:-}\" \"${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json\" \"${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json\" \"${DOCKER_CONFIG:-$HOME/.docker}/config.json\"; do [ -n \"$f\" ] && [ -r \"$f\" ] && { cat \"$f\"; printf \"%s\\n\" \"$sep\"; }; done",
+    "output": [
+        "{\"auths\": {\"myregistry.io:5000\": {\"auth\": \"yyy\"}}}\n__PYINFRA_DOCKERAUTS__\n{\"auths\": {\"dockerhub.io\": {\"auth\": \"zzz\"}}}\n__PYINFRA_DOCKERAUTS__\n"
+    ],
+    "fact": ["myregistry.io:5000", "dockerhub.io"]
 }

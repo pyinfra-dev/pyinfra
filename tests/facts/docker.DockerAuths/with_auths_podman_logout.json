@@ -1,0 +1,6 @@
+{
+    "arg": {"docker_cmd": "podman", "merged": false},
+    "command": "config=\"${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json}\"; [ -r \"$config\" ] && cat \"$config\" || echo \"{}\"",
+    "output": ["{\"auths\": {\"myregistry.io:5000\": {\"auth\": \"yyy\"}}}"],
+    "fact": ["myregistry.io:5000"]
+}

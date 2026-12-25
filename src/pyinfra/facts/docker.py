@@ -407,32 +407,62 @@ class DockerImageHistory(_DockerJsonLinesFactBase):
 class DockerAuths(FactBase[list[str]]):
     """
     Returns the list of registry servers the current user is authenticated
-    against, read from ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``.
-    With ``docker_cmd="podman"`` the Podman auth file
-    (``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json``) is read instead.
+    against.
+
+    With ``docker_cmd="docker"`` the Docker config
+    (``${DOCKER_CONFIG:-$HOME/.docker}/config.json``) is read.
+    With ``docker_cmd="podman"`` the auth files Podman checks are read and
+    their ``auths`` entries merged: ``${REGISTRY_AUTH_FILE}`` (if set),
+    then ``${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json``,
+    ``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json`` and finally
+    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``. This matches the lookup
+    order ``podman login`` uses, so the fact reflects the registries Podman
+    considers the user logged in to.
 
     Returns an empty list if no config file exists or no auths are stored.
+
+    Parameters:
+    + merged: when ``True`` (the default) the auths from every lookup file are
+      merged, which is what ``docker.login`` relies on for idempotency.
+      ``docker.logout`` passes ``False`` for Podman because ``podman logout``
+      only edits the Podman auth file and cannot remove Docker-config entries.
     """
 
     @override
-    def command(self, docker_cmd: str = "docker") -> str:
+    def command(self, docker_cmd: str = "docker", merged: bool = True) -> str:
         if os.path.basename(docker_cmd).startswith("podman"):
-            # Podman stores registry auth in its own containers auth file,
-            # with REGISTRY_AUTH_FILE overriding the path; falls back to the
-            # Docker config when no podman auth file is readable.
+            if not merged:
+                # `podman logout` only edits the Podman auth file, so the
+                # no-op check looks only at that file.
+                return (
+                    'config="${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json}"; '
+                    '[ -r "$config" ] && cat "$config" || echo "{}"'
+                )
+            # Merge the auths Podman looks up across all files it checks, so
+            # `docker.login` idempotency matches what `podman login` sees.
+            sep = "__PYINFRA_DOCKERAUTS__"
             return (
-                'config="${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json}"; '
-                'if [ -r "$config" ]; then cat "$config"; '
-                'else config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"; '
-                '[ -r "$config" ] && cat "$config" || echo "{}"; fi'
+                f'sep="{sep}"; '
+                'for f in "${REGISTRY_AUTH_FILE:-}" '
+                '"${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json" '
+                '"${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json" '
+                '"${DOCKER_CONFIG:-$HOME/.docker}/config.json"; do '
+                '[ -n "$f" ] && [ -r "$f" ] && { cat "$f"; printf "%s\\n" "$sep"; }; '
+                "done"
             )
         auth_file = "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
         return f'config="{auth_file}"; [ -r "$config" ] && cat "$config" || echo "{{}}"'
 
     @override
     def process(self, output: list[str]) -> list[str]:
-        try:
-            data = json.loads("".join(output))
-        except json.JSONDecodeError:
-            return []
-        return list(data.get("auths", {}).keys())
+        auths: dict[str, object] = {}
+        for chunk in "".join(output).split("__PYINFRA_DOCKERAUTS__"):
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            try:
+                data = json.loads(chunk)
+            except json.JSONDecodeError:
+                continue
+            auths.update(data.get("auths", {}) or {})
+        return list(auths.keys())

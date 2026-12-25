@@ -1,0 +1,8 @@
+kwargs:
+  network: nginx
+  ipam_opts:
+    - foo
+facts: {}
+exception:
+  name: OperationError
+  message: "podman.network does not support --scope, --ingress, --attachable, --aux-address or --ipam-opt"
