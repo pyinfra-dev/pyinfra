@@ -22,7 +22,7 @@ from paramiko import (
     SSHClient as ParamikoClient,
     SSHException,
 )
-from paramiko.agent import AgentRequestHandler
+from paramiko.agent import Agent, AgentKey, AgentRequestHandler
 from paramiko.hostkeys import HostKeyEntry
 from paramiko.message import Message
 from paramiko.pkey import PKey, UnknownKeyType
@@ -150,16 +150,155 @@ class WarningPolicy(MissingHostKeyPolicy):
         logger.warning("No host key for %s found in known_hosts", hostname)
 
 
-def _attach_identity_with_certificate(cfg: dict, host_config: dict) -> None:
+def _read_pubkey_file_blob(path: Path) -> bytes | None:
+    try:
+        content = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    for line in content.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        parts = stripped.split()
+        if len(parts) < 2:
+            continue
+        try:
+            return b64decode(parts[1], validate=True)
+        except (BinasciiError, ValueError):
+            return None
+    return None
+
+
+def _read_openssh_private_key_pub_blob(path: Path) -> bytes | None:
+    """
+    Extract the unencrypted public key blob from an OpenSSH private key header
+    (``openssh-key-v1``) without decrypting the private key or prompting for a
+    passphrase.
+    """
+    try:
+        content = path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    if not lines or lines[0] != "-----BEGIN OPENSSH PRIVATE KEY-----":
+        return None
+    end_idx = None
+    for idx, line in enumerate(lines[1:], 1):
+        if line == "-----END OPENSSH PRIVATE KEY-----":
+            end_idx = idx
+            break
+    if end_idx is None:
+        return None
+    try:
+        raw = b64decode("".join(lines[1:end_idx]))
+    except (BinasciiError, ValueError):
+        return None
+    magic = b"openssh-key-v1\x00"
+    if not raw.startswith(magic):
+        return None
+    try:
+        msg = Message(raw[len(magic) :])
+        msg.get_string()  # ciphername
+        msg.get_string()  # kdfname
+        msg.get_string()  # kdfoptions
+        if msg.get_int() < 1:
+            return None
+        return msg.get_string()
+    except Exception:
+        return None
+
+
+def _read_identity_public_blob(expanded: Path) -> bytes | None:
+    if expanded.suffix == ".pub":
+        return _read_pubkey_file_blob(expanded) if expanded.is_file() else None
+
+    pub_sidecar = Path(f"{expanded}.pub")
+    if pub_sidecar.is_file():
+        blob = _read_pubkey_file_blob(pub_sidecar)
+        if blob is not None:
+            return blob
+
+    if expanded.is_file():
+        return _read_openssh_private_key_pub_blob(expanded)
+
+    return None
+
+
+def _open_identity_agent(
+    identity_agent: str | None,
+) -> tuple[Agent | None, tuple[AgentKey, ...]]:
+    old_auth_sock = os.environ.get("SSH_AUTH_SOCK")
+    if identity_agent:
+        os.environ["SSH_AUTH_SOCK"] = identity_agent
+    try:
+        agent = Agent()
+        keys = agent.get_keys()
+    except (OSError, SSHException) as e:
+        logger.debug("Could not query SSH agent for identity lookup: %s", e)
+        return None, ()
+    finally:
+        if identity_agent:
+            if old_auth_sock is not None:
+                os.environ["SSH_AUTH_SOCK"] = old_auth_sock
+            else:
+                os.environ.pop("SSH_AUTH_SOCK", None)
+
+    if not keys:
+        agent.close()
+        return None, ()
+    return agent, keys
+
+
+def _find_matching_agent_key(
+    pub_blob: bytes,
+    agent_keys: tuple[AgentKey, ...],
+) -> AgentKey | None:
+    for agent_key in agent_keys:
+        if agent_key.asbytes() == pub_blob or getattr(agent_key, "blob", None) == pub_blob:
+            return agent_key
+    return None
+
+
+def _attach_certificate_to_agent_key(
+    agent_key: AgentKey,
+    expanded: Path,
+    certificate_filename: str | None,
+) -> None:
+    if certificate_filename is not None:
+        expanded_cert = Path(certificate_filename).expanduser()
+        if expanded_cert.is_file():
+            agent_key.load_certificate(str(expanded_cert))
+        return
+
+    if agent_key.get_name().endswith("-cert-v01@openssh.com"):
+        return
+
+    base = Path(str(expanded)[:-4]) if expanded.suffix == ".pub" else expanded
+    implicit_cert = Path(f"{base}-cert.pub")
+    if implicit_cert.is_file():
+        agent_key.load_certificate(str(implicit_cert))
+
+
+def _attach_identity_with_certificate(
+    cfg: dict,
+    host_config: dict,
+    *,
+    allow_agent: bool = True,
+    identity_agent: str | None = None,
+) -> Agent | None:
     """
     Replace ``cfg["key_filename"]`` with a pre-built ``pkey`` when an ssh_config
-    ``IdentityFile`` exists on disk. Honours ``CertificateFile`` directives and
-    falls back to the implicit ``<key>-cert.pub`` lookup so OpenSSH-style CA
-    auth works without explicit pyinfra ``ssh_key`` configuration (issue #1569).
+    ``IdentityFile`` exists on disk. When ``allow_agent`` is enabled and the
+    matching key is already loaded in the SSH agent, prefer the agent's
+    :class:`~paramiko.agent.AgentKey` without reading or decrypting the private
+    key file (issue #2066). Honours ``CertificateFile`` directives and falls
+    back to the implicit ``<key>-cert.pub`` lookup so OpenSSH-style CA auth
+    works without explicit pyinfra ``ssh_key`` configuration (issue #1569).
     Silent fall-through when no identity exists keeps the legacy paramiko
     ``key_filename`` flow for missing or otherwise unloadable files. An encrypted
-    identity prompts for its passphrase under the CLI and raises in API mode,
-    both handled inside :func:`load_key_with_certificate` (issue #1917).
+    identity not present in the agent prompts for its passphrase under the CLI
+    and raises in API mode, both handled inside :func:`load_key_with_certificate`
+    (issue #1917).
     """
 
     identity_files = host_config.get("identityfile") or []
@@ -171,20 +310,56 @@ def _attach_identity_with_certificate(cfg: dict, host_config: dict) -> None:
         certificate_files = [certificate_files]
     certificate_filename = certificate_files[0] if certificate_files else None
 
-    for identity_file in identity_files:
-        expanded = Path(identity_file).expanduser()
-        if not expanded.is_file():
-            continue
-        try:
-            cfg["pkey"] = load_key_with_certificate(
-                key_filename=identity_file,
-                certificate_filename=certificate_filename,
-            )
-        except (PyinfraError, SSHException, OSError) as e:
-            logger.debug("Could not load identity %s with certificate: %s", identity_file, e)
-            continue
-        cfg.pop("key_filename", None)
-        return
+    agent: Agent | None = None
+    agent_keys: tuple[AgentKey, ...] = ()
+    agent_queried = False
+
+    try:
+        for identity_file in identity_files:
+            expanded = Path(identity_file).expanduser()
+
+            if allow_agent:
+                pub_blob = _read_identity_public_blob(expanded)
+                if pub_blob is not None:
+                    if not agent_queried:
+                        agent, agent_keys = _open_identity_agent(identity_agent)
+                        agent_queried = True
+                    matched = _find_matching_agent_key(pub_blob, agent_keys)
+                    if matched is not None:
+                        try:
+                            _attach_certificate_to_agent_key(
+                                matched,
+                                expanded,
+                                certificate_filename,
+                            )
+                        except (SSHException, OSError) as e:
+                            logger.debug(
+                                "Could not attach certificate to agent identity %s: %s",
+                                identity_file,
+                                e,
+                            )
+                        cfg["pkey"] = matched
+                        cfg.pop("key_filename", None)
+                        matched_agent = agent
+                        agent = None
+                        return matched_agent
+
+            if not expanded.is_file():
+                continue
+            try:
+                cfg["pkey"] = load_key_with_certificate(
+                    key_filename=identity_file,
+                    certificate_filename=certificate_filename,
+                )
+            except (PyinfraError, SSHException, OSError) as e:
+                logger.debug("Could not load identity %s with certificate: %s", identity_file, e)
+                continue
+            cfg.pop("key_filename", None)
+            return None
+        return None
+    finally:
+        if agent is not None:
+            agent.close()
 
 
 def get_missing_host_key_policy(policy):
@@ -532,6 +707,7 @@ class SSHClient(ParamikoClient):
     _system_host_keys: HostKeys
     _host_keys: HostKeys
     _host_keys_filename: str | None
+    _identity_agent_conn: Agent | None = None
 
     @override
     def connect(  # type: ignore[override]
@@ -701,6 +877,9 @@ class SSHClient(ParamikoClient):
                     os.environ["SSH_AUTH_SOCK"] = old_auth_sock
                 else:
                     os.environ.pop("SSH_AUTH_SOCK", None)
+            if self._identity_agent_conn is not None:
+                self._identity_agent_conn.close()
+                self._identity_agent_conn = None
 
         if _pyinfra_ssh_forward_agent is not None:
             forward_agent = _pyinfra_ssh_forward_agent
@@ -777,13 +956,30 @@ class SSHClient(ParamikoClient):
         if "user" in host_config:
             cfg["username"] = host_config["user"]
 
+        identity_agent_disabled = False
+        if "identityagent" in host_config:
+            agent_path = host_config["identityagent"]
+            if agent_path.lower() == "none":
+                identity_agent_disabled = True
+            else:
+                identity_agent = os.path.expanduser(agent_path)
+
         # An explicit pyinfra ``ssh_key`` (already loaded into ``pkey`` using
         # ``ssh_key_password``) wins over any ssh_config ``IdentityFile``, the
         # same way ``ssh -i`` overrides the config (issue #1852). Loading the
         # config identity here would otherwise prompt for its passphrase.
         if "identityfile" in host_config and "pkey" not in cfg:
             cfg["key_filename"] = host_config["identityfile"]
-            _attach_identity_with_certificate(cfg, host_config)
+            if self._identity_agent_conn is not None:
+                self._identity_agent_conn.close()
+                self._identity_agent_conn = None
+            use_agent = bool(cfg.get("allow_agent", True)) and not identity_agent_disabled
+            self._identity_agent_conn = _attach_identity_with_certificate(
+                cfg,
+                host_config,
+                allow_agent=use_agent,
+                identity_agent=identity_agent,
+            )
 
         if "port" in host_config:
             cfg["port"] = int(host_config["port"])
@@ -796,11 +992,6 @@ class SSHClient(ParamikoClient):
 
         if "serveraliveinterval" in host_config:
             keep_alive = int(host_config["serveraliveinterval"])
-
-        if "identityagent" in host_config:
-            agent_path = host_config["identityagent"]
-            if agent_path.lower() != "none":
-                identity_agent = os.path.expanduser(agent_path)
 
         proxyjump = host_config.get("proxyjump")
 
