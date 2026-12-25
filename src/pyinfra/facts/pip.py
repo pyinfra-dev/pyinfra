@@ -7,7 +7,7 @@ from pyinfra.api import FactBase, QuoteString, StringCommand
 from .util.packaging import parse_packages
 from .util.python import parse_python_version
 
-PIP_REGEX = r"^([a-zA-Z0-9_\-\+\.]+)==([0-9\.]+[a-z0-9\-]*)$"
+PIP_REGEX = r"^([a-zA-Z0-9_\-\+\.]+)==([0-9\.]+[a-z0-9\-]*(?:\+[a-zA-Z0-9\.\-_]+)?)$"
 
 
 class PipPackages(FactBase):
