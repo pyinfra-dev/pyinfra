@@ -1770,6 +1770,167 @@ class TestRunNoWaitOps(PatchSSHTestCase):
         assert e.exception.args[0] == "No hosts remaining!"
         assert somehost in state.failed_hosts
 
+    def test_no_wait_only_runs_host_owned_ops(self):
+        state, inventory = self._make_state(hosts=("somehost", "anotherhost"))
+        somehost = inventory.get_host("somehost")
+        anotherhost = inventory.get_host("anotherhost")
+
+        add_op(state, server.shell, commands=["echo one"], host=somehost)
+        add_op(state, server.shell, commands=["echo two"], host=anotherhost)
+        add_op(state, server.shell, commands=["echo three"])
+
+        progress_calls = []
+
+        class fake_spinner:
+            def __init__(self, items, **kwargs):
+                self.items = list(items)
+                progress_calls.append(self.items)
+
+            def __enter__(self):
+                return lambda item: None
+
+            def __exit__(self, *args):
+                return False
+
+        executed = []
+
+        def record(self, command, print_output=False, print_input=False, **arguments):
+            executed.append((self.host.name, str(command)))
+            return True, FakeBuffer("output", FakeChannel(0))
+
+        with patch(
+            "pyinfra.connectors.ssh.SSHConnector.run_shell_command",
+            side_effect=record,
+            autospec=True,
+        ):
+            with patch("pyinfra.api.operations.progress_spinner", fake_spinner):
+                with self.assertLogs("pyinfra", level="INFO") as logs:
+                    run_ops(state, no_wait=True)
+
+        assert not any("Skipped" in line for line in logs.output)
+        assert len(executed) == 4
+        assert {name for name, _ in executed} == {"somehost", "anotherhost"}
+        assert sum(1 for name, _ in executed if name == "somehost") == 2
+        assert sum(1 for name, _ in executed if name == "anotherhost") == 2
+        assert state.results[somehost].success_ops == 2
+        assert state.results[anotherhost].success_ops == 2
+        assert len(progress_calls) == 1
+        assert len(progress_calls[0]) == 4
+
+    def test_nested_op_no_wait_does_not_rerun(self):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        pyinfra.is_cli = True
+
+        def callback():
+            server.shell(commands="echo inner")
+
+        try:
+            with ctx_state.use(state):
+                for host in inventory:
+                    with ctx_host.use(host):
+                        python.call(function=callback)
+
+                run_ops(state, no_wait=True)
+        finally:
+            pyinfra.is_cli = False
+
+        for host in inventory:
+            assert state.results[host].success_ops == 2
+            assert state.results[host].error_ops == 0
+
+        disconnect_all(state)
+
+
+class TestRunSerialOps(PatchSSHTestCase):
+    def _make_state(self, hosts=("somehost",)):
+        inventory = make_inventory(hosts=hosts)
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+        return state, inventory
+
+    def test_serial_only_runs_host_owned_ops(self):
+        state, inventory = self._make_state(hosts=("somehost", "anotherhost"))
+        somehost = inventory.get_host("somehost")
+        anotherhost = inventory.get_host("anotherhost")
+
+        add_op(state, server.shell, commands=["echo one"], host=somehost)
+        add_op(state, server.shell, commands=["echo two"], host=anotherhost)
+        add_op(state, server.shell, commands=["echo three"])
+
+        progress_calls = []
+
+        class fake_spinner:
+            def __init__(self, items, **kwargs):
+                self.items = list(items)
+                progress_calls.append(self.items)
+
+            def __enter__(self):
+                return lambda item: None
+
+            def __exit__(self, *args):
+                return False
+
+        executed = []
+
+        def record(self, command, print_output=False, print_input=False, **arguments):
+            executed.append((self.host.name, str(command)))
+            return True, FakeBuffer("output", FakeChannel(0))
+
+        with patch(
+            "pyinfra.connectors.ssh.SSHConnector.run_shell_command",
+            side_effect=record,
+            autospec=True,
+        ):
+            with patch("pyinfra.api.operations.progress_spinner", fake_spinner):
+                with self.assertLogs("pyinfra", level="INFO") as logs:
+                    run_ops(state, serial=True)
+
+        assert not any("Skipped" in line for line in logs.output)
+        assert len(executed) == 4
+        assert [name for name, _ in executed].count("somehost") == 2
+        assert [name for name, _ in executed].count("anotherhost") == 2
+        # somehost runs fully before anotherhost (serial)
+        assert [name for name, _ in executed] == [
+            "somehost",
+            "somehost",
+            "anotherhost",
+            "anotherhost",
+        ]
+        assert state.results[somehost].success_ops == 2
+        assert state.results[anotherhost].success_ops == 2
+        # one progress spinner per host, each with only that host's ops
+        assert len(progress_calls) == 2
+        assert len(progress_calls[0]) == 2
+        assert len(progress_calls[1]) == 2
+
+    def test_nested_op_serial_does_not_rerun(self):
+        state, inventory = self._make_state(hosts=("somehost", "anotherhost"))
+        pyinfra.is_cli = True
+
+        def callback():
+            server.shell(commands="echo inner")
+
+        try:
+            with ctx_state.use(state):
+                for host in inventory:
+                    with ctx_host.use(host):
+                        python.call(function=callback)
+
+                run_ops(state, serial=True)
+        finally:
+            pyinfra.is_cli = False
+
+        for host in inventory:
+            assert state.results[host].success_ops == 2
+            assert state.results[host].error_ops == 0
+
+        disconnect_all(state)
+
 
 class TestRunSingleOpFailPercent(PatchSSHTestCase):
     """
