@@ -40,6 +40,7 @@ from pyinfra.connectors.ssh_util import (
 from .config import SSHConfig
 
 HOST_KEYS_LOCK = BoundedSemaphore()
+IDENTITY_AGENT_LOCK = BoundedSemaphore()
 
 CertAuthority = tuple[tuple[str, ...], PKey]
 
@@ -203,7 +204,8 @@ def _read_openssh_private_key_pub_blob(path: Path) -> bytes | None:
         msg.get_string()  # kdfoptions
         if msg.get_int() < 1:
             return None
-        return msg.get_string()
+        pub_blob = msg.get_string()
+        return pub_blob or None
     except Exception:
         return None
 
@@ -227,21 +229,25 @@ def _read_identity_public_blob(expanded: Path) -> bytes | None:
 def _open_identity_agent(
     identity_agent: str | None,
 ) -> tuple[Agent | None, tuple[AgentKey, ...]]:
-    old_auth_sock = os.environ.get("SSH_AUTH_SOCK")
-    if identity_agent:
-        os.environ["SSH_AUTH_SOCK"] = identity_agent
-    try:
-        agent = Agent()
-        keys = agent.get_keys()
-    except (OSError, SSHException) as e:
-        logger.debug("Could not query SSH agent for identity lookup: %s", e)
-        return None, ()
-    finally:
+    with IDENTITY_AGENT_LOCK:
+        old_auth_sock = os.environ.get("SSH_AUTH_SOCK")
         if identity_agent:
-            if old_auth_sock is not None:
-                os.environ["SSH_AUTH_SOCK"] = old_auth_sock
-            else:
-                os.environ.pop("SSH_AUTH_SOCK", None)
+            os.environ["SSH_AUTH_SOCK"] = identity_agent
+        agent: Agent | None = None
+        try:
+            agent = Agent()
+            keys = agent.get_keys()
+        except (OSError, SSHException) as e:
+            if agent is not None:
+                agent.close()
+            logger.debug("Could not query SSH agent for identity lookup: %s", e)
+            return None, ()
+        finally:
+            if identity_agent:
+                if old_auth_sock is not None:
+                    os.environ["SSH_AUTH_SOCK"] = old_auth_sock
+                else:
+                    os.environ.pop("SSH_AUTH_SOCK", None)
 
     if not keys:
         agent.close()
@@ -254,7 +260,10 @@ def _find_matching_agent_key(
     agent_keys: tuple[AgentKey, ...],
 ) -> AgentKey | None:
     for agent_key in agent_keys:
-        if agent_key.asbytes() == pub_blob or getattr(agent_key, "blob", None) == pub_blob:
+        if getattr(agent_key, "blob", None) == pub_blob:
+            return agent_key
+    for agent_key in agent_keys:
+        if agent_key.asbytes() == pub_blob:
             return agent_key
     return None
 
@@ -332,7 +341,7 @@ def _attach_identity_with_certificate(
                                 expanded,
                                 certificate_filename,
                             )
-                        except (SSHException, OSError) as e:
+                        except (ValueError, SSHException, OSError) as e:
                             logger.debug(
                                 "Could not attach certificate to agent identity %s: %s",
                                 identity_file,
@@ -351,7 +360,7 @@ def _attach_identity_with_certificate(
                     key_filename=identity_file,
                     certificate_filename=certificate_filename,
                 )
-            except (PyinfraError, SSHException, OSError) as e:
+            except (PyinfraError, ValueError, SSHException, OSError) as e:
                 logger.debug("Could not load identity %s with certificate: %s", identity_file, e)
                 continue
             cfg.pop("key_filename", None)
@@ -709,6 +718,18 @@ class SSHClient(ParamikoClient):
     _host_keys_filename: str | None
     _identity_agent_conn: Agent | None = None
 
+    def _close_identity_agent(self) -> None:
+        if self._identity_agent_conn is not None:
+            self._identity_agent_conn.close()
+            self._identity_agent_conn = None
+
+    @override
+    def close(self) -> None:
+        try:
+            super().close()
+        finally:
+            self._close_identity_agent()
+
     @override
     def connect(  # type: ignore[override]
         self,
@@ -877,9 +898,7 @@ class SSHClient(ParamikoClient):
                     os.environ["SSH_AUTH_SOCK"] = old_auth_sock
                 else:
                     os.environ.pop("SSH_AUTH_SOCK", None)
-            if self._identity_agent_conn is not None:
-                self._identity_agent_conn.close()
-                self._identity_agent_conn = None
+            self._close_identity_agent()
 
         if _pyinfra_ssh_forward_agent is not None:
             forward_agent = _pyinfra_ssh_forward_agent
@@ -964,23 +983,6 @@ class SSHClient(ParamikoClient):
             else:
                 identity_agent = os.path.expanduser(agent_path)
 
-        # An explicit pyinfra ``ssh_key`` (already loaded into ``pkey`` using
-        # ``ssh_key_password``) wins over any ssh_config ``IdentityFile``, the
-        # same way ``ssh -i`` overrides the config (issue #1852). Loading the
-        # config identity here would otherwise prompt for its passphrase.
-        if "identityfile" in host_config and "pkey" not in cfg:
-            cfg["key_filename"] = host_config["identityfile"]
-            if self._identity_agent_conn is not None:
-                self._identity_agent_conn.close()
-                self._identity_agent_conn = None
-            use_agent = bool(cfg.get("allow_agent", True)) and not identity_agent_disabled
-            self._identity_agent_conn = _attach_identity_with_certificate(
-                cfg,
-                host_config,
-                allow_agent=use_agent,
-                identity_agent=identity_agent,
-            )
-
         if "port" in host_config:
             cfg["port"] = int(host_config["port"])
 
@@ -1042,6 +1044,23 @@ class SSHClient(ParamikoClient):
                     timeout=target_timeout,
                 )
             cfg["sock"] = sock
+
+        # An explicit pyinfra ``ssh_key`` (already loaded into ``pkey`` using
+        # ``ssh_key_password``) wins over any ssh_config ``IdentityFile``, the
+        # same way ``ssh -i`` overrides the config (issue #1852). Loading the
+        # config identity here would otherwise prompt for its passphrase.
+        # Resolved after ProxyCommand/ProxyJump so a failed jump hop does not
+        # leak an open agent connection or prompt for the target key.
+        if "identityfile" in host_config and "pkey" not in cfg:
+            cfg["key_filename"] = host_config["identityfile"]
+            self._close_identity_agent()
+            use_agent = bool(cfg.get("allow_agent", True)) and not identity_agent_disabled
+            self._identity_agent_conn = _attach_identity_with_certificate(
+                cfg,
+                host_config,
+                allow_agent=use_agent,
+                identity_agent=identity_agent,
+            )
 
         return (
             hostname,
