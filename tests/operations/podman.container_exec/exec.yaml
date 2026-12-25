@@ -1,0 +1,5 @@
+kwargs:
+  container: app
+  command: ["touch", "/tmp/ready"]
+commands:
+  - "podman exec app touch /tmp/ready"

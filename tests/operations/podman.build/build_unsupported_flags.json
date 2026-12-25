@@ -1,0 +1,11 @@
+{
+    "kwargs": {
+        "path": "/srv/app",
+        "tags": "app:1.0",
+        "builder": "multiarch"
+    },
+    "exception": {
+        "name": "OperationError",
+        "message": "podman.build does not support --builder, --cache-from or --cache-to: podman build ignores cache flags without --layers and has no builder option"
+    }
+}

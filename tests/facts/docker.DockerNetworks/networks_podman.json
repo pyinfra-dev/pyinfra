@@ -1,0 +1,7 @@
+{
+    "arg": {"docker_cmd": "podman"},
+    "command": "podman network inspect `podman network ls -q`",
+    "requires_command": "podman",
+    "output": ["[{\"Name\": \"net1\"}]"],
+    "fact": [{"Name": "net1"}]
+}

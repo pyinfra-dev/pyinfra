@@ -1,0 +1,7 @@
+{
+    "arg": {"container_id": "c1", "docker_cmd": "podman"},
+    "command": "podman container diff c1 2>&- || true",
+    "requires_command": "podman",
+    "output": ["A /foo", "C /bar"],
+    "fact": [{"change": "A", "path": "/foo"}, {"change": "C", "path": "/bar"}]
+}

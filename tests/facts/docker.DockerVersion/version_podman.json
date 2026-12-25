@@ -1,0 +1,7 @@
+{
+    "arg": {"docker_cmd": "podman"},
+    "command": "podman --version",
+    "requires_command": "podman",
+    "output": ["podman version 4.9.0\n"],
+    "fact": "podman version 4.9.0"
+}
