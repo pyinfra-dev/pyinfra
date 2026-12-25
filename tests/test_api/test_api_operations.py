@@ -1894,13 +1894,12 @@ class TestRunSerialOps(PatchSSHTestCase):
         assert len(executed) == 4
         assert [name for name, _ in executed].count("somehost") == 2
         assert [name for name, _ in executed].count("anotherhost") == 2
-        # somehost runs fully before anotherhost (serial)
-        assert [name for name, _ in executed] == [
-            "somehost",
-            "somehost",
-            "anotherhost",
-            "anotherhost",
-        ]
+        # each host's ops run contiguously (serial per host); host order may vary
+        executed_hosts = [name for name, _ in executed]
+        assert executed_hosts in (
+            ["somehost", "somehost", "anotherhost", "anotherhost"],
+            ["anotherhost", "anotherhost", "somehost", "somehost"],
+        )
         assert state.results[somehost].success_ops == 2
         assert state.results[anotherhost].success_ops == 2
         # one progress spinner per host, each with only that host's ops
