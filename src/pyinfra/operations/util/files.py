@@ -6,7 +6,13 @@ from datetime import datetime, timezone
 from enum import Enum
 from collections.abc import Callable, Generator
 
-from pyinfra.api import OperationError, QuoteString, StringCommand
+from pyinfra.api import (
+    OperationError,
+    OperationTypeError,
+    OperationValueError,
+    QuoteString,
+    StringCommand,
+)
 from pyinfra.api.output import format_text
 
 
@@ -103,6 +109,23 @@ def get_timestamp() -> str:
     return datetime.now().strftime("%y%m%d%H%M")
 
 
+def get_backup_extension(backup: bool | str) -> str | None:
+    if isinstance(backup, bool):
+        return get_timestamp() if backup else None
+    if isinstance(backup, str):
+        if not backup:
+            return None
+        extension = backup.lstrip(".")
+        if not extension:
+            raise OperationValueError("`backup` extension cannot consist only of '.' characters")
+        if "/" in extension or "\x00" in extension:
+            raise OperationValueError("`backup` extension cannot contain '/' or null bytes")
+        if "*" in extension:
+            raise OperationValueError("`backup` extension cannot contain '*'")
+        return extension
+    raise OperationTypeError(f"`backup` must be a bool or str, got {type(backup).__name__}")
+
+
 _sed_ignore_case = re.compile("[iI]")
 
 
@@ -120,7 +143,7 @@ def sed_delete(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str = False,
     interpolate_variables=False,
     extended_regex=False,
 ) -> StringCommand:
@@ -141,7 +164,7 @@ def sed_replace(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str = False,
     interpolate_variables=False,
     extended_regex=False,
 ) -> StringCommand:
@@ -153,7 +176,7 @@ def _sed_command(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str = False,
     interpolate_variables=False,
     extended_regex=False,
     # Python requires a default value here, so use _sed_replace_builder for
@@ -166,7 +189,8 @@ def _sed_command(
     replace = str(replace)
     replace = replace.replace("/", r"\/")
     replace = replace.replace("&", r"\&")
-    backup_extension = get_timestamp()
+    backup_extension = get_backup_extension(backup)
+    sed_backup_extension = backup_extension or get_timestamp()
 
     if interpolate_variables:
         line = line.replace('"', '\\"')
@@ -179,10 +203,10 @@ def _sed_command(
 
     sed_script = sed_script_builder(line, replace, flags_str, interpolate_variables)
 
-    sed_args: list[str] = ["sed"]
+    sed_args: list[str | QuoteString] = ["sed"]
     if extended_regex:
         sed_args.append("-E")
-    sed_args.append(f"-i.{backup_extension}")
+    sed_args.append(QuoteString(f"-i.{sed_backup_extension}"))
 
     sed_command = StringCommand(
         *sed_args,
@@ -190,8 +214,8 @@ def _sed_command(
         QuoteString(filename),
     )
 
-    if not backup:  # if we're not backing up, remove the file *if* sed succeeds
-        backup_filename = f"{filename}.{backup_extension}"
+    if not backup_extension:  # if we're not backing up, remove the file *if* sed succeeds
+        backup_filename = f"{filename}.{sed_backup_extension}"
         sed_command = StringCommand(sed_command, "&&", "rm", "-f", QuoteString(backup_filename))
 
     return sed_command
