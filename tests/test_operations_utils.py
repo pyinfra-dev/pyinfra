@@ -76,12 +76,24 @@ class TestGenerateColorDiff(TestCase):
 
 
 def test_get_backup_extension():
-    for val, expected in ((False, None), ("", None), ("bak", "bak"), ("..orig", "orig")):
-        assert get_backup_extension(val) == expected
+    for val, expected in (
+        (False, None),
+        (None, None),
+        ("", None),
+        (0, None),
+        ("bak", "bak"),
+        ("..orig", "orig"),
+        (".2026", "2026"),
+    ):
+        assert get_backup_extension(val) == expected  # type: ignore[arg-type]
     with patch("pyinfra.operations.util.files.get_timestamp", return_value="ts"):
-        assert get_backup_extension(True) == "ts"
-        assert str(sed_replace("f", "a", "b", backup="")) == "sed -i.ts 's/a/b/' f && rm -f f.ts"
-    for bad in (".", "./bak", "/a/b", "bak\x00", "bak*", 0, None, ["bak"]):
+        for val in (True, 1, 2026):
+            assert get_backup_extension(val) == "ts"  # type: ignore[arg-type]
+        for val in ("", None):
+            assert (
+                str(sed_replace("f", "a", "b", backup=val)) == "sed -i.ts 's/a/b/' f && rm -f f.ts"
+            )
+    for bad in (".", "./bak", "/a/b", "bak\x00", "bak*", ["bak"], 1.5):
         with pytest.raises(OperationValueError if isinstance(bad, str) else OperationTypeError):
             get_backup_extension(bad)  # type: ignore[arg-type]
 

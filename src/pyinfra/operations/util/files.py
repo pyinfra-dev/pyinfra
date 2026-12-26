@@ -109,8 +109,10 @@ def get_timestamp() -> str:
     return datetime.now().strftime("%y%m%d%H%M")
 
 
-def get_backup_extension(backup: bool | str) -> str | None:
-    if isinstance(backup, bool):
+def get_backup_extension(backup: bool | str | None) -> str | None:
+    if backup is None:
+        return None
+    if isinstance(backup, (bool, int)):
         return get_timestamp() if backup else None
     if isinstance(backup, str):
         if not backup:
@@ -123,7 +125,9 @@ def get_backup_extension(backup: bool | str) -> str | None:
         if "*" in extension:
             raise OperationValueError("`backup` extension cannot contain '*'")
         return extension
-    raise OperationTypeError(f"`backup` must be a bool or str, got {type(backup).__name__}")
+    raise OperationTypeError(
+        f"`backup` must be a bool, str, or None, got {type(backup).__name__}",
+    )
 
 
 _sed_ignore_case = re.compile("[iI]")
@@ -143,7 +147,7 @@ def sed_delete(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup: bool | str = False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
 ) -> StringCommand:
@@ -164,7 +168,7 @@ def sed_replace(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup: bool | str = False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
 ) -> StringCommand:
@@ -176,7 +180,7 @@ def _sed_command(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup: bool | str = False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
     # Python requires a default value here, so use _sed_replace_builder for
