@@ -271,14 +271,20 @@ def _is_nested_op(state: State, host: Host, op_hash: str) -> bool:
     )
 
 
-def _run_host_ops(state: State, host: Host, progress=None):
+def _run_host_ops(state: State, host: Host, progress=None, op_order=None):
     """
     Run all ops for a single server.
     """
 
     logger.debug("Running all ops on %s", host)
 
-    for op_hash in state.get_op_order():
+    host_op_order = (
+        op_order
+        if op_order is not None
+        else [op_hash for op_hash in state.get_op_order() if op_hash in state.ops[host]]
+    )
+
+    for op_hash in host_op_order:
         # Nested operations join the operation order when they first execute, so a host whose
         # loop starts after that (serial or no-wait runs) sees them here, after its own parent
         # operation already ran them.
@@ -307,14 +313,17 @@ def _run_serial_ops(state: State):
     Run all ops for all servers, one server at a time.
     """
 
+    op_order = state.get_op_order()
     for host in list(state.inventory.get_active_hosts()):
-        host_operations = product([host], state.get_op_order())
+        own_ops = [op_hash for op_hash in op_order if op_hash in state.ops[host]]
+        host_operations = product([host], own_ops)
         with progress_spinner(host_operations, prefix_message=f"Running ({host.name})") as progress:
             try:
                 _run_host_ops(
                     state,
                     host,
                     progress=progress,
+                    op_order=own_ops,
                 )
             except PyinfraError:
                 state.fail_hosts({host})
@@ -325,7 +334,14 @@ def _run_no_wait_ops(state: State):
     Run all ops for all servers at once.
     """
 
-    hosts_operations = product(state.inventory.get_active_hosts(), state.get_op_order())
+    op_order = state.get_op_order()
+    host_ops = {
+        host: [op_hash for op_hash in op_order if op_hash in state.ops[host]]
+        for host in state.inventory.get_active_hosts()
+    }
+    hosts_operations = [
+        (host, op_hash) for host, own_ops in host_ops.items() for op_hash in own_ops
+    ]
     with progress_spinner(hosts_operations, prefix_message="Running operations") as progress:
         # Spawn greenlet for each host to run *all* ops
         if state.pool is None:
@@ -336,8 +352,9 @@ def _run_no_wait_ops(state: State):
                 state,
                 host,
                 progress=progress,
+                op_order=own_ops,
             ): host
-            for host in state.inventory.get_active_hosts()
+            for host, own_ops in host_ops.items()
         }
         gevent.joinall(list(greenlet_to_host))
 
