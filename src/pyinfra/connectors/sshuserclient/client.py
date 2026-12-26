@@ -22,7 +22,7 @@ from paramiko import (
     SSHClient as ParamikoClient,
     SSHException,
 )
-from paramiko.agent import AgentRequestHandler
+from paramiko.agent import Agent, AgentRequestHandler
 from paramiko.hostkeys import HostKeyEntry
 from paramiko.message import Message
 from paramiko.pkey import PKey, UnknownKeyType
@@ -150,6 +150,27 @@ class WarningPolicy(MissingHostKeyPolicy):
         logger.warning("No host key for %s found in known_hosts", hostname)
 
 
+def _find_agent_key_for_identity(identity_file: str) -> PKey | None:
+    pub_path = Path(f"{Path(identity_file).expanduser()}.pub")
+    try:
+        with open(pub_path, encoding="utf-8") as f:
+            parts = f.readline().split()
+        if len(parts) < 2:
+            return None
+        blob = b64decode(parts[1], validate=True)
+    except (OSError, BinasciiError, ValueError):
+        return None
+    try:
+        agent = Agent()
+        for agent_key in agent.get_keys():
+            if agent_key.asbytes() == blob:
+                return agent_key
+        agent.close()
+    except (SSHException, OSError):
+        pass
+    return None
+
+
 def _attach_identity_with_certificate(cfg: dict, host_config: dict) -> None:
     """
     Replace ``cfg["key_filename"]`` with a pre-built ``pkey`` when an ssh_config
@@ -157,7 +178,9 @@ def _attach_identity_with_certificate(cfg: dict, host_config: dict) -> None:
     falls back to the implicit ``<key>-cert.pub`` lookup so OpenSSH-style CA
     auth works without explicit pyinfra ``ssh_key`` configuration (issue #1569).
     Silent fall-through when no identity exists keeps the legacy paramiko
-    ``key_filename`` flow for missing or otherwise unloadable files. An encrypted
+    ``key_filename`` flow for missing or otherwise unloadable files. If the
+    identity is encrypted and the SSH agent already holds a matching key, the
+    agent key is used instead of loading the file. Otherwise an encrypted
     identity prompts for its passphrase under the CLI and raises in API mode,
     both handled inside :func:`load_key_with_certificate` (issue #1917).
     """
@@ -175,6 +198,36 @@ def _attach_identity_with_certificate(cfg: dict, host_config: dict) -> None:
         expanded = Path(identity_file).expanduser()
         if not expanded.is_file():
             continue
+        try:
+            cfg["pkey"] = load_key_with_certificate(
+                key_filename=identity_file,
+                certificate_filename=certificate_filename,
+                allow_prompt=False,
+            )
+        except (PyinfraError, SSHException, OSError) as e:
+            logger.debug("Could not load identity %s with certificate: %s", identity_file, e)
+        else:
+            cfg.pop("key_filename", None)
+            return
+
+        agent_key = _find_agent_key_for_identity(identity_file)
+        if agent_key is not None:
+            cert_filename = certificate_filename
+            if cert_filename is None:
+                implicit_cert = f"{expanded}-cert.pub"
+                if Path(implicit_cert).is_file():
+                    cert_filename = implicit_cert
+            if cert_filename is not None:
+                try:
+                    agent_key.load_certificate(str(Path(cert_filename).expanduser()))
+                except (OSError, SSHException, ValueError) as e:
+                    logger.debug(
+                        "Could not attach certificate %s to agent key: %s", cert_filename, e
+                    )
+            cfg["pkey"] = agent_key
+            cfg.pop("key_filename", None)
+            return
+
         try:
             cfg["pkey"] = load_key_with_certificate(
                 key_filename=identity_file,
