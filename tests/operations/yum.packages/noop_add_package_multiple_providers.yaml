@@ -1,0 +1,15 @@
+# curl and curl-minimal both provide curl and conflict, so only one is installed.
+args:
+  - - curl
+facts:
+  rpm.RpmPackages:
+    curl:
+      - 7.76.1-31.el9
+  rpm.RpmPackageProvides:
+    "package=curl":
+      - - curl
+        - 7.76.1-31.el9
+      - - curl-minimal
+        - 7.76.1-31.el9
+commands: []
+noop_description: package curl is installed (7.76.1-31.el9)
