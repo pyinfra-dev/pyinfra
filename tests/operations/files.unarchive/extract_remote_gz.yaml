@@ -1,0 +1,11 @@
+kwargs:
+  src: /tmp/my app.conf.gz
+  dest: /opt/app
+  remote_src: true
+facts:
+  files.Directory:
+    path=/opt/app: true
+  files.File:
+    path=/tmp/my app.conf.gz: true
+commands:
+  - gunzip -c '/tmp/my app.conf.gz' > '/opt/app/.my app.conf.pyinfra-tmp' && ( test -s '/opt/app/.my app.conf.pyinfra-tmp' || ( gunzip -c '/tmp/my app.conf.gz' > '/opt/app/.my app.conf.pyinfra-tmp' && test ! -s '/opt/app/.my app.conf.pyinfra-tmp' ) ) && mv '/opt/app/.my app.conf.pyinfra-tmp' '/opt/app/my app.conf' || ( rm -f '/opt/app/.my app.conf.pyinfra-tmp' ; exit 1 )

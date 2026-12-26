@@ -1,0 +1,13 @@
+kwargs:
+  src: /tmp/app.conf.gz
+  dest: /opt/app
+  remote_src: true
+  user: deploy
+facts:
+  files.Directory:
+    path=/opt/app: true
+  files.File:
+    path=/tmp/app.conf.gz: true
+commands:
+  - gunzip -c /tmp/app.conf.gz > /opt/app/.app.conf.pyinfra-tmp && ( test -s /opt/app/.app.conf.pyinfra-tmp || ( gunzip -c /tmp/app.conf.gz > /opt/app/.app.conf.pyinfra-tmp && test ! -s /opt/app/.app.conf.pyinfra-tmp ) ) && mv /opt/app/.app.conf.pyinfra-tmp /opt/app/app.conf || ( rm -f /opt/app/.app.conf.pyinfra-tmp ; exit 1 )
+  - chown deploy /opt/app/app.conf
