@@ -1,0 +1,9 @@
+args: [somefile, match_line]
+kwargs:
+  present: false
+  backup: bak
+facts:
+  files.FindInFile:
+    "extended_regex=False, interpolate_variables=False, path=somefile, pattern=^.*match_line.*$": [match_line]
+commands:
+  - "sed -i.bak '/^.*match_line.*$/d' somefile"
