@@ -28,11 +28,13 @@ SUDO_OUTPUT_PREFIXES = ("sudo:", "sudo-rs:")
 
 # Lines printed by `sudo -n` in the C locale when it needs a password to continue.
 # - sudo (Todd C. Miller's): "sudo: a password is required"
-# - sudo-rs (Trifecta Tech): "sudo-rs: interactive authentication is required"
+# - sudo-rs (Trifecta Tech): "sudo-rs: interactive authentication is required" (older)
+#   or "sudo: interactive authentication is required" (>= 0.2.13, Ubuntu 26.04+)
 #   https://github.com/trifectatechfoundation/sudo-rs (default sudo on Ubuntu 25.10+)
 SUDO_PASSWORD_REQUIRED_LINES = (
     "sudo: a password is required",
     "sudo-rs: interactive authentication is required",
+    "sudo: interactive authentication is required",
 )
 
 
