@@ -111,7 +111,7 @@ jobs:
           python-version: "3.15"
       - name: Install uv
         uses: astral-sh/setup-uv@v6
-      - run: uv sync --group test --no-default-groups --python=${{ matrix.python-version }}
+      - run: uv sync --group test --no-default-groups --python=3.15
       - run: uv run pytest -m end_to_end_${{ matrix.test-name }}
 
   docs-build:
