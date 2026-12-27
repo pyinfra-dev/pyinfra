@@ -1,5 +1,5 @@
 {
-    "command": "apk list --installed && echo __pyinfra_apk_upgradeable__ && apk version -v -l '<' && echo __pyinfra_apk_world__ && if test -e /etc/apk/world; then cat /etc/apk/world; fi",
+    "command": "apk list --installed && echo __pyinfra_apk_upgradeable__ && apk version -v -l '<' && echo __pyinfra_apk_simulated__ && { apk upgrade --simulate || true; } && echo __pyinfra_apk_world__ && if test -e /etc/apk/world; then cat /etc/apk/world; fi",
     "requires_command": "apk",
     "output": [
         "acct-6.6.4-r2 x86_64 {acct} (GPL-3.0-or-later) [installed]",

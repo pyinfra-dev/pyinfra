@@ -81,7 +81,8 @@ def packages(
     + allow_untrusted: pass ``--allow-untrusted`` to apk, disabling package signature verification
 
     With a versionless request, packages constrained in ``/etc/apk/world`` are
-    kept at their installed version, including with ``latest=True``. Requesting
+    kept at their installed version, including with ``latest=True``, unless apk
+    can upgrade them within their constraint. Requesting
     a different explicit version replaces the pin. Explicit removal is also allowed.
 
     Versions:
