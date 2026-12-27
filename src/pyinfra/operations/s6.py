@@ -117,41 +117,51 @@ _rx_to_subcommand = {
 #    return
 
 
-def _make_format_fields(n):
+def _n_string_format_fields(n: int, start: int = 0):
     """Returns "{0} {1} ... {n-1}"."""
-    return " ".join([f"{{{i}}}" for i in range(n)])
+    if n < 0:
+        raise ValueError("n must be a nonnegative integer")
+    if start < 0:
+        raise ValueError("start must be a nonnegative integer")
+    return " ".join([f"{{{start + i}}}" for i in range(n)])
 
 
-def _make_live_change_command(op: str, services: Sequence, livedir: str | None = None):
+def _s6_live_state_change_command(op: str, services: Sequence, livedir: str | None = None):
     """
+    Wrapper to generate commands to change the s6 live state.
+
     + op: the operation, e.g. "start", "stop", "restart".
     + services: the service(s) to operate on.
+    + livedir: absolute path to the livedir to use. If not given, will use the livedir configured for s6-frontend.
     """
-    # fall back to s6-rc cli that allows a custom livedir
     if livedir:
+        # fall back to s6-rc cli that allows a custom livedir
         if op == "restart":
             return make_formatted_string_command(
-                f"s6-rc -l {{{len(services)}}} -d change "
-                + _make_format_fields(len(services))
-                + f" && s6-rc -l {{{len(services)}}} -u change "
-                + _make_format_fields(len(services)),
-                *map(QuoteString, services),
+                "s6-rc -l {0} -d change "
+                + _n_string_format_fields(n=len(services), start=1)
+                + " && s6-rc -l {0} -u change "
+                + _n_string_format_fields(n=len(services), start=1),
                 QuoteString(livedir),
+                *map(QuoteString, services),
             )
         # translate s6 frontend arguments to s6-rc arguments
         op = "-u" if op == "start" else "-d"
         return make_formatted_string_command(
-            f"s6-rc -l {{{len(services)}}} {op} change " + _make_format_fields(len(services)),
-            *map(QuoteString, services),
+            "s6-rc -l {0} {1} change " + _n_string_format_fields(n=len(services), start=2),
             QuoteString(livedir),
+            QuoteString(op),
+            *map(QuoteString, services),
         )
 
     return make_formatted_string_command(
-        f"s6 live {op} " + _make_format_fields(len(services)), *map(QuoteString, services)
+        "s6 live {0} " + _n_string_format_fields(n=len(services), start=1),
+        QuoteString(op),
+        *map(QuoteString, services),
     )
 
 
-def _make_set_change_command(
+def _s6_set_state_change_command(
     services: list,
     current_rxs: dict,
     wanted_rx: str,
@@ -185,26 +195,25 @@ def _make_set_change_command(
             service_subset.append(srv)
 
     if service_subset:
-        # example of the string passed into make_formatted_string_command:
-        # s6-rc-set-change -r {5} {6} usable {0} {1} {2} {3} {4}
         # NOTE: because -p (--pull-dependencies) is used, enabling a set of services then disabling
         # the same set of services (without using force_prescriptions) will likely leave the system
         # in a different state than before, as several dependent services may still be in the
         # altered state.
         if repodir:
             return make_formatted_string_command(
-                f"s6-rc-set-change -r {{{len(service_subset)}}} -p {{{len(service_subset) + 1}}} {wanted_rx} "
-                + _make_format_fields(len(service_subset)),
-                *map(QuoteString, service_subset),
+                "s6-rc-set-change -r {0} -p {1} {2} "
+                + _n_string_format_fields(n=len(service_subset), start=3),
                 QuoteString(repodir),
                 QuoteString(the_set),
+                QuoteString(wanted_rx),
+                *map(QuoteString, service_subset),
             )
 
         return make_formatted_string_command(
-            f"s6 set {_rx_to_subcommand[wanted_rx]} -p -s {{{len(service_subset)}}} "
-            + _make_format_fields(len(service_subset)),
-            *map(QuoteString, service_subset),
+            "s6 set {0} -p -s {1} " + _n_string_format_fields(n=len(service_subset), start=2),
+            QuoteString(_rx_to_subcommand[wanted_rx]),
             QuoteString(the_set),
+            *map(QuoteString, service_subset),
         )
 
     return None
@@ -268,13 +277,13 @@ def _make_all_set_change_commands(
 
     if prescriptions == {}:
         return [None] * 3 + [
-            _make_set_change_command(
+            _s6_set_state_change_command(
                 list(current_rxs.keys()), current_rxs, "masked", repodir, the_set=the_set
             )
         ]
 
     return [
-        _make_set_change_command(
+        _s6_set_state_change_command(
             service_set, current_rxs, wanted_rx.removeprefix("wanted_"), repodir, the_set=the_set
         )
         for wanted_rx, service_set in service_bins.items()
@@ -316,13 +325,13 @@ def set_delete(the_sets: str | Sequence[str], repodir: str | None = None):
 
     if repodir:
         yield make_formatted_string_command(
-            f"s6-rc-set-delete -r {{{len(the_sets)}}} " + _make_format_fields(len(the_sets)),
-            *map(QuoteString, the_sets),
+            "s6-rc-set-delete -r {0} " + _n_string_format_fields(n=len(the_sets), start=1),
             QuoteString(repodir),
+            *map(QuoteString, the_sets),
         )
     else:
         yield make_formatted_string_command(
-            "s6 set delete " + _make_format_fields(len(the_sets)), *map(QuoteString, the_sets)
+            "s6 set delete " + _n_string_format_fields(len(the_sets)), *map(QuoteString, the_sets)
         )
 
 
@@ -633,19 +642,19 @@ def service(
 
         if running is False:
             if some_up:
-                yield _make_live_change_command("stop", all_up_services, livedir=livedir)
+                yield _s6_live_state_change_command("stop", all_up_services, livedir=livedir)
             else:
                 host.noop(f"all specified services are already down: {', '.join(service)}")
 
         if running is True:
             if not all_up:
-                yield _make_live_change_command("start", all_down_services, livedir=livedir)
+                yield _s6_live_state_change_command("start", all_down_services, livedir=livedir)
             else:
                 host.noop(f"all specified services are already up: {', '.join(service)}")
 
         if restarted:
             if some_up:
-                yield _make_live_change_command("restart", all_up_services, livedir=livedir)
+                yield _s6_live_state_change_command("restart", all_up_services, livedir=livedir)
             else:
                 host.noop(f"all specified services are down: {', '.join(service)}")
 
@@ -653,15 +662,17 @@ def service(
             if some_up:
                 if livedir:
                     yield make_formatted_string_command(
-                        f"s6-rc -l {{{len(all_up_services)}}} -t {reload_timeout} reload "
-                        + _make_format_fields(len(all_up_services)),
-                        *map(QuoteString, all_up_services),
+                        "s6-rc -l {0} -t {1} reload "
+                        + _n_string_format_fields(n=len(all_up_services), start=2),
                         QuoteString(livedir),
+                        QuoteString(reload_timeout),
+                        *map(QuoteString, all_up_services),
                     )
                 else:
                     yield make_formatted_string_command(
-                        f"s6 live reload -t {reload_timeout} "
-                        + _make_format_fields(len(all_up_services)),
+                        "s6 live reload -t {0} "
+                        + _n_string_format_fields(n=len(all_up_services), start=1),
+                        QuoteString(reload_timeout),
                         *map(QuoteString, all_up_services),
                     )
             else:
