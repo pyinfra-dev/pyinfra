@@ -24,6 +24,7 @@ extend-ignore-re = [
 ]
 
 [default.extend-words]
+certifi = "certifi"
 datas = "datas"
 ein = "ein"
 ist = "ist"
