@@ -1,12 +1,75 @@
 from unittest import TestCase
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pyinfra.context import ctx_host
+from pyinfra.facts.server import Hostname, LinuxName
 from pyinfra.facts.util.packages import PackageInfo, PackageStatus
+from pyinfra.operations.util import all_fact, any_fact
 from pyinfra.operations.util.docker import parse_image_reference, parse_registry
-from pyinfra.operations.util.files import ensure_mode_int, unix_path_join
+from pyinfra.operations.util.files import (
+    apply_symbolic_mode,
+    ensure_mode_int,
+    generate_color_diff,
+    generate_diff,
+    unix_path_join,
+)
 from pyinfra.operations.util.packaging import ensure_packages
+
+
+@pytest.mark.parametrize("factory", [any_fact, all_fact])
+def test_fact_conditions(factory):
+    condition = factory(Hostname, LinuxName)
+    for values in [(None, []), ([], "found"), ({"found": True}, 0), (1, ["found"])]:
+        host = MagicMock()
+        host.get_fact.side_effect = values
+        host.get_fact.assert_not_called()
+        expected = any(values) if factory is any_fact else all(values)
+        with ctx_host.use(host):
+            assert condition() is expected
+        short_circuited = bool(values[0]) if factory is any_fact else not values[0]
+        assert host.get_fact.call_count == (1 if short_circuited else 2)
+        host.get_fact.assert_any_call(Hostname)
+        host.get_fact.reset_mock(side_effect=True)
+        host.get_fact.side_effect = values
+        with ctx_host.use(host):
+            assert condition() is expected
+    assert factory()() is (factory is all_fact)
+    with ctx_host.use(host):
+        host.get_fact.side_effect = ValueError("fact failed")
+        with pytest.raises(ValueError, match="fact failed"):
+            condition()
+
+
+class TestGenerateDiff(TestCase):
+    def test_plain_diff_markers(self):
+        lines = list(generate_diff(["a\n", "b\n", "c\n"], ["a\n", "X\n", "c\n", "d\n"]))
+        text = "\n".join(lines)
+        # Plain markers, no ANSI escapes.
+        assert "\x1b" not in text
+        assert any(line.startswith("@@ ") for line in lines)
+        assert "- b" in lines
+        assert "+ X" in lines
+        assert "+ d" in lines
+        assert "  a" in lines  # context line
+
+    def test_empty_diff(self):
+        assert list(generate_diff(["a\n"], ["a\n"])) == []
+
+
+class TestGenerateColorDiff(TestCase):
+    def test_color_diff_wraps_changes_with_format_text(self):
+        # ``format_text`` is terminal-gated (plain when not a TTY), so assert the
+        # colour wrapping is applied to -/+ lines rather than checking raw ANSI.
+        with patch("pyinfra.operations.util.files.format_text") as fake_format:
+            fake_format.side_effect = lambda text, fg: f"<{fg}>{text}"
+            lines = list(generate_color_diff(["a\n", "b\n"], ["a\n", "X\n"]))
+        assert "<red>- b" in lines
+        assert "<green>+ X" in lines
+        # Hunk header and context stay plain.
+        assert "@@ -1,2 +1,2 @@" in lines
+        assert "  a" in lines
 
 
 class TestUnixPathJoin(TestCase):
@@ -55,6 +118,40 @@ class TestEnsureModeInt(TestCase):
     def test_non_octal_string_raises(self):
         with pytest.raises(ValueError, match="non-octal digits"):
             ensure_mode_int("0o899")
+
+
+class TestApplySymbolicMode(TestCase):
+    def test_add(self):
+        assert apply_symbolic_mode(700, "g+rx,o+r") == 754
+
+    def test_remove(self):
+        assert apply_symbolic_mode(777, "o-rwx") == 770
+
+    def test_set(self):
+        assert apply_symbolic_mode(777, "u=rwx,g=rx,o=") == 750
+
+    def test_all(self):
+        assert apply_symbolic_mode(700, "a+r") == 744
+
+    def test_several_actions_in_one_clause(self):
+        assert apply_symbolic_mode(640, "u+x-w") == 540
+
+    def test_no_change(self):
+        assert apply_symbolic_mode(770, "u+rwx,g+rwx,o-rwx") == 770
+
+    def test_repeated_letters(self):
+        assert apply_symbolic_mode(0, "uu+r,ua+w") == 622
+
+    def test_unknown_returns_none(self):
+        # No u/g/o/a depends on the umask, and X/s/t aren't handled
+        assert apply_symbolic_mode(755, "+x") is None
+        assert apply_symbolic_mode(755, "u+X") is None
+        assert apply_symbolic_mode(755, "g+s") is None
+        assert apply_symbolic_mode(755, "u=g") is None
+        assert apply_symbolic_mode(755, "") is None
+
+    def test_special_bits_return_none(self):
+        assert apply_symbolic_mode(2775, "g+w") is None
 
 
 class TestParseRegistry(TestCase):
@@ -396,6 +493,18 @@ class TestEnsurePackagesDualFormat(TestCase):
         commands, host = self._run(current, packages=("vim", "git"), latest=True)
         assert commands == ["upgrade vim"]
         host.noop.assert_any_call("package git is up to date (2.40)")
+
+    def test_new_format_latest_uses_status_over_generic_version_order(self):
+        current = {
+            "vim": PackageInfo(
+                name="vim",
+                installed_versions=("2.0",),
+                available_version="1:2.0",
+                status=PackageStatus.UPGRADEABLE,
+            )
+        }
+        commands, _ = self._run(current, latest=True)
+        assert commands == ["upgrade vim"]
 
     def test_new_format_held_is_noop_even_when_latest(self):
         current = {

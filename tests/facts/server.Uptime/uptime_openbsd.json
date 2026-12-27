@@ -1,0 +1,8 @@
+{
+    "command": "date +%s; sysctl -n kern.boottime",
+    "facts": {
+        "server.Kernel": "OpenBSD"
+    },
+    "output": ["1746748800", "1746662400"],
+    "fact": 86400
+}

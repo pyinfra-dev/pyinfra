@@ -1,0 +1,6 @@
+kwargs:
+  delete_old: true
+  delete_older_than: 30d
+exception:
+  name: OperationError
+  message: delete_old and delete_older_than cannot be used together

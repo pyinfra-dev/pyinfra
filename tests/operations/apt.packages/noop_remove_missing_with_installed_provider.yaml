@@ -1,0 +1,17 @@
+# apt-transport-https is not installed, and the installed apt provides it.
+# apt-get remove does nothing for a name that is only provided, so there is
+# nothing to remove.
+args:
+  - - apt-transport-https
+kwargs:
+  present: false
+facts:
+  deb.DebPackages:
+    apt:
+      - 3.0.4
+  apt.AptPackageProvides:
+    "package=apt-transport-https":
+      - - apt
+        - 3.0.4
+commands: []
+noop_description: package apt-transport-https is not installed

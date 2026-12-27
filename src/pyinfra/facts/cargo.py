@@ -6,7 +6,7 @@ from pyinfra.api import FactBase
 
 from .util.packaging import parse_packages
 
-CARGO_REGEX = r"^([a-zA-Z0-9\-]+)\sv([0-9\.]+)"
+CARGO_REGEX = r"^([a-zA-Z0-9_-]+)\sv([0-9\.]+)"
 
 
 class CargoPackages(FactBase):

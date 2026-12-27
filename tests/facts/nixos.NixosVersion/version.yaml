@@ -1,0 +1,8 @@
+command: nixos-version --json
+requires_command: nixos-version
+output:
+  - '{"configurationRevision":null,"nixosVersion":"24.05.20240601.5ed6275","nixpkgsRevision":"5ed627539ac84809c78b2dd6d26a5cebeb5ae269"}'
+fact:
+  nixos_version: 24.05.20240601.5ed6275
+  nixpkgs_revision: 5ed627539ac84809c78b2dd6d26a5cebeb5ae269
+  configuration_revision: null

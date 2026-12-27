@@ -29,7 +29,7 @@ def boolean(bool_name: str, value: Boolean, persistent=False):
     """
     Set the specified SELinux boolean to the desired state.
 
-    + boolean: name of an SELinux boolean
+    + bool_name: name of an SELinux boolean
     + value: desired state of the boolean
     + persistent: whether to write updated policy or not
 
@@ -41,10 +41,10 @@ def boolean(bool_name: str, value: Boolean, persistent=False):
 
         from pyinfra.operations import selinux
         selinux.boolean(
-            name='Allow Apache to connect to LDAP server',
             'httpd_can_network_connect',
-            Boolean.ON,
-            persistent=True
+            selinux.Boolean.ON,
+            persistent=True,
+            name='Allow Apache to connect to LDAP server',
         )
     """
 
@@ -84,9 +84,9 @@ def file_context(path: str, se_type: str):
     .. code:: python
 
         selinux.file_context(
-            name='Allow /foo/bar to be served by the web server',
             '/foo/bar',
-            'httpd_sys_content_t'
+            'httpd_sys_content_t',
+            name='Allow /foo/bar to be served by the web server',
         )
     """
 
@@ -115,9 +115,9 @@ def file_context_mapping(target: str, se_type: str | None = None, present=True):
     .. code:: python
 
         selinux.file_context_mapping(
-            name='Allow Apache to serve content from the /web directory',
             r'/web(/.*)?',
-            se_type='httpd_sys_content_t'
+            se_type='httpd_sys_content_t',
+            name='Allow Apache to serve content from the /web directory',
         )
     """
     if present and (se_type is None):
@@ -145,7 +145,7 @@ def port(protocol: Protocol | str, port_num: int, se_type: str | None = None, pr
     Set the SELinux type for the specified protocol and port.
 
     + protocol: the protocol: (udp|tcp|sctp|dccp)
-    + port: the port
+    + port_num: the port
     + se_type: the SELinux type for the given port
     + present: whether to add or remove the SELinux type for the port
 
@@ -156,10 +156,10 @@ def port(protocol: Protocol | str, port_num: int, se_type: str | None = None, pr
     .. code:: python
 
         selinux.port(
-            name='Allow Apache to provide service on port 2222',
-            Protocol.TCP,
+            selinux.Protocol.TCP,
             2222,
             'http_port_t',
+            name='Allow Apache to provide service on port 2222',
         )
     """
 

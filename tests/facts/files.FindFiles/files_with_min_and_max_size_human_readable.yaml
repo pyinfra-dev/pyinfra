@@ -1,0 +1,9 @@
+arg:
+  path: mydir
+  min_size: 100MB
+  max_size: 343.1MiB
+command: "find mydir -type f -size +100000000c -size -359766425c || true"
+output:
+  - myfile
+fact:
+  - myfile

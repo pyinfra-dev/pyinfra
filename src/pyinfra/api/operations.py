@@ -39,6 +39,7 @@ def run_host_op(state: State, host: Host, op_hash: str) -> bool:
 
     if op_hash not in state.ops[host]:
         logger.info(f"{host.print_prefix}{format_text('Skipped', 'blue')}")
+        state.trigger_callbacks("operation_host_skipped", host, op_hash)
         return True
 
     op_meta = state.get_op_meta(op_hash)
@@ -205,7 +206,14 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
             _status_text = f"{_status_text} on retry {retry_attempt}"
 
         _log_status = format_text(_status_text, "green" if executed_commands > 0 else "cyan")
-        logger.info(f"{host.print_prefix}{_log_status}")
+        logger.info(
+            f"{host.print_prefix}{_log_status}",
+            extra={
+                "pyinfra_status_changed": executed_commands > 0,
+                "pyinfra_status_text": _status_text,
+                "pyinfra_host": host.name,
+            },
+        )
 
         state.trigger_callbacks("operation_host_success", host, op_hash, retry_attempt)
     else:
@@ -253,14 +261,38 @@ def _run_host_op_with_context(state: State, host: Host, op_hash: str):
         return run_host_op(state, host, op_hash)
 
 
-def _run_host_ops(state: State, host: Host, progress=None):
+def _is_nested_op(state: State, host: Host, op_hash: str) -> bool:
+    op_data = state.ops[host].get(op_hash)
+    if op_data is not None:
+        return op_data.parent_op_hash is not None
+    return any(
+        op_hash in host_ops and host_ops[op_hash].parent_op_hash is not None
+        for host_ops in state.ops.values()
+    )
+
+
+def _run_host_ops(state: State, host: Host, progress=None, op_order=None):
     """
     Run all ops for a single server.
     """
 
     logger.debug("Running all ops on %s", host)
 
-    for op_hash in state.get_op_order():
+    host_op_order = (
+        op_order
+        if op_order is not None
+        else [op_hash for op_hash in state.get_op_order() if op_hash in state.ops[host]]
+    )
+
+    for op_hash in host_op_order:
+        # Nested operations join the operation order when they first execute, so a host whose
+        # loop starts after that (serial or no-wait runs) sees them here, after its own parent
+        # operation already ran them.
+        if _is_nested_op(state, host, op_hash):
+            if progress:
+                progress((host, op_hash))
+            continue
+
         op_meta = state.get_op_meta(op_hash)
         log_operation_start(op_meta)
 
@@ -281,14 +313,17 @@ def _run_serial_ops(state: State):
     Run all ops for all servers, one server at a time.
     """
 
+    op_order = state.get_op_order()
     for host in list(state.inventory.get_active_hosts()):
-        host_operations = product([host], state.get_op_order())
-        with progress_spinner(host_operations) as progress:
+        own_ops = [op_hash for op_hash in op_order if op_hash in state.ops[host]]
+        host_operations = product([host], own_ops)
+        with progress_spinner(host_operations, prefix_message=f"Running ({host.name})") as progress:
             try:
                 _run_host_ops(
                     state,
                     host,
                     progress=progress,
+                    op_order=own_ops,
                 )
             except PyinfraError:
                 state.fail_hosts({host})
@@ -299,21 +334,45 @@ def _run_no_wait_ops(state: State):
     Run all ops for all servers at once.
     """
 
-    hosts_operations = product(state.inventory.get_active_hosts(), state.get_op_order())
-    with progress_spinner(hosts_operations) as progress:
+    op_order = state.get_op_order()
+    host_ops = {
+        host: [op_hash for op_hash in op_order if op_hash in state.ops[host]]
+        for host in state.inventory.get_active_hosts()
+    }
+    hosts_operations = [
+        (host, op_hash) for host, own_ops in host_ops.items() for op_hash in own_ops
+    ]
+    with progress_spinner(hosts_operations, prefix_message="Running operations") as progress:
         # Spawn greenlet for each host to run *all* ops
         if state.pool is None:
             raise PyinfraError("No pool found on state.")
-        greenlets = [
+        greenlet_to_host = {
             state.pool.spawn(
                 _run_host_ops,
                 state,
                 host,
                 progress=progress,
-            )
-            for host in state.inventory.get_active_hosts()
-        ]
-        gevent.joinall(greenlets)
+                op_order=own_ops,
+            ): host
+            for host, own_ops in host_ops.items()
+        }
+        gevent.joinall(list(greenlet_to_host))
+
+        # `_run_host_ops` raises as soon as one of a host's operations fails, and nothing else
+        # reports it here: a greenlet that ended with a pyinfra error is a host that failed.
+        # Any other exception is a bug, and is raised rather than reported as a host failure -
+        # the same distinction `_run_serial_ops` makes.
+        failed_hosts = set()
+
+        for greenlet, host in greenlet_to_host.items():
+            exception = greenlet.exception
+            if exception is None:
+                continue
+            if not isinstance(exception, PyinfraError):
+                raise exception
+            failed_hosts.add(host)
+
+        state.fail_hosts(failed_hosts)
 
 
 def _run_single_op(state: State, op_hash: str):
@@ -326,17 +385,21 @@ def _run_single_op(state: State, op_hash: str):
     op_meta = state.get_op_meta(op_hash)
     log_operation_start(op_meta)
 
-    failed_hosts = set()
+    op_name = ", ".join(op_meta.names) if op_meta.names else "operation"
 
     if op_meta.global_arguments["_serial"]:
-        with progress_spinner(state.inventory.get_active_hosts()) as progress:
+        with progress_spinner(
+            state.inventory.get_active_hosts(), prefix_message=op_name
+        ) as progress:
             # For each host, run the op
             for host in state.inventory.get_active_hosts():
                 result = _run_host_op_with_context(state, host, op_hash)
                 progress(host)
 
+                # Fail each host straight away so the fail percent can stop the
+                # operation before it runs on the remaining hosts.
                 if not result:
-                    failed_hosts.add(host)
+                    state.fail_hosts({host})
 
     else:
         # Start with the whole inventory in one batch
@@ -349,7 +412,7 @@ def _run_single_op(state: State, op_hash: str):
             batches = [hosts[i : i + parallel] for i in range(0, len(hosts), parallel)]
 
         for batch in batches:
-            with progress_spinner(batch) as progress:
+            with progress_spinner(batch, prefix_message=op_name) as progress:
                 # Spawn greenlet for each host
                 if state.pool is None:
                     raise PyinfraError("No pool found on state.")
@@ -364,12 +427,13 @@ def _run_single_op(state: State, op_hash: str):
                     progress(host)
 
                 # Get all the results
-                for greenlet, host in greenlet_to_host.items():
-                    if not greenlet.get():
-                        failed_hosts.add(host)
+                failed_hosts = {
+                    host for greenlet, host in greenlet_to_host.items() if not greenlet.get()
+                }
 
-    # Now all the batches/hosts are complete, fail any failures
-    state.fail_hosts(failed_hosts)
+            # Fail each batch's hosts before starting the next batch, so the fail
+            # percent can stop the operation part way through.
+            state.fail_hosts(failed_hosts)
 
     state.trigger_callbacks("operation_end", op_hash)
 

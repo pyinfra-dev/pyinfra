@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from pyinfra import logger
 from pyinfra.api.command import QuoteString, StringCommand
 from pyinfra.api.operation import operation
@@ -30,7 +32,6 @@ def crontab(
     + present: whether this cron command should exist
     + user: the user whose crontab to manage
     + cron_name: name the cronjob so future changes to the command will overwrite
-    + modify_cron_name: modify the cron name
     + minute: which minutes to execute the cron
     + hour: which hours to execute the cron
     + month: which months to execute the cron
@@ -40,9 +41,9 @@ def crontab(
     + interpolate_variables: whether to interpolate variables in ``command``
 
     Cron commands:
-        Unless ``name`` is specified the command is used to identify crontab entries.
+        Unless ``cron_name`` is specified the command is used to identify crontab entries.
         This means commands must be unique within a given users crontab. If you require
-        multiple identical commands, provide a different name argument for each.
+        multiple identical commands, provide a different ``cron_name`` for each.
 
     Cron schedule:
         The values for ``minute``, ``hour``, ``month``, ``day_of_week``,
@@ -133,6 +134,15 @@ def crontab(
             day_of_week = "*"
         new_crontab_line = f"{minute} {hour} {day_of_month} {month} {day_of_week} {command}"
 
+    # The existing command is matched literally: escape the characters that are
+    # special in a sed basic regular expression (e.g. ``*`` in ``backup-*``).
+    # ``^`` and ``$`` stay as they are: the ``.*`` around the pattern means they
+    # are never at its ends, where they would be anchors.
+    existing_crontab_match = re.sub(r"([\\.*\[\]])", r"\\\1", existing_crontab_match)
+    if interpolate_variables:
+        # The sed script is then in double quotes, so shell would unescape the
+        # backslashes and expand $ and backticks: keep them as they are
+        existing_crontab_match = re.sub(r"([\\$`])", r"\\\1", existing_crontab_match)
     existing_crontab_match = f".*{existing_crontab_match}.*"
 
     # Don't want the cron and it does exist? Remove the line

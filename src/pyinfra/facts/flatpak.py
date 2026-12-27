@@ -55,6 +55,9 @@ class FlatpakPackages(FlatpakBaseFact):
     """
     Returns a list of installed flatpak packages:
 
+    + user: use the current user's installation instead of Flatpak's default
+    + app: only show applications without runtimes
+
     .. code:: python
 
         [
@@ -69,8 +72,10 @@ class FlatpakPackages(FlatpakBaseFact):
     default = list
 
     @override
-    def command(self):
-        return "flatpak list --columns=application"
+    def command(self, user: bool = False, app: bool = False) -> str:
+        scope = "--user " if user else ""
+        app_value = "--app " if app else ""
+        return f"flatpak list {scope}{app_value}--columns=application"
 
     @override
     def process(self, output):

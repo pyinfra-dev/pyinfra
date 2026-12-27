@@ -361,6 +361,8 @@ def _create_network(**kwargs) -> StringCommand:
 
     if kwargs["attachable"]:
         command.append("--attachable")
+    if kwargs["internal"]:
+        command.append("--internal")
 
     for host, address in aux_addresses.items():
         command += ["--aux-address", QuoteString(f"{host}={address}")]
