@@ -54,14 +54,14 @@ test = [
     "freezegun>=1.5.5",
     "coverage>=7.7.1,<8",
     "pytest-cov>=7.0.0,<8",
-    "pytest-testinfra>=10.2.2,<11",
+    "pytest-testinfra>=10.2.2,<12",
     "pyyaml>=6.0.2,<7",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "types-cryptography>=3.3.23.2,<4",
     "types-paramiko>=2.7,<6",
     "types-python-dateutil>2,<3",
     "types-PyYAML>6,<7",
-    "ruff==0.17.5",
+    "ruff==0.17.8",
     "pyinfra-testing>=0.2.1",
 ]
 
