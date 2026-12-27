@@ -6,7 +6,7 @@ from pathlib import PurePosixPath
 from urllib.parse import urlparse
 
 from pyinfra import host
-from pyinfra.api import OperationError, operation
+from pyinfra.api import OperationError, QuoteString, StringCommand, operation
 from pyinfra.facts.gpg import GpgKeyrings
 from pyinfra.facts import files as file_facts
 
@@ -53,12 +53,34 @@ def _install_key_from_keyserver(keyserver: str, keyid: str | list[str], dest: st
         present=True,
     )
 
+    gnupg_env = StringCommand(
+        "export",
+        StringCommand("GNUPGHOME=", QuoteString(temp_dir), _separator=""),
+        "&&",
+    )
+
     # Export GNUPGHOME and fetch keys
-    yield f'export GNUPGHOME="{temp_dir}" && gpg --batch --keyserver "{keyserver}" --recv-keys {joined}'  # noqa: E501
+    yield StringCommand(
+        gnupg_env,
+        "gpg",
+        "--batch",
+        "--keyserver",
+        QuoteString(keyserver),
+        "--recv-keys",
+        *(QuoteString(k) for k in keyid),
+    )
 
     # Export keys to destination - always use direct binary export
     # gpg --export produces binary format by default, no dearmoring needed
-    yield (f'export GNUPGHOME="{temp_dir}" && gpg --batch --export {joined} > "{dest}"')
+    yield StringCommand(
+        gnupg_env,
+        "gpg",
+        "--batch",
+        "--export",
+        *(QuoteString(k) for k in keyid),
+        ">",
+        QuoteString(dest),
+    )
 
     # Clean up temporary directory
     yield from files.directory._inner(
@@ -128,14 +150,32 @@ def _remove_key_from_keyrings(keyid: str | list[str], working_dirs: list[str]):
             yield from files.file._inner(path=keyring_path, present=False)
         else:
             # .gpg / .kbx: delete keys individually, then remove file if now empty
-            fingerprints_joined = " ".join(fingerprints_to_remove)
-            yield (
-                f'gpg --batch --yes --no-default-keyring --keyring "{keyring_path}"'
-                f" --delete-keys {fingerprints_joined}"
+            yield StringCommand(
+                "gpg",
+                "--batch",
+                "--yes",
+                "--no-default-keyring",
+                "--keyring",
+                QuoteString(keyring_path),
+                "--delete-keys",
+                *(QuoteString(fingerprint) for fingerprint in fingerprints_to_remove),
             )
-            yield (
-                f'gpg --batch --no-default-keyring --keyring "{keyring_path}"'
-                f' --list-keys 2>/dev/null | grep -q "^pub" || rm -f "{keyring_path}"'
+            yield StringCommand(
+                "gpg",
+                "--batch",
+                "--no-default-keyring",
+                "--keyring",
+                QuoteString(keyring_path),
+                "--list-keys",
+                "2>/dev/null",
+                "|",
+                "grep",
+                "-q",
+                QuoteString("^pub"),
+                "||",
+                "rm",
+                "-f",
+                QuoteString(keyring_path),
             )
 
 
@@ -179,14 +219,32 @@ def _remove_key_from_keyring(keyid: str | list[str], dest: str):
         yield from files.file._inner(path=dest, present=False)
     else:
         # .gpg / .kbx: delete keys individually, then remove file if now empty
-        fingerprints_joined = " ".join(fingerprints_to_remove)
-        yield (
-            f'gpg --batch --yes --no-default-keyring --keyring "{dest}"'
-            f" --delete-keys {fingerprints_joined}"
+        yield StringCommand(
+            "gpg",
+            "--batch",
+            "--yes",
+            "--no-default-keyring",
+            "--keyring",
+            QuoteString(dest),
+            "--delete-keys",
+            *(QuoteString(fingerprint) for fingerprint in fingerprints_to_remove),
         )
-        yield (
-            f'gpg --batch --no-default-keyring --keyring "{dest}"'
-            f' --list-keys 2>/dev/null | grep -q "^pub" || rm -f "{dest}"'
+        yield StringCommand(
+            "gpg",
+            "--batch",
+            "--no-default-keyring",
+            "--keyring",
+            QuoteString(dest),
+            "--list-keys",
+            "2>/dev/null",
+            "|",
+            "grep",
+            "-q",
+            QuoteString("^pub"),
+            "||",
+            "rm",
+            "-f",
+            QuoteString(dest),
         )
 
 
@@ -425,7 +483,7 @@ def dearmor(src: str, dest: str, mode: str = "0644"):
         present=True,
     )
 
-    yield f'gpg --batch --dearmor -o "{dest}" "{src}"'
+    yield StringCommand("gpg", "--batch", "--dearmor", "-o", QuoteString(dest), QuoteString(src))
 
     # Set proper permissions
     yield from files.file._inner(
@@ -442,14 +500,31 @@ def _install_key_file(src_file: str, dest_path: str, dearmor: bool, mode: str):
     if dearmor:
         # Check if it's an ASCII armored key and handle accordingly
         # Note: Could be enhanced using GpgKey fact
-        yield (
-            f'if grep -q "BEGIN PGP PUBLIC KEY BLOCK" "{src_file}"; then '
-            f'gpg --batch --dearmor -o "{dest_path}" "{src_file}"; '
-            f'else cp "{src_file}" "{dest_path}"; fi'
+        yield StringCommand(
+            "if",
+            "grep",
+            "-q",
+            QuoteString("BEGIN PGP PUBLIC KEY BLOCK"),
+            QuoteString(src_file),
+            ";",
+            "then",
+            "gpg",
+            "--batch",
+            "--dearmor",
+            "-o",
+            QuoteString(dest_path),
+            QuoteString(src_file),
+            ";",
+            "else",
+            "cp",
+            QuoteString(src_file),
+            QuoteString(dest_path),
+            ";",
+            "fi",
         )
     else:
         # Simple copy for binary keys or when dearmoring is disabled
-        yield f'cp "{src_file}" "{dest_path}"'
+        yield StringCommand("cp", QuoteString(src_file), QuoteString(dest_path))
 
     # Set proper permissions
     yield from files.file._inner(

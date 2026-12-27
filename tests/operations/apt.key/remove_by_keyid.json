@@ -26,7 +26,7 @@
         }
     },
     "commands": [
-        "gpg --batch --yes --no-default-keyring --keyring \"/etc/apt/keyrings/vendor.gpg\" --delete-keys COMPROMISED123567890FEDCBA0987654321COMPROMISED123",
-        "gpg --batch --no-default-keyring --keyring \"/etc/apt/keyrings/vendor.gpg\" --list-keys 2>/dev/null | grep -q \"^pub\" || rm -f \"/etc/apt/keyrings/vendor.gpg\""
+        "gpg --batch --yes --no-default-keyring --keyring /etc/apt/keyrings/vendor.gpg --delete-keys COMPROMISED123567890FEDCBA0987654321COMPROMISED123",
+        "gpg --batch --no-default-keyring --keyring /etc/apt/keyrings/vendor.gpg --list-keys 2>/dev/null | grep -q '^pub' || rm -f /etc/apt/keyrings/vendor.gpg"
     ]
 }

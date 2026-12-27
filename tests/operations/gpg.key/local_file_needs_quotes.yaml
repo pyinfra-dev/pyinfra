@@ -1,0 +1,13 @@
+kwargs:
+  src: "/tmp/local $(id).asc"
+  dest: "/etc/apt/keyrings/test; id.gpg"
+facts:
+  files.Directory:
+    path=/etc/apt/keyrings:
+      mode: 755
+  files.File:
+    "path=/etc/apt/keyrings/test; id.gpg": null
+commands:
+  - "if grep -q 'BEGIN PGP PUBLIC KEY BLOCK' '/tmp/local $(id).asc' ; then gpg --batch --dearmor -o '/etc/apt/keyrings/test; id.gpg' '/tmp/local $(id).asc' ; else cp '/tmp/local $(id).asc' '/etc/apt/keyrings/test; id.gpg' ; fi"
+  - "touch '/etc/apt/keyrings/test; id.gpg'"
+  - "chmod 644 '/etc/apt/keyrings/test; id.gpg'"

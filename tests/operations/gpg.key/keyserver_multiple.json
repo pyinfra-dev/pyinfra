@@ -19,8 +19,8 @@
         "chmod 755 /etc/apt/keyrings",
         "mkdir -p _tempfile_",
         "chmod 700 _tempfile_",
-        "export GNUPGHOME=\"_tempfile_\" && gpg --batch --keyserver \"hkps://keyserver.ubuntu.com\" --recv-keys 0xD88E42B4 0x7EA0A9C3",
-        "export GNUPGHOME=\"_tempfile_\" && gpg --batch --export 0xD88E42B4 0x7EA0A9C3 > \"/etc/apt/keyrings/vendor.gpg\"",
+        "export GNUPGHOME=_tempfile_ && gpg --batch --keyserver hkps://keyserver.ubuntu.com --recv-keys 0xD88E42B4 0x7EA0A9C3",
+        "export GNUPGHOME=_tempfile_ && gpg --batch --export 0xD88E42B4 0x7EA0A9C3 > /etc/apt/keyrings/vendor.gpg",
         "mkdir -p /etc/apt/keyrings",
         "touch /etc/apt/keyrings/vendor.gpg",
         "chmod 644 /etc/apt/keyrings/vendor.gpg"

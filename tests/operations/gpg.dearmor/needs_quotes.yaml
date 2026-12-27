@@ -1,0 +1,13 @@
+kwargs:
+  src: "/tmp/key $(id).asc"
+  dest: "/tmp/key; id.gpg"
+facts:
+  files.Directory:
+    path=/tmp:
+      mode: 755
+  files.File:
+    "path=/tmp/key; id.gpg": null
+commands:
+  - "gpg --batch --dearmor -o '/tmp/key; id.gpg' '/tmp/key $(id).asc'"
+  - "touch '/tmp/key; id.gpg'"
+  - "chmod 644 '/tmp/key; id.gpg'"
