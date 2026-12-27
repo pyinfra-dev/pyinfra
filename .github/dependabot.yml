@@ -5,14 +5,8 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-    allow:
-      - dependency-type: "all"
-    labels:
-      - "dependencies"
     open-pull-requests-limit: 10
     groups:
-      production:
-        dependency-type: "production"
       test:
         dependency-type: "development"
         patterns:
@@ -29,12 +23,20 @@ updates:
         patterns:
           - "zensical"
           - "mkdocstrings*"
+      dev:
+        dependency-type: "development"
+        patterns:
+          - "ipython"
+          - "ipdb*"
+          - "typos"
+          - "requests"
 
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "monday"
-    labels:
-      - "dependencies"
-      - "ci"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
