@@ -24,5 +24,5 @@ facts:
     branch=refs/heads/mybranch, remote=origin, repo=/home/myrepo: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 commands:
 - cd /home/myrepo && git remote set-branches --add origin mybranch
-- cd /home/myrepo && git fetch --depth 1
+- cd /home/myrepo && git fetch
 - cd /home/myrepo && git checkout mybranch

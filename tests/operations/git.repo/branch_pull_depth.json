@@ -33,7 +33,7 @@
         }
     },
     "commands": [
-        "cd /home/myrepo && git fetch --depth 1 --tags",
+        "cd /home/myrepo && git fetch --tags",
         "cd /home/myrepo && git checkout mybranch",
         "cd /home/myrepo && git pull"
     ],

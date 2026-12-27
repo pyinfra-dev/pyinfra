@@ -16,25 +16,19 @@ class GitFactBase(FactBase):
 
 class GitBranch(GitFactBase):
     """
-    Returns the checked out branch. On a detached ``HEAD``, falls back to
-    ``git describe --all`` (e.g. the tag name).
+    Returns the checked out branch, or ``None`` on a detached ``HEAD``.
     """
 
     @override
     def command(self, repo: str) -> str:
         repo = shlex.quote(repo)
-        # `git describe --all` prefers tags, so a tagged branch tip would
-        # report the tag instead of the branch.
-        return (
-            f"! test -d {repo} || (cd {repo} && (git symbolic-ref -q HEAD || git describe --all))"
-        )
+        return f"! test -d {repo} || (cd {repo} && git symbolic-ref -q HEAD || true)"
 
     @override
-    def process(self, output: list[str]):
-        ref = "\n".join(output)
-        if ref.startswith("refs/heads/"):
-            return ref.removeprefix("refs/heads/")
-        return re.sub(r"(heads|tags)/", r"", ref)
+    def process(self, output: list[str]) -> str | None:
+        if not output:
+            return None
+        return "\n".join(output).removeprefix("refs/heads/")
 
 
 class GitTag(GitFactBase):

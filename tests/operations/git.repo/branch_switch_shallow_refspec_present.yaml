@@ -24,5 +24,5 @@ facts:
   git.GitRemoteBranchCommit:
     branch=refs/heads/mybranch, remote=origin, repo=/home/myrepo: cccccccccccccccccccccccccccccccccccccccc
 commands:
-- cd /home/myrepo && git fetch --depth 1
+- cd /home/myrepo && git fetch
 - cd /home/myrepo && git checkout mybranch

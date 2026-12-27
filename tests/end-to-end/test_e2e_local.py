@@ -396,6 +396,7 @@ def test_int_local_git_repo_shallow_branch_switch(helpers, tmp_path, git_upstrea
     assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "feature"
     assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "feature", cwd=git_upstream)
     assert _git("rev-parse", "--abbrev-ref", "feature@{upstream}", cwd=clone) == "origin/feature"
+    assert _git("rev-parse", "--is-shallow-repository", cwd=clone) == "true"
 
     # a later run pulls new commits on the switched branch
     _git("checkout", "-q", "feature", cwd=git_upstream)
@@ -469,17 +470,65 @@ def test_int_local_git_repo_shallow_pull(helpers, tmp_path):
 def test_int_local_git_repo_commit_switch(helpers, tmp_path, git_upstream):
     src = f"file://{git_upstream}"
     commit = _git("rev-parse", "feature", cwd=git_upstream)
+    cmd = f"pyinfra -y -v @local git.repo {src} clone branch={commit}"
+    clone = tmp_path / "clone"
     helpers.run_check_output(
         f"pyinfra -y -v @local git.repo {src} clone",
         expected_lines=[r"@local\s+Success"],
         cwd=tmp_path,
     )
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
+    assert _git("rev-parse", "HEAD", cwd=clone) == commit
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+No changes"], cwd=tmp_path)
+    assert _git("rev-parse", "HEAD", cwd=clone) == commit
+
+    # now `commit` is not a branch tip any more
+    _git("checkout", "-q", "feature", cwd=git_upstream)
+    _git_commit("three", cwd=git_upstream)
+    _git("checkout", "-q", "main", cwd=git_upstream)
+    _git("checkout", "-q", "main", cwd=clone)
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
+    assert _git("rev-parse", "HEAD", cwd=clone) == commit
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+No changes"], cwd=tmp_path)
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_detached_commit_no_changes(helpers, tmp_path, git_upstream):
+    src = f"file://{git_upstream}"
+    clone = tmp_path / "clone"
     helpers.run_check_output(
-        f"pyinfra -y -v @local git.repo {src} clone branch={commit}",
+        f"pyinfra -y -v @local git.repo {src} clone",
         expected_lines=[r"@local\s+Success"],
         cwd=tmp_path,
     )
-    assert _git("rev-parse", "HEAD", cwd=tmp_path / "clone") == commit
+    _git("checkout", "-q", "--detach", cwd=clone)
+    _git_commit("local-only", cwd=clone)
+    commit = _git("rev-parse", "HEAD", cwd=clone)
+
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch={commit}",
+        expected_lines=[r"@local\s+No changes"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "HEAD", cwd=clone) == commit
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_detached_branch_switch(helpers, tmp_path, git_upstream):
+    src = f"file://{git_upstream}"
+    clone = _shallow_clone(helpers, src, tmp_path)
+    _git("checkout", "-q", "--detach", cwd=clone)
+    _git_commit("two-main", cwd=git_upstream)
+
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch=main depth=1",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "main"
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "main", cwd=git_upstream)
 
 
 @pytest.fixture()

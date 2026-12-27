@@ -217,7 +217,7 @@ def repo(
       with the host and port read from ``src``
     + update_submodules: update any git submodules
     + recursive_submodules: update git submodules recursively
-    + depth: truncate clone and fetch history to the specified number of commits; pulls
+    + depth: truncate clone history to the specified number of commits; fetches and pulls
       only add new commits on top of the existing shallow history
     + fetch_tags: Whether all tags should be fetched prior to attempting to
       check out the specified revision.
@@ -256,7 +256,7 @@ def repo(
     git_dir = unix_path_join(dest, ".git")
     is_repo = host.get_fact(Directory, path=git_dir)
 
-    # The depth argument is passed to clone and fetch operations.
+    # The depth argument is passed to clone operations.
     # We prepare the argument list to reuse it later on
     depth_options: list[str | QuoteString] = []
     if depth is not None:
@@ -292,6 +292,7 @@ def repo(
 
         is_tag = False
         is_detached_target = False
+        already_at_target = False
         current_branch = host.get_fact(
             GitBranch,
             repo=dest,
@@ -313,6 +314,21 @@ def repo(
             # cannot be pulled.
             is_detached_target = not is_remote_branch
 
+            if current_branch is None and is_detached_target:
+                head_commit = host.get_fact(
+                    GitLocalCommit,
+                    repo=dest,
+                    ref="HEAD",
+                    **safe_directory_fact_kwargs,
+                )
+                target_commit = host.get_fact(
+                    GitLocalCommit,
+                    repo=dest,
+                    ref=f"{branch}^{{commit}}",
+                    **safe_directory_fact_kwargs,
+                )
+                already_at_target = head_commit is not None and head_commit == target_commit
+
             # Shallow/single-branch clones only fetch the cloned branch, so a
             # plain fetch never creates `origin/<branch>` and checkout fails
             # (see GH #2088). Widen the refspec when the target is a remote branch;
@@ -329,21 +345,29 @@ def repo(
                     StringCommand("remote", "set-branches", "--add", "origin", QuoteString(branch)),
                 )
 
-            # fetch to ensure we have the branch/tag locally
-            fetch_options: list[str | QuoteString] = []
-            fetch_options.extend(depth_options)
-            if fetch_tags:
-                fetch_options.append("--tags")
-            git_commands.append(StringCommand("fetch", *fetch_options, *force_flag_list))
+            if not already_at_target:
+                # No `--depth` here either: grafting a new shallow boundary on the
+                # fetched tip breaks merging into a branch behind that tip.
+                fetch_options: list[str | QuoteString] = []
+                if fetch_tags:
+                    fetch_options.append("--tags")
+                git_commands.append(StringCommand("fetch", *fetch_options, *force_flag_list))
 
-            git_commands.append(StringCommand("checkout", QuoteString(branch), *force_flag_list))
-        if branch and branch in (
-            host.get_fact(
-                GitTag,
-                repo=dest,
-                **safe_directory_fact_kwargs,
+                git_commands.append(
+                    StringCommand("checkout", QuoteString(branch), *force_flag_list),
+                )
+        if (
+            branch
+            and not already_at_target
+            and branch
+            in (
+                host.get_fact(
+                    GitTag,
+                    repo=dest,
+                    **safe_directory_fact_kwargs,
+                )
+                or []
             )
-            or []
         ):
             git_commands.append(StringCommand("checkout", QuoteString(branch), *force_flag_list))
             is_tag = True
