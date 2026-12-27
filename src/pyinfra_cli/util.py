@@ -211,6 +211,9 @@ def try_import_module_attribute(path, prefix=None, raise_for_none=True):
     any_module_found = False
 
     for possible in possible_modules:
+        if not all(possible.split(".")) or "/" in possible or "\\" in possible:
+            continue
+
         try:
             # Look for the module/fn, note that from the find_spec doc:
             # "If the name is for submodule (contains a dot), the parent module is
