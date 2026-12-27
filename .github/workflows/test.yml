@@ -117,7 +117,7 @@ jobs:
         if: ${{ matrix.test-name == 'incus' }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends incus=6.0.0-1ubuntu0.3 incus-client=6.0.0-1ubuntu0.3
+          sudo apt-get install -y --no-install-recommends incus
           sudo incus admin init --minimal
           # Docker sets the FORWARD policy to DROP, which blocks the Incus bridge
           sudo iptables -P FORWARD ACCEPT
