@@ -1,3 +1,4 @@
+import json
 import shlex
 import subprocess
 from time import sleep
@@ -24,7 +25,7 @@ def _wait_for_agent(name):
 @pytest.mark.end_to_end_incus
 def test_int_incus_command_and_template(helpers, tmp_path):
     name = f"pyinfra-incus-{uuid4().hex}"
-    helpers.run(f"incus launch images:alpine/3.21 {name}")
+    helpers.run(f"incus launch images:alpine/3.25 {name}")
 
     try:
         helpers.run_check_output(
@@ -51,9 +52,25 @@ def test_int_incus_command_and_template(helpers, tmp_path):
         helpers.run(f"incus delete --force {name}")
 
 
+def _supports_vms():
+    result = subprocess.run(
+        ["incus", "query", "/1.0"],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    if result.returncode != 0:
+        return False
+    driver = json.loads(result.stdout).get("environment", {}).get("driver", "")
+    return "qemu" in driver
+
+
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_incus
 def test_int_incus_vm(helpers):
+    if not _supports_vms():
+        pytest.skip("Incus has no VM support (qemu driver missing, often no /dev/kvm)")
+
     name = f"pyinfra-incus-vm-{uuid4().hex}"
     helpers.run(f"incus launch images:ubuntu/22.04/cloud {name} --vm")
 
