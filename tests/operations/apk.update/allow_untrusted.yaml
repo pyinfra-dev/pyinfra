@@ -1,0 +1,4 @@
+kwargs:
+  allow_untrusted: true
+commands:
+  - apk update --allow-untrusted
