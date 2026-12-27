@@ -2,15 +2,15 @@ kwargs:
   keyid: "0xABCDEF12"
   present: false
   working_dirs:
-    - /etc/apt/keyrings
+    - "/etc/apt/keyrings/$(id)"
 facts:
   gpg.GpgKeyrings:
-    directories=['/etc/apt/keyrings']:
-      "/etc/apt/keyrings/vendor$(id).gpg":
+    "directories=['/etc/apt/keyrings/$(id)']":
+      "/etc/apt/keyrings/$(id)/vendor$(id).gpg":
         format: gpg
         keys:
           ABCDEF1234567890:
             fingerprint: "ABCDEF1234567890; id"
 commands:
-  - "gpg --batch --yes --no-default-keyring --keyring '/etc/apt/keyrings/vendor$(id).gpg' --delete-keys 'ABCDEF1234567890; id'"
-  - "gpg --batch --no-default-keyring --keyring '/etc/apt/keyrings/vendor$(id).gpg' --list-keys 2>/dev/null | grep -q '^pub' || rm -f '/etc/apt/keyrings/vendor$(id).gpg'"
+  - "gpg --batch --yes --no-default-keyring --keyring '/etc/apt/keyrings/$(id)/vendor$(id).gpg' --delete-keys 'ABCDEF1234567890; id'"
+  - "gpg --batch --no-default-keyring --keyring '/etc/apt/keyrings/$(id)/vendor$(id).gpg' --list-keys 2>/dev/null | grep -q \"^pub\" || rm -f '/etc/apt/keyrings/$(id)/vendor$(id).gpg'"

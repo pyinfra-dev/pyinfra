@@ -8,6 +8,6 @@ facts:
   files.File:
     "path=/etc/apt/keyrings/test; id.gpg": null
 commands:
-  - "if grep -q 'BEGIN PGP PUBLIC KEY BLOCK' '/tmp/local $(id).asc' ; then gpg --batch --dearmor -o '/etc/apt/keyrings/test; id.gpg' '/tmp/local $(id).asc' ; else cp '/tmp/local $(id).asc' '/etc/apt/keyrings/test; id.gpg' ; fi"
+  - "sh -c 'if grep -q \"BEGIN PGP PUBLIC KEY BLOCK\" \"$1\"; then gpg --batch --dearmor -o \"$2\" \"$1\"; else cp \"$1\" \"$2\"; fi' _ '/tmp/local $(id).asc' '/etc/apt/keyrings/test; id.gpg'"
   - "touch '/etc/apt/keyrings/test; id.gpg'"
   - "chmod 644 '/etc/apt/keyrings/test; id.gpg'"

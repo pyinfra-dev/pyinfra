@@ -1,0 +1,6 @@
+arg:
+  - "/etc/apt/keyrings/secret $(id).gpg"
+command: "gpg --list-secret-keys --with-colons --keyring '/etc/apt/keyrings/secret $(id).gpg' --no-default-keyring"
+requires_command: gpg
+output: []
+fact: {}

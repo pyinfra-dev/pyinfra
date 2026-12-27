@@ -11,7 +11,7 @@
     "commands": [
         "mkdir -p /etc/apt/keyrings",
         "chmod 755 /etc/apt/keyrings",
-        "if grep -q 'BEGIN PGP PUBLIC KEY BLOCK' mykey ; then gpg --batch --dearmor -o /etc/apt/keyrings/mykey.gpg mykey ; else cp mykey /etc/apt/keyrings/mykey.gpg ; fi",
+        "sh -c 'if grep -q \"BEGIN PGP PUBLIC KEY BLOCK\" \"$1\"; then gpg --batch --dearmor -o \"$2\" \"$1\"; else cp \"$1\" \"$2\"; fi' _ mykey /etc/apt/keyrings/mykey.gpg",
         "mkdir -p /etc/apt/keyrings",
         "touch /etc/apt/keyrings/mykey.gpg",
         "chmod 644 /etc/apt/keyrings/mykey.gpg"

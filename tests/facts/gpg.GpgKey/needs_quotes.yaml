@@ -1,0 +1,6 @@
+arg:
+  - "/tmp/key $(id).asc"
+command: "gpg --with-colons '/tmp/key $(id).asc'"
+requires_command: gpg
+output: []
+fact: {}
