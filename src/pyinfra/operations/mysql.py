@@ -419,12 +419,14 @@ def privileges(
     + mysql_*: global module arguments, see above
     """
 
-    # Ensure we have a list
+    def normalize(privilege: str) -> str:
+        privilege = privilege.upper()
+        return "ALL" if privilege == "ALL PRIVILEGES" else privilege
+
     if isinstance(privileges, str):
         privileges = {privileges}
 
-    if isinstance(privileges, list):
-        privileges = set(privileges)
+    privileges = {normalize(privilege) for privilege in privileges}
 
     if with_grant_option:
         privileges.add("GRANT OPTION")
@@ -454,10 +456,7 @@ def privileges(
 
     existing_privileges = set()
     if database_table in user_grants:
-        existing_privileges = {
-            "ALL" if privilege == "ALL PRIVILEGES" else privilege
-            for privilege in user_grants[database_table]
-        }
+        existing_privileges = {normalize(privilege) for privilege in user_grants[database_table]}
     else:
         user_grants[database_table] = set()
 
@@ -489,6 +488,10 @@ def privileges(
     privileges_to_revoke = existing_privileges.difference(privileges)
     # Find / grant any privileges that we want but do not exist
     privileges_to_grant = privileges - existing_privileges
+
+    if "ALL" in privileges:
+        # MySQL 8 lists the privileges of a global ALL one by one, they are not to be revoked
+        privileges_to_revoke &= {"GRANT OPTION"}
 
     if privileges_to_grant:
         # We will grant something on this table, no need to revoke "USAGE" as it will be overridden

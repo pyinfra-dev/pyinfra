@@ -1,0 +1,13 @@
+args:
+  - someuser
+  - ALL PRIVILEGES
+kwargs:
+  database: mydb
+facts:
+  mysql.MysqlUserGrants:
+    hostname=localhost, mysql_host=None, mysql_password=None, mysql_port=None, mysql_user=None, user=someuser:
+      "`mydb`.*":
+        - 'set:'
+        - ALL PRIVILEGES
+commands: []
+noop_description: mysql privileges are already correct
