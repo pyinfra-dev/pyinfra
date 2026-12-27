@@ -8,7 +8,5 @@
     },
     "commands": [
         "apk add curl"
-    ],
-    "idempotent": false,
-    "disable_idempotent_warning_reason": "package upgrades are always executed"
+    ]
 }
