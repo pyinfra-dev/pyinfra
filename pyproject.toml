@@ -22,7 +22,7 @@ dependencies = [
     "distro>=1.6,<2",
     "packaging>=16.1",
     "pydantic>=2.11,<3",
-    "typing-extensions; python_version < '3.12'", # Backport of typing.override (added 3.12)
+    "typing-extensions", # Imported on all Python versions (override, Buffer, TypedDict, ...)
     "types-paramiko>=2.7,<6",
 ]
 classifiers = [

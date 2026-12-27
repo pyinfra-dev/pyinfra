@@ -1738,7 +1738,7 @@ dependencies = [
     { name = "rich" },
     { name = "typeguard" },
     { name = "types-paramiko" },
-    { name = "typing-extensions", marker = "python_full_version < '3.12'" },
+    { name = "typing-extensions" },
 ]
 
 [package.dev-dependencies]
@@ -1797,7 +1797,7 @@ requires-dist = [
     { name = "rich", specifier = ">=13.7.1" },
     { name = "typeguard", specifier = ">=4,<5" },
     { name = "types-paramiko", specifier = ">=2.7,<6" },
-    { name = "typing-extensions", marker = "python_full_version < '3.12'" },
+    { name = "typing-extensions" },
 ]
 
 [package.metadata.requires-dev]
