@@ -68,7 +68,7 @@ from pyinfra.facts.files import (
     Sha256File,
     Sha384File,
 )
-from pyinfra.facts.server import Date, Which
+from pyinfra.facts.server import Date, Home, Which
 
 from .util import files as file_utils
 from .util.files import (
@@ -1056,7 +1056,7 @@ def put(
     Upload a local file, or file-like object, to the remote system.
 
     + src: filename or IO-like object to upload
-    + dest: remote filename to upload to
+    + dest: remote filename to upload to, expanding a leading ``~`` or ``~user`` on the remote host
     + user: user to own the files
     + group: group to own the files
     + mode: permissions of the files, use ``True`` to copy the local file
@@ -1162,6 +1162,13 @@ def put(
             )
     else:
         mode = ensure_mode_int(mode)
+
+    if isinstance(dest, str) and dest.startswith("~"):
+        prefix, separator, suffix = dest.partition("/")
+        home = host.get_fact(Home, user=prefix[1:]) if prefix != "~" else host.get_fact(Home)
+        if not home or home == prefix:
+            raise OperationError(f"Could not resolve remote home directory for {prefix}")
+        dest = unix_path_join(home, suffix) if separator else home
 
     remote_file = host.get_fact(File, path=dest)
 

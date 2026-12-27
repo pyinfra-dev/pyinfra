@@ -1,0 +1,14 @@
+args: [somefile.txt, ~/somefile.txt]
+local_files:
+  files:
+    somefile.txt: null
+  dirs: {}
+facts:
+  server.Home: /users/deploy
+  files.File:
+    path=/users/deploy/somefile.txt: null
+  files.Directory:
+    path=/users/deploy: true
+    path=/users/deploy/somefile.txt: null
+commands:
+  - [upload, /somefile.txt, /users/deploy/somefile.txt]
