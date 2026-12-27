@@ -127,12 +127,21 @@ class TestIncusConnectorNamesData(TestCase):
                 list(IncusConnector.make_names_data())
 
     def test_missing_instance(self):
-        with self.assertRaisesRegex(InventoryError, "missing"):
-            list(IncusConnector.make_names_data("missing"))
+        with self.assertLogs("pyinfra", level="WARNING") as logs:
+            assert list(IncusConnector.make_names_data("missing")) == []
+        assert "`missing`" in logs.output[0]
 
     def test_stopped_instance(self):
-        with self.assertRaisesRegex(InventoryError, "stopped-one"):
-            list(IncusConnector.make_names_data("stopped-one"))
+        with self.assertLogs("pyinfra", level="WARNING") as logs:
+            assert list(IncusConnector.make_names_data("stopped-one")) == []
+        assert "`stopped-one`" in logs.output[0]
+
+    def test_missing_instance_keeps_other_targets(self):
+        with self.assertLogs("pyinfra", level="WARNING") as logs:
+            hosts = list(IncusConnector.make_names_data("missing,vm-one,remote:gone"))
+        assert [host[0] for host in hosts] == ["@incus/vm-one"]
+        assert len(logs.output) == 2
+        assert "`remote:gone`" in logs.output[1]
 
     def test_empty_name(self):
         with self.assertRaisesRegex(InventoryError, "No Incus instance name"):

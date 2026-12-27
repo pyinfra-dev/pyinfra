@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, IO, cast
 
 from typing_extensions import Unpack, override
 
-from pyinfra import local
+from pyinfra import local, logger
 from pyinfra.api import QuoteString, StringCommand
 from pyinfra.api.exceptions import ConnectError, InventoryError, PyinfraError
 from pyinfra.api.output import echo
@@ -160,13 +160,19 @@ class IncusConnector(BaseConnector):
                     raise InventoryError(f"No running {cls.cmd} instances found{target}")
                 names = list(matches)
             else:
-                missing_names = [
-                    requested for requested in requested_names if requested not in matches
-                ]
-                if missing_names:
-                    missing = ", ".join(f"{prefix}{missing_name}" for missing_name in missing_names)
-                    raise InventoryError(f"No running {cls.cmd} instances matching: {missing}")
-                names = requested_names
+                names = []
+                for requested in requested_names:
+                    if requested in matches:
+                        names.append(requested)
+                    else:
+                        # A named instance that is not running may be excluded by --limit,
+                        # so warn and skip rather than break the whole inventory build.
+                        logger.warning(
+                            "No running %s instance matching `%s%s` found!",
+                            cls.cmd,
+                            prefix,
+                            requested,
+                        )
 
             for instance_name in names:
                 entries = matches[instance_name]
