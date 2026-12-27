@@ -40,7 +40,7 @@ class S6RepositoryList(FactBase[list[str]]):
 # reference: https://www.skarnet.org/lists/supervision/3432.html
 class S6SetStatus(FactBase[dict[str, str]]):
     """Returns a dict of name -> rx (prescription) for each service in a given set.
-    
+
     When the set is not present in a repository or the repository is missing, None is returned.
     """
 

@@ -514,11 +514,7 @@ def manage_set(
     #    )
 
     logger.warning("The `s6.manage_set` operation is in alpha!")
-    if (
-        present
-        and repodir is None
-        and host.get_fact(S6SetStatus, the_set, repodir) is None
-    ):
+    if present and repodir is None and host.get_fact(S6SetStatus, the_set, repodir) is None:
         raise NotImplementedError(
             "s6-frontend (used when repodir=None) cannot create new sets; for now, you must specify an explicit repodir to be able to create a set"
         )
@@ -606,7 +602,7 @@ def service(
     do_install: bool | None = None,
     repodir: str | None = None,
     livedir: str | None = None,
-    reload_timeout: int | None = 1000,
+    reload_timeout: int = 1000,
     command: str | None = None,
 ):
     """
@@ -684,14 +680,14 @@ def service(
                         "s6-rc -l {0} -t {1} reload "
                         + _n_string_format_fields(n=len(all_up_services), start=2),
                         QuoteString(livedir),
-                        QuoteString(reload_timeout),
+                        QuoteString(str(reload_timeout)),
                         *map(QuoteString, all_up_services),
                     )
                 else:
                     yield make_formatted_string_command(
                         "s6 live reload -t {0} "
                         + _n_string_format_fields(n=len(all_up_services), start=1),
-                        QuoteString(reload_timeout),
+                        QuoteString(str(reload_timeout)),
                         *map(QuoteString, all_up_services),
                     )
             else:
