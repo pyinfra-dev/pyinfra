@@ -1,5 +1,5 @@
 # Checked with: mypy --disallow-any-expr --follow-imports=silent tests/typing/valid/host.py
-from typing_extensions import assert_type
+from typing import assert_type
 
 from pyinfra import host
 
