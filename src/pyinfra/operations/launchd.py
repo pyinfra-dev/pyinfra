@@ -35,7 +35,8 @@ def service(
         host.get_fact(LaunchdStatus),
         "launchctl {1} {0}",
         running,
-        # No support for restart/reload/command
+        # No support for restart/reload
+        command=command,
     )
 
     # No restart command, so just stop/start

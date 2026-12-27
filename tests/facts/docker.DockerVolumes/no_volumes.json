@@ -1,0 +1,8 @@
+{
+    "command": "ids=$(docker volume ls -q) && if [ -n \"$ids\" ]; then docker volume inspect $ids; else echo \"[]\"; fi",
+    "requires_command": "docker",
+    "output": [
+        "[]"
+    ],
+    "fact": []
+}

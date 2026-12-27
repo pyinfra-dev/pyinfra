@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from typing import TypeVar
 
 from typing_extensions import override
 
 from pyinfra.api import FactBase, QuoteString, StringCommand
+
+T = TypeVar("T")
 
 # Valid unit names consist of a "name prefix" and a dot and a suffix specifying the unit type.
 # The "unit prefix" must consist of one or more valid characters
@@ -41,30 +44,21 @@ def _make_systemctl_cmd(user_mode=False, machine=None, user_name=None):
     return StringCommand(*systemctl_cmd)
 
 
-class SystemdStatus(FactBase[dict[str, bool]]):
+class SystemdUnitPropertyFactBase(FactBase[T]):
     """
-    Returns a dictionary map of systemd units to booleans indicating whether they are active.
-
-    + user_mode: whether to use user mode
-    + machine: machine name
-
-    .. code:: python
-
-        {
-            "ssh.service": True,
-            "containerd.service": True,
-            "apt-daily.timer": False,
-        }
+    Base for facts reading ``systemctl show`` properties of each unit.
     """
+
+    abstract = True
+
+    state_key: str
 
     @override
     def requires_command(self, *args, **kwargs) -> str:
         return "systemctl"
 
-    default = dict
-
-    state_key = "SubState"
-    state_values = ["running", "waiting", "exited", "listening", "mounted", "active", "plugged"]
+    def get_properties(self) -> list[str]:
+        return [self.state_key]
 
     @override
     def command(
@@ -87,16 +81,11 @@ class SystemdStatus(FactBase[dict[str, bool]]):
         elif isinstance(services, Iterable):
             service_strs = [QuoteString(s) for s in services]
 
-        cmd = StringCommand(
-            fact_cmd,
-            "show",
-            "--all",
-            "--property",
-            "Id",
-            "--property",
-            self.state_key,
-            *service_strs,
-        )
+        property_args: list[str] = []
+        for name in ["Id", *self.get_properties()]:
+            property_args.extend(["--property", name])
+
+        cmd = StringCommand(fact_cmd, "show", "--all", *property_args, *service_strs)
 
         if user_mode:
             # In the planning stage, user managers might not be available yet. We
@@ -106,10 +95,11 @@ class SystemdStatus(FactBase[dict[str, bool]]):
 
         return cmd
 
-    @override
-    def process(self, output) -> dict[str, bool]:
-        services: dict[str, bool] = {}
-
+    def iter_unit_properties(self, output: list[str]) -> Iterator[tuple[str, str, str]]:
+        """
+        Yields ``(unit, property, value)`` for each of the fact's properties.
+        """
+        properties = self.get_properties()
         current_unit = None
         for line in output:
             line = line.strip()
@@ -124,10 +114,36 @@ class SystemdStatus(FactBase[dict[str, bool]]):
                 current_unit = value
                 continue
 
-            if key == self.state_key and current_unit:
-                services[current_unit] = value in self.state_values
+            if key in properties and current_unit:
+                yield current_unit, key, value
 
-        return services
+
+class SystemdStatus(SystemdUnitPropertyFactBase[dict[str, bool]]):
+    """
+    Returns a dictionary map of systemd units to booleans indicating whether they are active.
+
+    + user_mode: whether to use user mode
+    + machine: machine name
+
+    .. code:: python
+
+        {
+            "ssh.service": True,
+            "containerd.service": True,
+            "apt-daily.timer": False,
+        }
+    """
+
+    default = dict
+
+    state_key = "SubState"
+    state_values = ["running", "waiting", "exited", "listening", "mounted", "active", "plugged"]
+
+    @override
+    def process(self, output: list[str]) -> dict[str, bool]:
+        return {
+            unit: value in self.state_values for unit, _, value in self.iter_unit_properties(output)
+        }
 
 
 class SystemdEnabled(SystemdStatus):
@@ -145,3 +161,59 @@ class SystemdEnabled(SystemdStatus):
 
     state_key = "UnitFileState"
     state_values = ["enabled", "static", "generated"]
+
+
+class SystemdMasked(SystemdUnitPropertyFactBase[dict[str, str | None]]):
+    """
+    Returns a dictionary map of systemd units to how they are masked: ``"masked"``
+    (persistently, until unmasked), ``"masked-runtime"`` (until the next reboot) or
+    ``None`` when not masked.
+
+    .. code:: python
+
+        {
+            "ssh.service": None,
+            "x11-common.service": "masked",
+            "cups.service": "masked-runtime",
+        }
+    """
+
+    default = dict
+
+    state_key = "UnitFileState"
+    state_values = ["masked", "masked-runtime"]
+
+    @override
+    def process(self, output: list[str]) -> dict[str, str | None]:
+        return {
+            unit: value if value in self.state_values else None
+            for unit, _, value in self.iter_unit_properties(output)
+        }
+
+
+class SystemdWantedBy(SystemdUnitPropertyFactBase[dict[str, list[str]]]):
+    """
+    Returns a dictionary map of systemd units to the units that pull them in (``WantedBy``,
+    ``RequiredBy`` and ``UpheldBy``). Unlike ``SystemdEnabled`` this also shows whether a
+    masked unit is still enabled, as masking keeps the links that enabling created.
+
+    .. code:: python
+
+        {
+            "ssh.service": ["multi-user.target"],
+            "cups.service": [],
+        }
+    """
+
+    default = dict
+
+    @override
+    def get_properties(self) -> list[str]:
+        return ["WantedBy", "RequiredBy", "UpheldBy"]
+
+    @override
+    def process(self, output: list[str]) -> dict[str, list[str]]:
+        units: dict[str, list[str]] = {}
+        for unit, _, value in self.iter_unit_properties(output):
+            units.setdefault(unit, []).extend(value.split())
+        return units

@@ -1,0 +1,8 @@
+args:
+  - nixpkgs
+kwargs:
+  present: false
+facts:
+  nix.NixChannels: {}
+commands: []
+noop_description: channel nixpkgs does not exist

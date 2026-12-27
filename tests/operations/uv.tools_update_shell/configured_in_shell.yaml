@@ -1,0 +1,9 @@
+args: []
+kwargs: {}
+facts:
+  uv.UvToolBinDir: /home/someone/.local/bin
+  uv.UvToolShellConfigured:
+    bin_dir=/home/someone/.local/bin: true
+  server.Path: /usr/local/sbin:/usr/local/bin
+commands: []
+noop_description: uv bin dir is already configured in the shell startup files

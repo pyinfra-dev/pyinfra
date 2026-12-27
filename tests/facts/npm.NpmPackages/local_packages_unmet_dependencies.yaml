@@ -1,0 +1,12 @@
+arg:
+  directory: /opt/app
+command: "! test -d /opt/app || (cd /opt/app && npm list --depth=0 || true)"
+requires_command: npm
+output: |
+  app@1.0.0 /opt/app
+  ├── pydash@3.48
+  ├── thing@1.9
+  └── UNMET DEPENDENCY missing-pkg@^1.0.0
+fact:
+  pydash: ["3.48"]
+  thing: ["1.9"]

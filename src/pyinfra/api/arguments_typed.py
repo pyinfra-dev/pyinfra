@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, Generic, TypeVar, overload
 from collections.abc import Callable, Generator, Iterable, Mapping
 
 from typing_extensions import ParamSpec, Protocol
@@ -25,6 +25,16 @@ EnvValue = str | HiddenValue
 # The nature of "global arguments" is somewhat opposed to static typing as it's
 # indirect and somewhat magic, but we are where we are.
 class PyinfraCallable(Generic[P, R_co], Protocol):
+    # Calls without any global arguments: operation arguments may be passed
+    # positionally or by keyword.
+    @overload
+    def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R_co: ...
+
+    # Calls with global arguments: these must be passed by keyword, before the
+    # operation's own arguments. Note this means mixing positional operation
+    # arguments with global arguments (eg `shell("echo", _sudo=True)`) cannot
+    # be typed and is not supported.
+    @overload
     def __call__(
         self,
         #

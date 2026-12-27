@@ -25,7 +25,7 @@ from pyinfra.api.operation import OperationMeta, add_op, operation
 from pyinfra.api.operations import run_ops
 from pyinfra.api.state import StateOperationMeta, StateStage
 from pyinfra.connectors.util import CommandOutput, OutputLine
-from pyinfra.context import ctx_host, ctx_state
+from pyinfra.context import ctx_config, ctx_host, ctx_state
 from pyinfra.facts.server import Hostname, LinuxName, Which
 from pyinfra.operations import files, python, server
 from pyinfra.operations.util import all_fact, any_fact
@@ -168,6 +168,36 @@ class TestOperationsApi(PatchSSHTestCase):
                         assert run_command.call_count == 1
                         assert results[somehost].did_change() is False
                         assert results[anotherhost].did_change() is True
+
+    def test_template_config_captured_for_lazy_api_execution(self):
+        inventory = make_inventory()
+        state = State(inventory, Config(JINJA_GLOBALS={"value": "scheduled"}))
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+        try:
+            with ctx_config.use(None):
+                add_op(
+                    state,
+                    files.template,
+                    src=StringIO("{{ value }}"),
+                    dest="/jinja-api",
+                    create_remote_dir=False,
+                )
+            state.config.JINJA_GLOBALS = {"value": "later"}
+            previous_config = ctx_config.get()
+            run_ops(state)
+            assert ctx_config.get() is previous_config
+            for host in inventory:
+                assert state.results[host].success_ops == 1
+                commands = state.ops[host][state.get_op_order()[0]].operation_meta._commands
+                uploads = [
+                    command for command in commands if isinstance(command, FileUploadCommand)
+                ]
+                assert len(uploads) == 1
+                uploads[0].src.seek(0)
+                assert uploads[0].src.read() == "scheduled"
+        finally:
+            disconnect_all(state)
 
     def test_op(self):
         inventory = make_inventory()
@@ -1739,6 +1769,166 @@ class TestRunNoWaitOps(PatchSSHTestCase):
 
         assert e.exception.args[0] == "No hosts remaining!"
         assert somehost in state.failed_hosts
+
+    def test_no_wait_only_runs_host_owned_ops(self):
+        state, inventory = self._make_state(hosts=("somehost", "anotherhost"))
+        somehost = inventory.get_host("somehost")
+        anotherhost = inventory.get_host("anotherhost")
+
+        add_op(state, server.shell, commands=["echo one"], host=somehost)
+        add_op(state, server.shell, commands=["echo two"], host=anotherhost)
+        add_op(state, server.shell, commands=["echo three"])
+
+        progress_calls = []
+
+        class fake_spinner:
+            def __init__(self, items, **kwargs):
+                self.items = list(items)
+                progress_calls.append(self.items)
+
+            def __enter__(self):
+                return lambda item: None
+
+            def __exit__(self, *args):
+                return False
+
+        executed = []
+
+        def record(self, command, print_output=False, print_input=False, **arguments):
+            executed.append((self.host.name, str(command)))
+            return True, FakeBuffer("output", FakeChannel(0))
+
+        with patch(
+            "pyinfra.connectors.ssh.SSHConnector.run_shell_command",
+            side_effect=record,
+            autospec=True,
+        ):
+            with patch("pyinfra.api.operations.progress_spinner", fake_spinner):
+                with self.assertLogs("pyinfra", level="INFO") as logs:
+                    run_ops(state, no_wait=True)
+
+        assert not any("Skipped" in line for line in logs.output)
+        assert len(executed) == 4
+        assert {name for name, _ in executed} == {"somehost", "anotherhost"}
+        assert sum(1 for name, _ in executed if name == "somehost") == 2
+        assert sum(1 for name, _ in executed if name == "anotherhost") == 2
+        assert state.results[somehost].success_ops == 2
+        assert state.results[anotherhost].success_ops == 2
+        assert len(progress_calls) == 1
+        assert len(progress_calls[0]) == 4
+
+    def test_nested_op_no_wait_does_not_rerun(self):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        pyinfra.is_cli = True
+
+        def callback():
+            server.shell(commands="echo inner")
+
+        try:
+            with ctx_state.use(state):
+                for host in inventory:
+                    with ctx_host.use(host):
+                        python.call(function=callback)
+
+                run_ops(state, no_wait=True)
+        finally:
+            pyinfra.is_cli = False
+
+        for host in inventory:
+            assert state.results[host].success_ops == 2
+            assert state.results[host].error_ops == 0
+
+        disconnect_all(state)
+
+
+class TestRunSerialOps(PatchSSHTestCase):
+    def _make_state(self, hosts=("somehost",)):
+        inventory = make_inventory(hosts=hosts)
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+        return state, inventory
+
+    def test_serial_only_runs_host_owned_ops(self):
+        state, inventory = self._make_state(hosts=("somehost", "anotherhost"))
+        somehost = inventory.get_host("somehost")
+        anotherhost = inventory.get_host("anotherhost")
+
+        add_op(state, server.shell, commands=["echo one"], host=somehost)
+        add_op(state, server.shell, commands=["echo two"], host=anotherhost)
+        add_op(state, server.shell, commands=["echo three"])
+
+        progress_calls = []
+
+        class fake_spinner:
+            def __init__(self, items, **kwargs):
+                self.items = list(items)
+                progress_calls.append(self.items)
+
+            def __enter__(self):
+                return lambda item: None
+
+            def __exit__(self, *args):
+                return False
+
+        executed = []
+
+        def record(self, command, print_output=False, print_input=False, **arguments):
+            executed.append((self.host.name, str(command)))
+            return True, FakeBuffer("output", FakeChannel(0))
+
+        with patch(
+            "pyinfra.connectors.ssh.SSHConnector.run_shell_command",
+            side_effect=record,
+            autospec=True,
+        ):
+            with patch("pyinfra.api.operations.progress_spinner", fake_spinner):
+                with self.assertLogs("pyinfra", level="INFO") as logs:
+                    run_ops(state, serial=True)
+
+        assert not any("Skipped" in line for line in logs.output)
+        assert len(executed) == 4
+        assert [name for name, _ in executed].count("somehost") == 2
+        assert [name for name, _ in executed].count("anotherhost") == 2
+        # each host's ops run contiguously (serial per host); host order may vary
+        executed_hosts = [name for name, _ in executed]
+        assert executed_hosts in (
+            ["somehost", "somehost", "anotherhost", "anotherhost"],
+            ["anotherhost", "anotherhost", "somehost", "somehost"],
+        )
+        assert state.results[somehost].success_ops == 2
+        assert state.results[anotherhost].success_ops == 2
+        # one progress spinner per host, each with only that host's ops
+        assert len(progress_calls) == 2
+        assert len(progress_calls[0]) == 2
+        assert len(progress_calls[1]) == 2
+
+    def test_nested_op_serial_does_not_rerun(self):
+        state, inventory = self._make_state(hosts=("somehost", "anotherhost"))
+        pyinfra.is_cli = True
+
+        def callback():
+            server.shell(commands="echo inner")
+
+        try:
+            with ctx_state.use(state):
+                for host in inventory:
+                    with ctx_host.use(host):
+                        python.call(function=callback)
+
+                run_ops(state, serial=True)
+        finally:
+            pyinfra.is_cli = False
+
+        for host in inventory:
+            assert state.results[host].success_ops == 2
+            assert state.results[host].error_ops == 0
+
+        disconnect_all(state)
 
 
 class TestRunSingleOpFailPercent(PatchSSHTestCase):

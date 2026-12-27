@@ -1,0 +1,4 @@
+command: "nixos-rebuild list-generations --json 2>/dev/null || nix-env --list-generations -p /nix/var/nix/profiles/system"
+requires_command: nixos-rebuild
+output: []
+fact: []
