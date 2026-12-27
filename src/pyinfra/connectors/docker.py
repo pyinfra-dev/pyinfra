@@ -38,14 +38,17 @@ connector_data_meta: dict[str, DataMeta] = {
     "docker_platform": DataMeta("Platform to use for Docker image (e.g., linux/amd64)"),
     "docker_architecture": DataMeta("Architecture to use for Docker image (e.g., amd64, arm64)"),
     "docker_user": DataMeta("User to execute commands as inside the container"),
-    "docker_tag": DataMeta("Image reference to apply to the committed image"),
+    "docker_tag": DataMeta(
+        "Image reference to apply to the committed image when starting from a base image "
+        "(rejected for any existing container, running or stopped)"
+    ),
 }
 
 
 class DockerConnector(BaseConnector):
     """
-    The Docker connector allows you to use pyinfra to create new Docker images or modify running
-    Docker containers.
+    The Docker connector allows you to use pyinfra to create new Docker images or modify existing
+    (running or stopped) Docker containers.
 
     .. note::
 
@@ -54,10 +57,12 @@ class DockerConnector(BaseConnector):
 
     You can pass either an image name or existing container ID:
 
-    + Image - will create a new container from the image, execute operations against it, save into \
-        a new Docker image and remove the container
-    + Existing container ID - will execute operations against the running container, leaving it \
-        running
+    + Image - creates a new container from the image, executes operations against it, commits into
+      a new Docker image (tagging it if ``docker_tag`` is set), and removes the temporary container
+    + Existing running container ID - executes operations against it and leaves it running (does not
+      commit an image; ``docker_tag`` is rejected)
+    + Existing stopped container ID - starts it, executes operations against it, and stops it again
+      on disconnect (does not commit or remove it; ``docker_tag`` is rejected)
 
     .. code:: shell
 
@@ -67,7 +72,7 @@ class DockerConnector(BaseConnector):
         # pyinfra can run on multiple Docker images in parallel
         pyinfra @docker/alpine:3.8,@docker/ubuntu:bionic ...
 
-        # Execute against a running container
+        # Execute against an existing (running or stopped) container
         pyinfra @docker/2beb8c15a1b1 ...
 
     The Docker connector is great for testing pyinfra operations locally, rather than connecting to
@@ -371,8 +376,8 @@ class DockerConnector(BaseConnector):
 
 class PodmanConnector(DockerConnector):
     """
-    The Podman connector allows you to use pyinfra to create new Podman images or modify running
-    Podman containers.
+    The Podman connector allows you to use pyinfra to create new Podman images or modify existing
+    (running or stopped) Podman containers.
 
     .. note::
 
@@ -381,10 +386,12 @@ class PodmanConnector(DockerConnector):
 
     You can pass either an image name or existing container ID:
 
-    + Image - will create a new container from the image, execute operations against it, save into \
-        a new Podman image and remove the container
-    + Existing container ID - will execute operations against the running container, leaving it \
-        running
+    + Image - creates a new container from the image, executes operations against it, commits into
+      a new Podman image (tagging it if ``docker_tag`` is set), and removes the temporary container
+    + Existing running container ID - executes operations against it and leaves it running (does not
+      commit an image; ``docker_tag`` is rejected)
+    + Existing stopped container ID - starts it, executes operations against it, and stops it again
+      on disconnect (does not commit or remove it; ``docker_tag`` is rejected)
 
     .. code:: shell
 
@@ -394,7 +401,7 @@ class PodmanConnector(DockerConnector):
         # pyinfra can run on multiple Docker images in parallel
         pyinfra @podman/alpine:3.8,@podman/ubuntu:bionic ...
 
-        # Execute against a running container
+        # Execute against an existing (running or stopped) container
         pyinfra @podman/2beb8c15a1b1 ...
 
     The Podman connector is great for testing pyinfra operations locally, rather than connecting to
