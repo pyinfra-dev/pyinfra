@@ -119,7 +119,7 @@ jobs:
         if: ${{ matrix.test-name == 'incus' }}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends incus
+          sudo apt-get install -y --no-install-recommends incus dnsmasq-base
           sudo incus admin init --minimal
           # Docker sets the FORWARD policy to DROP, which blocks the Incus bridge
           sudo iptables -P FORWARD ACCEPT
