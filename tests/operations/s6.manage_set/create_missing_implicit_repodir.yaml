@@ -1,0 +1,16 @@
+args:
+  - default
+kwargs:
+  present: true
+  prescriptions: null
+facts:
+  s6.S6RepositoryList:
+    repodir=None:
+      - current
+  s6.S6SetStatus:
+    repodir=None, the_set=default:
+      null
+
+exception:
+  name: NotImplementedError
+  message: "s6-frontend (used when repodir=None) cannot create new sets; for now, you must specify an explicit repodir to be able to create a set"

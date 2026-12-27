@@ -1,0 +1,13 @@
+args:
+  - default
+kwargs:
+  present: true
+  prescriptions: null
+  repodir: /etc/s6/repo
+facts:
+  s6.S6RepositoryList:
+    repodir=/etc/s6/repo:
+      - current
+
+commands:
+  - s6-rc-set-new -r /etc/s6/repo default

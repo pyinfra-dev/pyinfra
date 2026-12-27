@@ -4,8 +4,8 @@ kwargs:
 facts:
   s6.S6SetStatus:
     repodir=None, the_set=current:
-      tipidee: true
+      tipidee: active
     repodir=None, the_set=myset:
-      tipidee: true
+      tipidee: active
 commands: []
 noop_description: the set "myset" exists and is identical to "current"

@@ -9,7 +9,7 @@ from pyinfra import host, logger
 from pyinfra.api import (
     QuoteString,
     StringCommand,
-    # OperationError,
+    OperationError,
     OperationValueError,
     operation,
 )
@@ -219,10 +219,11 @@ def _s6_set_state_change_command(
     return None
 
 
-def _make_all_set_change_commands(
+def _all_necessary_set_change_commands(
     prescriptions: dict,
     repodir: str | None = None,
     the_set: str = "current",
+    prescriptions_fact: dict | None = None,
     # force_prescriptions: bool = True,
 ):
     """Returns all commands necessary to bring the prescriptions to the desired state.
@@ -236,8 +237,8 @@ def _make_all_set_change_commands(
     invocations of `_make_rx_command` for each type of prescription.
     """
 
-    _working_rx_set = set(prescriptions.values())
-    if not _working_rx_set <= {"always", "active", "usable", "masked"}:
+    working_rx_set = set(prescriptions.values())
+    if not working_rx_set <= {"always", "active", "usable", "masked"}:
         raise OperationValueError(
             'prescriptions must be one of "always", "active", "usable", or "masked"'
         )
@@ -250,24 +251,27 @@ def _make_all_set_change_commands(
         "wanted_masked": [],
     }
 
-    if "always" in _working_rx_set:
+    if "always" in working_rx_set:
         service_bins["wanted_always"].extend(
             [srv for srv in prescriptions if prescriptions[srv] == "always"]
         )
-    if "active" in _working_rx_set:
+    if "active" in working_rx_set:
         service_bins["wanted_active"].extend(
             [srv for srv in prescriptions if prescriptions[srv] == "active"]
         )
-    if "usable" in _working_rx_set:
+    if "usable" in working_rx_set:
         service_bins["wanted_usable"].extend(
             [srv for srv in prescriptions if prescriptions[srv] == "usable"]
         )
-    if "masked" in _working_rx_set:
+    if "masked" in working_rx_set:
         service_bins["wanted_masked"].extend(
             [srv for srv in prescriptions if prescriptions[srv] == "masked"]
         )
 
-    current_rxs = host.get_fact(S6SetStatus, the_set, repodir)
+    if prescriptions_fact is not None:
+        current_rxs = prescriptions_fact
+    elif (current_rxs := host.get_fact(S6SetStatus, the_set, repodir)) is None:
+        raise OperationError("the_set is missing or the repository doesn't exist")
 
     # if force_prescriptions:
     #     # mask all services not present in `prescriptions` arg
@@ -510,6 +514,14 @@ def manage_set(
     #    )
 
     logger.warning("The `s6.manage_set` operation is in alpha!")
+    if (
+        present
+        and repodir is None
+        and host.get_fact(S6SetStatus, the_set, repodir) is None
+    ):
+        raise NotImplementedError(
+            "s6-frontend (used when repodir=None) cannot create new sets; for now, you must specify an explicit repodir to be able to create a set"
+        )
 
     if present:
         # remove noops from this set as conditions are satisfied
@@ -529,13 +541,20 @@ def manage_set(
         if prescriptions is not None:
             if prescriptions is False:
                 noops.remove("prescribe")
-                cmds = _make_all_set_change_commands({}, repodir, the_set=the_set)
+                cmds = _all_necessary_set_change_commands({}, repodir, the_set=the_set)
                 yield from filter(lambda cmd: cmd is not None, cmds)
             elif any(
-                cmds := _make_all_set_change_commands(
+                cmds := _all_necessary_set_change_commands(
                     prescriptions,
                     repodir,
-                    the_set=the_set,  # , force_prescriptions=force_prescriptions
+                    the_set=the_set,
+                    # if set needs to be created, this function's implicit call to S6SetStatus will
+                    # return None, as the set doesn't exist yet. this results in an error.
+                    # workaround: prescriptions_fact allows overriding the S6SetStatus fact with a
+                    # user-passed dictionary. feels hacky, preferably write a cleaner way to handle
+                    # this situation.
+                    prescriptions_fact={} if "create" not in noops else None,
+                    # force_prescriptions=force_prescriptions,
                 )
             ):
                 noops.remove("prescribe")

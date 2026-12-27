@@ -1,5 +1,5 @@
 command: s6 repo list
-requires-command: s6
+requires_command: s6
 output: |
   kiosk
   current

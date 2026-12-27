@@ -35,11 +35,14 @@ class S6RepositoryList(FactBase[list[str]]):
 
 
 # TODO bundle support
-# attention has been drawn recently (Sep 29, 2026) to including bundles in `s6 set status output`.
+# attention has been drawn recently (Sep 29, 2026) to including bundles in `s6 set status` output.
 # such a change would cleanly enable this fact to see bundles.
 # reference: https://www.skarnet.org/lists/supervision/3432.html
 class S6SetStatus(FactBase[dict[str, str]]):
-    """Returns a dict of name -> rx (prescription) for each service in a given set."""
+    """Returns a dict of name -> rx (prescription) for each service in a given set.
+    
+    When the set is not present in a repository or the repository is missing, None is returned.
+    """
 
     @override
     def requires_command(self, the_set="current", repodir=None):
@@ -80,6 +83,7 @@ class S6SetStatus(FactBase[dict[str, str]]):
         if "does not exist in repository" in output[0]:
             return
 
+        # TODO is it possible for a set to have no prescriptions? then should return empty dict.
         return {
             triplet[0]: triplet[-1] for triplet in map(lambda line: line.partition("/"), output)
         }

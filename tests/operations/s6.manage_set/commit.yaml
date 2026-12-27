@@ -11,6 +11,9 @@ facts:
     repodir=None:
       - current
       - default
+  s6.S6SetStatus:
+    repodir=None, the_set=default:
+      tipidee: active
 commands:
   - s6 set check -F default
   - s6 set commit default

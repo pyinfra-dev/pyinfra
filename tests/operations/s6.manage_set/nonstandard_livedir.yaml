@@ -13,5 +13,8 @@ facts:
     repodir=None:
       - current
       - default
+  s6.S6SetStatus:
+    repodir=None, the_set=default:
+      tipidee: active
 commands:
   - s6-rc-set-install -l /run/s7-rc default
