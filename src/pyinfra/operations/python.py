@@ -9,10 +9,21 @@ from collections.abc import Callable
 from pyinfra.api import FunctionCommand, operation
 
 
-@operation(is_idempotent=False, _set_in_op=False)
+@operation(
+    is_idempotent=False,
+    idempotent_notice=(
+        "This operation will always execute the function and report a change "
+        "unless the function returns ``False``."
+    ),
+    _set_in_op=False,
+)
 def call(function: Callable, *args, **kwargs):
     """
     Execute a Python function within a deploy.
+
+    Returning ``False`` from the function marks the operation as having made no
+    changes. Returning ``True``, ``None``, or any other value marks it as changed.
+    Raising an exception marks the operation as failed.
 
     + function: the function to execute
     + args: arguments to pass to the function
@@ -44,7 +55,7 @@ def call(function: Callable, *args, **kwargs):
 
     """
 
-    yield FunctionCommand(function, args, kwargs)
+    yield FunctionCommand(function, args, kwargs, allow_no_change=True)
 
 
 @operation(is_idempotent=False, _set_in_op=False)

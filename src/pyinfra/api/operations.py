@@ -105,6 +105,9 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
                 try:
                     with gevent.Timeout(timeout, exception=TimeoutError):
                         status = command.execute(state, host, connector_arguments)
+                        if command.allow_no_change and status is False:
+                            commands.pop()
+                            continue
 
                 except TimeoutError as e:
                     log_host_command_error(host, e, timeout=timeout)
