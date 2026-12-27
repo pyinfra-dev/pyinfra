@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 from rich.live import Live
@@ -54,14 +54,14 @@ _REFRESH_PER_SECOND = 12.5
 RUNNING_DETAIL_LINES = 5
 
 
-class NodeStatus(str, Enum):
+class NodeStatus(StrEnum):
     RUNNING = "running"
     OK = "ok"
     ERROR = "error"
     SKIPPED = "skipped"
 
 
-class NodeKind(str, Enum):
+class NodeKind(StrEnum):
     PHASE = "phase"
     FILE = "file"
     OPERATION = "operation"

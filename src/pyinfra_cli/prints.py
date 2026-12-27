@@ -75,11 +75,10 @@ def jsonify(data, *args, **kwargs):
 def _safe_encode(obj: Any) -> Any:
     """``json_encode`` fallback that never raises (for values).
 
-    Used for the human ``debug-inventory`` rendering, where a value that is
-    neither natively JSON-serialisable nor handled by ``json_encode`` (e.g. a
-    compiled ``re.Pattern``) should degrade to its ``str()`` rather than
-    aborting the whole command. The ``--json`` path keeps using the strict
-    ``json_encode`` so machine output stays valid JSON.
+    Used for the human ``debug-inventory`` rendering, where a value that
+    ``json_encode`` fails on (e.g. a set of values that can't be sorted) should
+    degrade to its ``str()`` rather than aborting the whole command. The
+    ``--json`` path uses ``json_encode`` directly, so those values still raise.
     """
     try:
         return json_encode(obj)
@@ -125,8 +124,8 @@ def _host_to_dict(host: Host) -> dict:
     ``data`` is the host's inventory data passed through as-is. It is
     dumped by ``print_json`` (with ``json_encode`` as the fallback
     encoder), so any value that is neither natively JSON-serialisable nor
-    handled by ``json_encode`` (arbitrary Python objects, etc.) will raise
-    when the payload is written. Keep inventory data JSON-friendly when
+    handled specifically by ``json_encode`` (arbitrary Python objects, etc.)
+    is written as its ``repr()``. Keep inventory data JSON-friendly when
     you intend to consume this output.
     """
     return {
