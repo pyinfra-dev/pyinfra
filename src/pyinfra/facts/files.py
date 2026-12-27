@@ -13,11 +13,9 @@ from __future__ import annotations
 import re
 import stat
 from datetime import datetime, UTC
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, NotRequired
 
 from typing_extensions import TypedDict, override
-from typing import NotRequired
-from typing import Literal
 
 from pyinfra.api import StringCommand
 from pyinfra.api.command import QuoteString, make_formatted_string_command

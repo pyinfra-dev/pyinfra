@@ -3,10 +3,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from typing import Literal, cast
+from typing import Literal, NotRequired, cast
 
 from typing_extensions import TypedDict, override
-from typing import NotRequired
 
 from pyinfra import logger
 from pyinfra.api import FactBase, ShortFactBase

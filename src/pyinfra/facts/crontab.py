@@ -1,8 +1,7 @@
 import re
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 from typing_extensions import override
-from typing import NotRequired
 
 from pyinfra.api import FactBase, QuoteString, StringCommand
 from pyinfra.api.util import try_int
