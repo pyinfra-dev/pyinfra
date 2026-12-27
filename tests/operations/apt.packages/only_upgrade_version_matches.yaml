@@ -5,6 +5,7 @@ kwargs:
 facts:
   deb.DebPackages:
     git:
-      - "2.48.0"
+      name: git
+      installed_versions: ["2.48.0"]
 commands: []
 noop_description: package git is installed (2.48.0)

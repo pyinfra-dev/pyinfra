@@ -8,10 +8,12 @@ from typing_extensions import TypedDict, override
 from pyinfra.api import FactBase, QuoteString, StringCommand
 
 from .gpg import GpgKeyrings
-from .util.packaging import parse_packages
+from .util.packages import PackageInfo, build_package_map
 
 APT_PACKAGE_NAME_REGEX = r"[a-zA-Z0-9\+\-\.]+(?::[a-zA-Z0-9]+)?"
 APT_PACKAGE_VERSION_REGEX = r"[a-zA-Z0-9:~\.\-\+]+"
+
+_HELD_MARKER = "__pyinfra_apt_held__"
 
 
 @dataclass(frozen=True)
@@ -397,30 +399,30 @@ class AptSources(FactBase):
         return repos
 
 
-class AptPackages(FactBase):
+class AptPackages(FactBase[dict[str, PackageInfo]]):
     """
-    Returns a dict of installed apt packages, keyed by name with a list of
-    versions as the value:
+    Returns a map of installed apt packages to ``PackageInfo``. Available
+    upgrades come from ``apt list --installed`` and held packages from
+    ``apt-mark showhold``.
+
+    A package installed for several architectures is ``HELD`` when any of them
+    is held.
 
     .. code:: python
 
         {
-            "package_name": ["version"],
+            "curl": PackageInfo(
+                name="curl",
+                installed_versions=("7.88.1-10+deb12u8",),
+                available_version="7.88.1-10+deb12u12",
+                status=PackageStatus.UPGRADEABLE,
+            ),
         }
-
-    The list-of-versions shape mirrors :class:`pyinfra.facts.deb.DebPackages`
-    so callers can swap between the two without reshaping their code. The
-    main reason to reach for ``AptPackages`` is to surface packages whose
-    presence is more reliably visible from ``apt`` than from ``dpkg`` (for
-    example, packages with an architecture suffix like ``foo:i386``).
     """
 
     @override
     def command(self) -> str:
-        # ``apt list --installed`` writes a "Listing..." progress notice on
-        # stderr in modern apt. Suppress it so the parser only sees the
-        # actual package lines on stdout.
-        return "apt list --installed 2>/dev/null"
+        return f"LC_ALL=C apt list --installed && echo {_HELD_MARKER} && apt-mark showhold"
 
     @override
     def requires_command(self) -> str:
@@ -431,11 +433,39 @@ class AptPackages(FactBase):
     # Lines look like: ``name/source-info,now version arch [installed,flags]``
     # The leading anchor and ``[installed`` tail filter out the optional
     # "Listing..." header and any other noise.
-    regex = rf"^({APT_PACKAGE_NAME_REGEX})/\S+\s+({APT_PACKAGE_VERSION_REGEX})\s+\S+\s+\[installed"
+    regex = (
+        rf"^({APT_PACKAGE_NAME_REGEX})/\S+\s+({APT_PACKAGE_VERSION_REGEX})\s+\S+\s+\[installed"
+        rf"(?:,upgradable to: ({APT_PACKAGE_VERSION_REGEX}))?"
+    )
 
     @override
-    def process(self, output):
-        return parse_packages(self.regex, output)
+    def process(self, output: list[str]) -> dict[str, PackageInfo]:
+        installed: dict[str, set[str]] = {}
+        upgradeable: dict[str, str] = {}
+        held: set[str] = set()
+        in_held = False
+
+        for line in output:
+            stripped_line = line.strip()
+            if stripped_line == _HELD_MARKER:
+                in_held = True
+                continue
+
+            if in_held:
+                if stripped_line:
+                    # ``apt list`` prints foreign packages without their architecture,
+                    # ``apt-mark`` prints them as ``name:arch``
+                    held.update((stripped_line, stripped_line.split(":", 1)[0]))
+                continue
+
+            match = re.match(self.regex, stripped_line)
+            if match:
+                name, version, available_version = match.groups()
+                installed.setdefault(name, set()).add(version)
+                if available_version:
+                    upgradeable[name] = available_version
+
+        return build_package_map(installed, upgradeable, held)
 
 
 class AptPackageProvides(FactBase):

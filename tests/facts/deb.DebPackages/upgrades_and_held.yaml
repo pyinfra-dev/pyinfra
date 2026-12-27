@@ -1,0 +1,30 @@
+command: dpkg -l && echo __pyinfra_deb_upgradeable__ && if command -v apt >/dev/null 2>&1; then LC_ALL=C apt list --upgradable; fi
+requires_command: dpkg
+output: |
+  Desired=Unknown/Install/Remove/Purge/Hold
+  ||/ Name           Version                  Architecture Description
+  hi  dpkg           1.21.1ubuntu2.6          amd64        Debian package management system
+  ii  libc-bin       2.35-0ubuntu3.19         amd64        GNU C Library: Binaries
+  rc  nano           6.2-1                    amd64        small, friendly text editor
+  ii  zlib1g:amd64   1:1.2.11.dfsg-2ubuntu9.2 amd64        compression library - runtime
+  hi  zlib1g:i386    1:1.2.11.dfsg-2ubuntu9.2 i386         compression library - runtime
+  __pyinfra_deb_upgradeable__
+  Listing...
+  dpkg/jammy-updates,jammy-security 1.21.1ubuntu2.7 amd64 [upgradable from: 1.21.1ubuntu2.6]
+  libc-bin/jammy-updates,jammy-security 2.35-0ubuntu3.20 amd64 [upgradable from: 2.35-0ubuntu3.19]
+fact:
+  dpkg:
+    name: dpkg
+    installed_versions: ["1.21.1ubuntu2.6"]
+    available_version: "1.21.1ubuntu2.7"
+    status: held
+  libc-bin:
+    name: libc-bin
+    installed_versions: ["2.35-0ubuntu3.19"]
+    available_version: "2.35-0ubuntu3.20"
+    status: upgradeable
+  zlib1g:
+    name: zlib1g
+    installed_versions: ["1:1.2.11.dfsg-2ubuntu9.2"]
+    available_version: null
+    status: held

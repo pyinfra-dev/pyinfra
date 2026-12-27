@@ -1,5 +1,5 @@
 {
-    "command": "dpkg -l",
+    "command": "dpkg -l && echo __pyinfra_deb_upgradeable__ && if command -v apt >/dev/null 2>&1; then LC_ALL=C apt list --upgradable; fi",
     "requires_command": "dpkg",
     "output": [
         "ii  w3m 0.5.3-15 amd64 WWW browsable pager with excellent tables/frames support",
@@ -9,10 +9,35 @@
         "ii  x11-xkb-utils 7.7+1 amd64 X11 XKB utilitie"
     ],
     "fact": {
-        "w3m": ["0.5.3-15"],
-        "wget": ["1.15-1ubuntu1.14.04."],
-        "whiptail": ["0.52.15-2ubuntu5"],
-        "x11-common": ["1:7.7+1ubuntu8.1"],
-        "x11-xkb-utils": ["7.7+1"]
+        "w3m": {
+            "name": "w3m",
+            "installed_versions": ["0.5.3-15"],
+            "available_version": null,
+            "status": "installed"
+        },
+        "wget": {
+            "name": "wget",
+            "installed_versions": ["1.15-1ubuntu1.14.04."],
+            "available_version": null,
+            "status": "installed"
+        },
+        "whiptail": {
+            "name": "whiptail",
+            "installed_versions": ["0.52.15-2ubuntu5"],
+            "available_version": null,
+            "status": "installed"
+        },
+        "x11-common": {
+            "name": "x11-common",
+            "installed_versions": ["1:7.7+1ubuntu8.1"],
+            "available_version": null,
+            "status": "installed"
+        },
+        "x11-xkb-utils": {
+            "name": "x11-xkb-utils",
+            "installed_versions": ["7.7+1"],
+            "available_version": null,
+            "status": "installed"
+        }
     }
 }

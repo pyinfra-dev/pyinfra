@@ -3,7 +3,8 @@ args:
 facts:
   deb.DebPackages:
     fortune-mod:
-      - "1:1.99.1-7.3"
+      name: fortune-mod
+      installed_versions: ["1:1.99.1-7.3"]
   apt.AptPackageProvides:
     "package=fortune":
       - - fortune-mod

@@ -1,0 +1,13 @@
+args:
+  - curl
+kwargs:
+  latest: true
+facts:
+  deb.DebPackages:
+    curl:
+      name: curl
+      installed_versions: ["7.88.1-10"]
+      available_version: "7.88.1-11"
+      status: held
+commands: []
+noop_description: package curl is held

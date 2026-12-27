@@ -6,7 +6,8 @@ kwargs:
 facts:
   deb.DebPackages:
     linux-image-amd64:
-      - "6.12.57-1"
+      name: linux-image-amd64
+      installed_versions: ["6.12.57-1"]
 commands:
   - DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -t trixie-backports linux-image-amd64
 idempotent: false

@@ -6,7 +6,8 @@ args:
 facts:
   deb.DebPackages:
     mawk:
-      - 1.3.4.20200120-3
+      name: mawk
+      installed_versions: [1.3.4.20200120-3]
   apt.AptPackageProvides:
     "package=awk":
       - - original-awk

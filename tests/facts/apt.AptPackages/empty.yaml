@@ -1,4 +1,4 @@
-command: apt list --installed 2>/dev/null
+command: LC_ALL=C apt list --installed && echo __pyinfra_apt_held__ && apt-mark showhold
 requires_command: apt
 output: |
   Listing...

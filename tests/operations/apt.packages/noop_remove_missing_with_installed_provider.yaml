@@ -8,7 +8,8 @@ kwargs:
 facts:
   deb.DebPackages:
     apt:
-      - 3.0.4
+      name: apt
+      installed_versions: [3.0.4]
   apt.AptPackageProvides:
     "package=apt-transport-https":
       - - apt

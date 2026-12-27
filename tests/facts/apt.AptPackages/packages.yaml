@@ -1,4 +1,4 @@
-command: apt list --installed 2>/dev/null
+command: LC_ALL=C apt list --installed && echo __pyinfra_apt_held__ && apt-mark showhold
 requires_command: apt
 output: |
   Listing...
@@ -9,12 +9,27 @@ output: |
   zabbix-agent2/jammy,now 1:6.4.7-1+ubuntu22.04 amd64 [installed,automatic]
 fact:
   adduser:
-    - 3.118ubuntu5
+    name: adduser
+    installed_versions: ["3.118ubuntu5"]
+    available_version: null
+    status: installed
   docker-ce:
-    - 5:24.0.7-1~ubuntu.22.04~jammy
+    name: docker-ce
+    installed_versions: ["5:24.0.7-1~ubuntu.22.04~jammy"]
+    available_version: null
+    status: installed
   htop:
-    - 3.0.5-7build2
+    name: htop
+    installed_versions: ["3.0.5-7build2"]
+    available_version: null
+    status: installed
   libc6:i386:
-    - 2.35-0ubuntu3.4
+    name: libc6:i386
+    installed_versions: ["2.35-0ubuntu3.4"]
+    available_version: null
+    status: installed
   zabbix-agent2:
-    - 1:6.4.7-1+ubuntu22.04
+    name: zabbix-agent2
+    installed_versions: ["1:6.4.7-1+ubuntu22.04"]
+    available_version: null
+    status: installed

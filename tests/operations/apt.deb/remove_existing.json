@@ -11,11 +11,14 @@
         "deb.DebPackage": {
             "package=_tempfile_": {
                 "name": "test",
-                "version": 0
+                "version": "0"
             }
         },
         "deb.DebPackages": {
-            "test": [0]
+            "test": {
+                "name": "test",
+                "installed_versions": ["0"]
+            }
         }
     },
     "commands": [

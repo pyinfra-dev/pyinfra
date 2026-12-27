@@ -1,0 +1,12 @@
+args:
+  - curl
+kwargs:
+  present: false
+facts:
+  deb.DebPackages:
+    curl:
+      name: curl
+      installed_versions: ["7.88.1-10"]
+      status: held
+commands:
+  - 'DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" remove curl'
