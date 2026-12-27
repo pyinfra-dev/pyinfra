@@ -88,6 +88,10 @@ class TestIncusConnectorNamesData(TestCase):
         hosts = list(IncusConnector.make_names_data("container-one,remote:remote-one"))
         assert [host[0] for host in hosts] == ["@incus/container-one", "@incus/remote:remote-one"]
 
+    def test_targets_keep_requested_order_within_remote(self):
+        hosts = list(IncusConnector.make_names_data("vm-one,container-one"))
+        assert [host[0] for host in hosts] == ["@incus/vm-one", "@incus/container-one"]
+
     def test_remote_named_instance(self):
         hosts = list(IncusConnector.make_names_data("remote:remote-one"))
         assert hosts == [

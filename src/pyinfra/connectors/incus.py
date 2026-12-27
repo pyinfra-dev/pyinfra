@@ -63,7 +63,7 @@ def _get_incus_instances(command_name: str, remote: str | None) -> list[dict[str
     return instances
 
 
-def _get_requested_instances(name: str | None) -> dict[str | None, set[str] | None]:
+def _get_requested_instances(name: str | None) -> dict[str | None, list[str] | None]:
     if name is None:
         return {None: None}
 
@@ -71,7 +71,7 @@ def _get_requested_instances(name: str | None) -> dict[str | None, set[str] | No
     if not requested_targets:
         raise InventoryError("No Incus instance name provided")
 
-    requests: dict[str | None, set[str] | None] = {}
+    requests: dict[str | None, list[str] | None] = {}
     for target in requested_targets:
         remote, separator, instance_name = target.rpartition(":")
         if separator and not remote:
@@ -84,9 +84,9 @@ def _get_requested_instances(name: str | None) -> dict[str | None, set[str] | No
         if not instance_name:
             requests[remote_name] = None
         elif current_names is not None:
-            current_names.add(instance_name)
+            current_names.append(instance_name)
         elif remote_name not in requests:
-            requests[remote_name] = {instance_name}
+            requests[remote_name] = [instance_name]
 
     return requests
 
@@ -150,60 +150,70 @@ class IncusConnector(BaseConnector):
     @override
     @classmethod
     def make_names_data(cls, name: str | None = None) -> Iterator[tuple[str, dict, list[str]]]:
-        requests = _get_requested_instances(name)
-        seen_hostnames: set[str] = set()
+        for remote, requested_names in _get_requested_instances(name).items():
+            prefix = f"{remote}:" if remote is not None else ""
+            matches = cls._get_running_instances(remote, requested_names)
 
-        for remote, requested_names in requests.items():
-            instances = _get_incus_instances(cls.cmd, remote)
-            found_names: set[str] = set()
-
-            for instance in instances:
-                instance_name = instance.get("name")
-                instance_type = instance.get("type")
-                if not isinstance(instance_name, str) or not isinstance(instance_type, str):
-                    raise InventoryError(f"Unexpected {cls.cmd} instance entry format")
-
-                if requested_names is not None and instance_name not in requested_names:
-                    continue
-                if instance.get("status") != "Running":
-                    continue
-                if instance_type not in {"container", "virtual-machine"}:
-                    continue
-
-                project = instance.get("project")
-                if not isinstance(project, str) or not project:
-                    raise InventoryError(
-                        f"{cls.cmd} instance {instance_name} has no project information",
-                    )
-
-                identifier = f"{remote}:{instance_name}" if remote is not None else instance_name
-                hostname = f"@{cls.cmd}/{identifier}"
-                if hostname in seen_hostnames:
-                    raise InventoryError(
-                        f"Duplicate {cls.cmd} instance across projects: {identifier}",
-                    )
-                seen_hostnames.add(hostname)
-                found_names.add(instance_name)
-
-                data = {
-                    "incus_name": instance_name,
-                    "incus_type": instance_type,
-                    "incus_project": project,
-                }
-                if remote is not None:
-                    data["incus_remote"] = remote
-
-                yield hostname, data, [f"@{cls.cmd}"]
-
-            if requested_names is not None:
-                missing_names = requested_names - found_names
+            if requested_names is None:
+                if not matches:
+                    target = f" on remote {remote}" if remote is not None else ""
+                    raise InventoryError(f"No running {cls.cmd} instances found{target}")
+                names = list(matches)
+            else:
+                missing_names = [
+                    requested for requested in requested_names if requested not in matches
+                ]
                 if missing_names:
-                    prefix = f"{remote}:" if remote is not None else ""
-                    names = ", ".join(f"{prefix}{name}" for name in sorted(missing_names))
-                    raise InventoryError(f"No running {cls.cmd} instances matching: {names}")
-            elif not found_names:
-                target = f" on remote {remote}" if remote is not None else ""
-                raise InventoryError(f"No running {cls.cmd} instances found{target}")
+                    missing = ", ".join(f"{prefix}{missing_name}" for missing_name in missing_names)
+                    raise InventoryError(f"No running {cls.cmd} instances matching: {missing}")
+                names = requested_names
+
+            for instance_name in names:
+                entries = matches[instance_name]
+                if len(entries) > 1:
+                    raise InventoryError(
+                        f"Duplicate {cls.cmd} instance across projects: {prefix}{instance_name}",
+                    )
+                yield f"@{cls.cmd}/{prefix}{instance_name}", entries[0], [f"@{cls.cmd}"]
+
+    @classmethod
+    def _get_running_instances(
+        cls,
+        remote: str | None,
+        requested_names: list[str] | None,
+    ) -> dict[str, list[dict[str, str]]]:
+        matches: dict[str, list[dict[str, str]]] = {}
+
+        for instance in _get_incus_instances(cls.cmd, remote):
+            instance_name = instance.get("name")
+            instance_type = instance.get("type")
+            if not isinstance(instance_name, str) or not isinstance(instance_type, str):
+                raise InventoryError(f"Unexpected {cls.cmd} instance entry format")
+
+            if requested_names is not None and instance_name not in requested_names:
+                continue
+            if instance.get("status") != "Running":
+                continue
+            if instance_type not in {"container", "virtual-machine"}:
+                continue
+
+            project = instance.get("project")
+            if not isinstance(project, str) or not project:
+                raise InventoryError(
+                    f"{cls.cmd} instance {instance_name} has no project information",
+                )
+
+            data = {
+                "incus_name": instance_name,
+                "incus_type": instance_type,
+                "incus_project": project,
+            }
+            if remote is not None:
+                data["incus_remote"] = remote
+
+            matches.setdefault(instance_name, []).append(data)
+
+        return matches
 
     def _get_command_bits(self, command: str) -> list[str | QuoteString]:
         command_bits: list[str | QuoteString] = [self.cmd]
