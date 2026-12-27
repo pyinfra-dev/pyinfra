@@ -302,16 +302,59 @@ class TestIncusConnector(TestCase):
             ).get_raw_value()
         )
 
-        copy = shlex.quote(
+        copy = make_unix_command(
             f"cat {remote_temp} > '/tmp/test file' ; status=$? ; "
             f"rm -f {remote_temp} ; exit $status",
-        )
+        ).get_raw_value()
         assert (
             copy_command
             == make_unix_command(
-                f"incus --project default exec container-one -- sh -c {copy}",
+                f"incus --project default exec container-one -- sh -c {shlex.quote(copy)}",
             ).get_raw_value()
         )
+
+    def test_put_file_su_user(self):
+        host = self.make_host()
+        assert host.put_file(
+            "not-a-file",
+            "/home/app/app.conf",
+            remote_temp_filename="/tmp/upload",
+            _su_user="app",
+        )
+
+        push_command, chown_command, copy_command = [
+            call.args[0] for call in self.fake_popen_mock.call_args_list if call.args
+        ]
+        assert "--uid 0 --gid 0 --mode 0600" in push_command
+        assert "chown -- app /tmp/upload" in chown_command
+        assert "su app" in copy_command
+        assert "cat /tmp/upload > /home/app/app.conf" in copy_command
+
+    def test_put_file_sudo_user(self):
+        host = self.make_host()
+        assert host.put_file(
+            "not-a-file",
+            "/home/app/app.conf",
+            remote_temp_filename="/tmp/upload",
+            _sudo=True,
+            _sudo_user="app",
+        )
+
+        _, chown_command, copy_command = [
+            call.args[0] for call in self.fake_popen_mock.call_args_list if call.args
+        ]
+        assert "chown -- app /tmp/upload" in chown_command
+        assert "sudo -H -n -u app" in copy_command
+
+    def test_put_file_copy_error_removes_temp_file(self):
+        host = self.make_host()
+        self.fake_popen_mock().returncode = 1
+        with self.assertRaises(OSError):
+            host.put_file("not-a-file", "/etc/app.conf", remote_temp_filename="/tmp/upload")
+
+        commands = [call.args[0] for call in self.fake_popen_mock.call_args_list if call.args]
+        assert "rm -f /tmp/upload" in commands[-1]
+        assert "cat" not in commands[-1]
 
     def test_put_file_existing_file_keeps_ownership(self):
         host = self.make_host()

@@ -255,6 +255,25 @@ class IncusConnector(BaseConnector):
             print_input=print_input,
         )
 
+    def _run_root_command(
+        self,
+        command: StringCommand,
+        print_output: bool = False,
+        print_input: bool = False,
+    ) -> tuple[bool, CommandOutput]:
+        return self._run_instance_command(
+            StringCommand(
+                *self._get_command_bits("exec"),
+                QuoteString(_get_incus_identifier(self.data)),
+                "--",
+                "sh",
+                "-c",
+                QuoteString(command),
+            ),
+            print_output=print_output,
+            print_input=print_input,
+        )
+
     @override
     def connect(self) -> None:
         self.local.connect()
@@ -345,6 +364,20 @@ class IncusConnector(BaseConnector):
                 print_input=print_input,
             )
 
+            other_user = (
+                arguments.get("_su_user")
+                or arguments.get("_sudo_user")
+                or arguments.get("_doas_user")
+                or arguments.get("_dzdo_user")
+            )
+            if status and other_user:
+                # The temp file is root-only, hand it to the user that runs the copy.
+                status, output = self._run_root_command(
+                    StringCommand("chown", "--", QuoteString(other_user), QuoteString(remote_temp)),
+                    print_output=print_output,
+                    print_input=print_input,
+                )
+
             if status:
                 copy_command = StringCommand(
                     "cat",
@@ -361,18 +394,15 @@ class IncusConnector(BaseConnector):
                     "exit",
                     "$status",
                 )
-                status, output = self._run_instance_command(
-                    StringCommand(
-                        *self._get_command_bits("exec"),
-                        QuoteString(instance_name),
-                        "--",
-                        "sh",
-                        "-c",
-                        QuoteString(copy_command),
-                    ),
+                status, output = self.run_shell_command(
+                    copy_command,
                     print_output=print_output,
                     print_input=print_input,
+                    **arguments,
                 )
+
+            if not status:
+                self._run_root_command(StringCommand("rm", "-f", QuoteString(remote_temp)))
         finally:
             os.close(fd)
             os.remove(temp_filename)
