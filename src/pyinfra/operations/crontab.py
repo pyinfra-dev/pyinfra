@@ -81,7 +81,9 @@ def crontab(
     + command: the command for the cron
     + present: whether this cron command should exist
     + user: the user whose crontab to manage
-    + cron_name: name the cronjob so future changes to the command will overwrite
+    + cron_name: name the cronjob using a ``# pyinfra-name=<cron_name>`` comment so future
+      changes to the command or schedule target that entry, and removal (``present=False``)
+      removes both the entry and its name comment
     + minute: which minutes to execute the cron
     + hour: which hours to execute the cron
     + month: which months to execute the cron
@@ -91,9 +93,18 @@ def crontab(
     + interpolate_variables: whether to interpolate variables in ``command``
 
     Cron commands:
-        Unless ``cron_name`` is specified the command is used to identify crontab entries.
-        This means commands must be unique within a given users crontab. If you require
-        multiple identical commands, provide a different ``cron_name`` for each.
+        When ``cron_name`` is ``None`` (unnamed entries), entries are matched by their exact
+        normalized schedule and command line rather than by command substring. Commands must
+        still be unique within a given user's crontab: if duplicate unnamed entries share the
+        same command at different schedules, only the first matching entry returned by the
+        ``Crontab`` fact is targeted on update or removal. If you require multiple identical
+        commands, provide a different ``cron_name`` for each.
+
+        When ``cron_name`` is set (named entries), the name is bound to the crontab entry
+        immediately following the ``# pyinfra-name=<cron_name>`` comment line, skipping any
+        intervening blank lines or other comments. When removing a named entry
+        (``present=False``), both the entry and its ``# pyinfra-name=<cron_name>`` comment
+        line are removed while other comments are preserved.
 
     Cron schedule:
         The values for ``minute``, ``hour``, ``month``, ``day_of_week``,
