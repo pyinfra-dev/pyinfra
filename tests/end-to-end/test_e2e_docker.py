@@ -56,3 +56,16 @@ def test_int_docker_put_file(helpers):
         "files.put src=README.md dest=README.md mode=755 user=nobody",
         check,
     )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_docker
+def test_int_docker_create_user(helpers):
+    def check(host: testinfra.host.Host):
+        assert host.user("pyinfratest").exists
+
+    helpers.run_container_test_host(
+        "ubuntu:22.04",
+        "server.user user=pyinfratest",
+        check,
+    )

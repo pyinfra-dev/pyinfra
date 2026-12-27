@@ -14,6 +14,7 @@ from pyinfra.api import OperationError, QuoteString, StringCommand, operation
 from pyinfra.api.exceptions import OperationValueError
 from pyinfra.facts.apt import (
     AptHeldPackages,
+    AptPackageProvides,
     AptSourcesFile,
     AptSources,
     SimulateOperationWillChange,
@@ -166,7 +167,7 @@ def key(
         return
 
     # Resolve destination path under /etc/apt/keyrings/
-    if dest and not dest.startswith("/"):
+    if dest and not str(dest).startswith("/"):
         dest = f"/etc/apt/keyrings/{dest}"
     elif not dest:
         if src:
@@ -607,6 +608,7 @@ def packages(
     extra_install_args: str | None = None,
     extra_uninstall_args: str | None = None,
     wait_for_lock: bool | int = False,
+    only_upgrade: bool = False,
 ):
     """
     Install/remove/update packages & update apt.
@@ -614,6 +616,8 @@ def packages(
     + packages: list of packages to ensure
     + present: whether the packages should be installed
     + latest: whether to upgrade packages without a specified version
+    + only_upgrade: with ``present=True``, skip missing packages and upgrade installed packages
+      (implies ``latest=True`` for packages without a version)
     + update: run ``apt update`` before installing packages
     + cache_time: when used with ``update``, cache for this many seconds
     + upgrade: run ``apt upgrade`` before installing packages
@@ -668,12 +672,12 @@ def packages(
         yield from _upgrade._inner(wait_for_lock=wait_for_lock)
 
     install_command_args = ["install"]
+    if present and only_upgrade:
+        install_command_args.append("--only-upgrade")
     if no_recommends is True:
         install_command_args.append("--no-install-recommends")
     if allow_downgrades:
         install_command_args.append("--allow-downgrades")
-
-    upgrade_command = " ".join(install_command_args)
 
     if extra_install_args:
         install_command_args.append(extra_install_args)
@@ -686,11 +690,34 @@ def packages(
 
     uninstall_command = " ".join(uninstall_command_args)
 
+    current_packages = host.get_fact(DebPackages)
+
+    if present and only_upgrade and packages is not None:
+        requested = [packages] if isinstance(packages, str) else packages
+        packages = []
+        for spec in requested:
+            name, _, version = spec.partition("=")
+            base_name = re.split(r"[:/]", name, maxsplit=1)[0]
+            if base_name not in current_packages:
+                host.noop(f"package {spec} is not installed")
+            elif name == base_name and version in current_packages[name]:
+                host.noop(f"package {name} is installed ({version})")
+            else:
+                packages.append(spec)
+        latest = True
+
+    def expand_package(package: str) -> list[str | list[str]]:
+        # An installed package is matched by name, so skip the provider lookup
+        if package in current_packages:
+            return [package]
+        # "Reverse Provides:" lists only other packages, so check the name itself too
+        return [package, *host.get_fact(AptPackageProvides, package=package)]
+
     # Compare/ensure packages are present/not
     yield from ensure_packages(
         host,
         packages,
-        host.get_fact(DebPackages),
+        current_packages,
         present,
         install_command=noninteractive_apt(
             install_command, force=force, wait_for_lock=wait_for_lock
@@ -699,10 +726,14 @@ def packages(
             uninstall_command, force=force, wait_for_lock=wait_for_lock
         ),
         upgrade_command=noninteractive_apt(
-            upgrade_command, force=force, wait_for_lock=wait_for_lock
+            install_command, force=force, wait_for_lock=wait_for_lock
         ),
         version_join="=",
         latest=latest,
+        # apt-get remove does nothing for a name that is only provided, so
+        # removals match the name alone
+        expand_package_fact=expand_package if present else None,
+        expand_match_any=True,
     )
 
 

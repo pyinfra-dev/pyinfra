@@ -1,0 +1,13 @@
+args:
+  - python3Packages.requests
+facts:
+  nix.NixProfileElements:
+    profile=None:
+      requests:
+        original_url: path:/src/requests
+        url: path:/src/requests
+        attr_path: packages.x86_64-linux.requests
+        versions: []
+commands:
+  - "nix --extra-experimental-features 'nix-command flakes' profile remove requests"
+  - "nix --extra-experimental-features 'nix-command flakes' profile install 'nixpkgs#python3Packages.requests'"

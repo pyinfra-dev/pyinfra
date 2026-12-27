@@ -2,6 +2,7 @@ from os import path
 from random import shuffle
 
 from pyinfra import state
+from pyinfra.api import FileUploadCommand
 from pyinfra.context import ctx_state
 
 from ..paramiko_util import PatchSSHTestCase
@@ -9,6 +10,55 @@ from .util import run_cli
 
 
 class TestCliDeployState(PatchSSHTestCase):
+    def test_jinja_configuration(self):
+        result = run_cli(
+            "-y",
+            "somehost,anotherhost",
+            path.join("tests", "test_cli", "deploy", "jinja.py"),
+            "--config=jinja_config.py",
+            f"--chdir={path.join('tests', 'test_cli', 'deploy')}",
+        )
+        assert result.exit_code == 0, (result.stderr, result.exception)
+        for host in state.inventory:
+            uploads = {}
+            for op in state.ops[host].values():
+                for command in op.operation_meta._commands or []:
+                    if isinstance(command, FileUploadCommand):
+                        command.src.seek(0)
+                        uploads[command.dest] = command.src.read()
+            assert uploads == {
+                "/jinja-configured": "CONFIGURED:Configured:True",
+                "/jinja-local": f"{host.name}:{host.name.capitalize()}:False\n",
+                "/jinja-overridden": "override:Override:True\n",
+                "/jinja-render-data": "render:Render:False\n",
+            }
+        assert state.config.JINJA_GLOBALS == {"application": "configured", "count": 1}
+        assert state.config.JINJA_FILTERS == {"shout": str.upper, "label": str.capitalize}
+        assert state.config.JINJA_TESTS["positive"](1) is True
+        assert state.config.JINJA_ENV_KWARGS["keep_trailing_newline"] is False
+
+    def test_jinja_globals_not_displayed(self):
+        result = self._run_cli(["somehost", "anotherhost"], "jinja_secrets.py")
+        assert result.exit_code == 0, (result.stderr, result.exception)
+        uploads = {}
+        for op in state.ops[state.inventory.get_host("somehost")].values():
+            for command in op.operation_meta._commands or []:
+                if isinstance(command, FileUploadCommand):
+                    command.src.seek(0)
+                    uploads[command.dest] = command.src.read()
+        assert uploads == {
+            "/jinja-secret-keyword": "jinja-keyword-password",
+            "/jinja-secret-positional": "jinja-positional-password",
+        }
+        displayed_args = str([meta.args for meta in state.op_meta.values()])
+        assert "/jinja-secret-keyword" in displayed_args
+        assert "/jinja-secret-positional" in displayed_args
+        assert "jinja_globals" not in displayed_args
+        for password in uploads.values():
+            assert password not in displayed_args
+            assert password not in result.stdout
+            assert password not in result.stderr
+
     def _run_cli(self, hosts, filename):
         return run_cli(
             "-y",

@@ -1,0 +1,7 @@
+args:
+  - ["@scope/name@1.2.3"]
+facts:
+  npm.NpmPackages:
+    directory=None: {}
+commands:
+  - npm install -g @scope/name@1.2.3

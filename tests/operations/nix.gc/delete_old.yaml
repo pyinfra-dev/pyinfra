@@ -1,0 +1,4 @@
+kwargs:
+  delete_old: true
+commands:
+  - nix-collect-garbage --delete-old

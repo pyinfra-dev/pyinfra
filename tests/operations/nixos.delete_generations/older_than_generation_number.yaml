@@ -1,0 +1,5 @@
+kwargs:
+  older_than: "30"
+exception:
+  name: OperationError
+  message: "invalid older_than: 30, must be a number of days, ie 30d"

@@ -1,0 +1,15 @@
+{
+    "kwargs": {
+        "module": "postgresql",
+        "stream": "16",
+        "switch": true
+    },
+    "facts": {
+        "dnf.DnfEnabledModules": {
+            "postgresql": "15"
+        }
+    },
+    "commands": [
+        "dnf module switch-to -y postgresql:16"
+    ]
+}

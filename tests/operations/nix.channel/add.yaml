@@ -1,0 +1,7 @@
+args:
+  - nixpkgs
+  - https://nixos.org/channels/nixpkgs-unstable
+facts:
+  nix.NixChannels: {}
+commands:
+  - nix-channel --add https://nixos.org/channels/nixpkgs-unstable nixpkgs

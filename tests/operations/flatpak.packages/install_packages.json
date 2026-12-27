@@ -11,7 +11,7 @@
       }
     },
     "flatpak.FlatpakPackages": {
-      "user=False": ["org.videolan.VLC"]
+      "app=False, user=False": ["org.videolan.VLC"]
     }
   },
   "commands": ["flatpak install --noninteractive tv.kodi.Kodi"]

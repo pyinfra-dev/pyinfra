@@ -1,0 +1,12 @@
+args:
+  - github:NixOS/nixpkgs/nixos-24.05#python3Packages.requests
+facts:
+  nix.NixProfileElements:
+    profile=None:
+      requests:
+        original_url: github:NixOS/nixpkgs/nixos-24.05
+        url: github:NixOS/nixpkgs/5ed627539ac84809c78b2dd6d26a5cebeb5ae269
+        attr_path: legacyPackages.x86_64-linux.python3Packages.requests
+        versions: ["2.31.0"]
+commands: []
+noop_description: package requests is installed (2.31.0)

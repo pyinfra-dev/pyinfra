@@ -737,7 +737,7 @@ def service(
     # Linux sysvinit wrapper), so matching on Which command="service" first would misroute BSD
     # hosts to sysvinit. See https://github.com/pyinfra-dev/pyinfra/issues/1496.
     # The OS list is explicit (rather than "not Linux") so other /etc/rc.d-having systems are not
-    # accidentally routed through bsdinit; see https://github.com/Fizzadar/pyinfra/issues/819 for
+    # accidentally routed through bsdinit; see https://github.com/pyinfra-dev/pyinfra/issues/819 for
     # the original motivation to exclude Linux here.
     elif host.get_fact(Os) in ("FreeBSD", "OpenBSD", "NetBSD", "DragonFly") and bool(
         host.get_fact(Directory, path="/etc/rc.d")
@@ -792,7 +792,7 @@ def packages(
 
     # TODO: improve this - use LinuxDistribution fact + mapping with fallback below?
     # Here to be preferred on openSUSE which also provides aptitude
-    # See: https://github.com/Fizzadar/pyinfra/issues/799
+    # See: https://github.com/pyinfra-dev/pyinfra/issues/799
     if host.get_fact(Which, command="zypper"):
         package_operation = zypper.packages
 

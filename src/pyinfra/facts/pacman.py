@@ -41,6 +41,36 @@ class PacmanUnpackGroup(FactBase):
         return output
 
 
+class PacmanInstalledGroups(FactBase):
+    """
+    Returns installed pacman group members, keyed by group name.
+
+    .. code:: python
+
+        {"group_name": ["package_name"]}
+    """
+
+    default = dict
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return "pacman"
+
+    @override
+    def command(self) -> str:
+        return "pacman -Qg"
+
+    @override
+    def process(self, output: list[str]) -> dict[str, list[str]]:
+        groups: dict[str, list[str]] = {}
+        for line in output:
+            fields = line.split()
+            if len(fields) == 2:
+                group, package = fields
+                groups.setdefault(group, []).append(package)
+        return groups
+
+
 class PacmanPackages(FactBase):
     """
     Returns a dict of installed pacman packages:

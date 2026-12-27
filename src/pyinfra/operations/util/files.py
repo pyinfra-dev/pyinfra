@@ -16,7 +16,7 @@ class MetadataTimeField(Enum):
 
 
 def unix_path_join(*parts) -> str:
-    part_list = list(parts)
+    part_list = [str(part) for part in parts]
     part_list[0:-1] = [part.rstrip("/") for part in part_list[0:-1]]
     return "/".join(part_list)
 
@@ -55,6 +55,48 @@ def ensure_mode_int(mode: str | int | None) -> int | str | None:
 
     # Drop any leading zeros ('0644' -> 644) for the canonical digit int
     return int(digits)
+
+
+_SYMBOLIC_CLAUSE = re.compile(r"([ugoa]+)((?:[-+=][rwx]*)+)")
+_SYMBOLIC_ACTION = re.compile(r"([-+=])([rwx]*)")
+_SYMBOLIC_SHIFTS = {"u": 6, "g": 3, "o": 0}
+_SYMBOLIC_BITS = {"r": 4, "w": 2, "x": 1}
+
+
+def apply_symbolic_mode(current_mode: int, mode: str) -> int | None:
+    """
+    Work out the mode ``chmod`` would give a path that has ``current_mode``
+    (eg ``770``) when given a symbolic ``mode`` (eg ``"u+rwx,g-w,o="``).
+
+    Returns ``None`` when it can't be worked out here, so callers should still
+    run ``chmod``: the path has setuid/setgid/sticky bits, or the mode leaves
+    out ``u``/``g``/``o``/``a`` (``+x`` depends on the umask), or uses other
+    letters like ``X``, ``s`` or ``t``.
+    """
+
+    bits = int(str(current_mode), 8)
+    if bits > 0o777:
+        return None
+
+    for clause in mode.split(","):
+        match = _SYMBOLIC_CLAUSE.fullmatch(clause)
+        if not match:
+            return None
+
+        who, actions = match.groups()
+        shifts = {_SYMBOLIC_SHIFTS[w] for w in ("ugo" if "a" in who else who)}
+
+        for action, perms in _SYMBOLIC_ACTION.findall(actions):
+            perm_bits = sum(_SYMBOLIC_BITS[p] for p in set(perms))
+            mask = sum(perm_bits << shift for shift in shifts)
+            if action == "+":
+                bits |= mask
+            elif action == "-":
+                bits &= ~mask
+            else:
+                bits = (bits & ~sum(0o7 << shift for shift in shifts)) | mask
+
+    return int(oct(bits)[2:])
 
 
 def get_timestamp() -> str:
@@ -261,9 +303,14 @@ def strip_regex_anchors(line: str) -> str:
     return line
 
 
-def generate_color_diff(
-    current_lines: list[str], desired_lines: list[str]
-) -> Generator[str, None, None]:
+def generate_diff(current_lines: list[str], desired_lines: list[str]) -> Generator[str, None, None]:
+    """Yield a plain (uncoloured) unified diff between two sets of lines.
+
+    Removed lines are prefixed ``"- "``, added lines ``"+ "``, context lines
+    ``"  "`` and hunks with ``"@@ ... @@"`` headers. Kept plain so callers can
+    render it however they like (e.g. syntax highlighting).
+    """
+
     def _format_range_unified(start: int, stop: int) -> str:
         beginning = start + 1  # lines start numbering with one
         length = stop - start
@@ -286,7 +333,20 @@ def generate_color_diff(
                 continue
             if tag in {"replace", "delete"}:
                 for line in current_lines[i1:i2]:
-                    yield format_text("- " + line.rstrip(), "red")
+                    yield "- " + line.rstrip()
             if tag in {"replace", "insert"}:
                 for line in desired_lines[j1:j2]:
-                    yield format_text("+ " + line.rstrip(), "green")
+                    yield "+ " + line.rstrip()
+
+
+def generate_color_diff(
+    current_lines: list[str], desired_lines: list[str]
+) -> Generator[str, None, None]:
+    """Yield a unified diff with ``format_text`` colouring (- red, + green)."""
+    for line in generate_diff(current_lines, desired_lines):
+        if line.startswith("- "):
+            yield format_text(line, "red")
+        elif line.startswith("+ "):
+            yield format_text(line, "green")
+        else:
+            yield line

@@ -11,26 +11,29 @@ from __future__ import annotations
 import shlex
 from typing import Literal
 
-from pyinfra import host
+from pyinfra import host, logger
 from pyinfra.api.command import QuoteString, StringCommand
 from pyinfra.api.operation import operation
 from pyinfra.facts import server
 from pyinfra.facts.files import File
+from pyinfra.facts.pip import PythonVersion
 from pyinfra.facts.uv import (
     MANAGED_PYTHON,
     UV_CMD,
+    UV_SUPPORTED_SHELLS,
     UvInstalledPythonsByVersion,
     UvPipPackages,
-    UvToolDir,
+    UvPythonVersion,
+    UvShell,
+    UvToolBinDir,
+    UvToolShellConfigured,
     UvTools,
 )
 from pyinfra.operations import files
 from pyinfra.operations.util.packaging import PkgInfo, ensure_packages
+from pyinfra.operations.util.venv import check_existing_venv
 
 # see  (see https://docs.astral.sh/uv/) for full details on uv
-
-VENV = ".venv"
-VENV_INDICATOR = f"{VENV}/bin/activate"
 
 
 def addable_extras(extra_args: str | list[str] | None) -> str:
@@ -223,11 +226,20 @@ def tools_upgrade_all(*, extra_args: str | list[str] | None = None):
 def tools_update_shell():
     """
     Ensure that the ``uv`` tool executable directory is on the `PATH`.
+
+    Noops if ``uv`` cannot determine a shell it supports.
     """
-    if host.get_fact(UvToolDir) in host.get_fact(server.Path).split(":"):
+    uv_bin_dir = host.get_fact(UvToolBinDir)
+    if uv_bin_dir and uv_bin_dir in host.get_fact(server.Path).split(":"):
         host.noop(f"{UV_CMD} bin dir is already in the PATH")
+    elif uv_bin_dir and host.get_fact(UvToolShellConfigured, bin_dir=uv_bin_dir):
+        host.noop(f"{UV_CMD} bin dir is already configured in the shell startup files")
     else:
-        yield f"{UV_CMD} tool update-shell"
+        uv_shell = str(host.get_fact(UvShell)) or "unknown"
+        if uv_shell not in UV_SUPPORTED_SHELLS:
+            host.noop(f"{UV_CMD} cannot determine a supported shell ({uv_shell})")
+        else:
+            yield f"{UV_CMD} tool update-shell"
 
 
 @operation()
@@ -242,6 +254,7 @@ def venv(
     seed: bool = False,
     site_packages: bool = False,
     extra_args: str | list[str] | None = None,
+    on_mismatch: Literal["warn", "recreate", "ignore"] = "warn",
 ):
     """
     Add/remove a Python venv in the specified location.
@@ -257,6 +270,16 @@ def venv(
     + link_mode: method to use when installing seed packages: clone, copy, hardlink or symlink.
       Default is platform-dependent
     + extra_args: zero or more additional arguments to the `'uv`' command
+    + on_mismatch: what to do with an existing venv whose Python version differs from
+      ``python``: ``warn`` keeps it and logs a warning, ``recreate`` deletes and recreates it,
+      ``ignore`` skips the check. Default warn
+
+    Existing venvs:
+        A venv whose interpreter can no longer be executed, typically because the Python it
+        was created from was upgraded or removed, is replaced with ``uv venv --clear``. When
+        ``python`` is given, the major.minor version it resolves to is also compared with the
+        interpreter inside the venv, and ``on_mismatch`` decides what happens when they differ.
+        Set ``on_mismatch="ignore"`` to skip both checks.
 
     **Example:**
 
@@ -269,37 +292,55 @@ def venv(
     """
     #    https://docs.astral.sh/uv/reference/cli/#uv-venv
 
-    exists = host.get_fact(File, path=f"{path}/{VENV_INDICATOR}")
+    exists = host.get_fact(File, path=f"{path}/bin/activate")
 
     if present:
         if allow_existing and clear_existing:
             raise ValueError("allow_existing and clear_existing cannot both be set")
         if len(str(path).strip()) == 0:
             raise ValueError("must provide path in which .venv is to be created")
+        recreate = False
         if exists:
-            host.noop(f"venv already exists at {path}")
-        else:
-            cmd_list: list[str | QuoteString] = [UV_CMD, "venv"]
-            if allow_existing:
-                cmd_list.append("--allow-existing")
-            if clear_existing:
-                cmd_list.append("--clear")
-            if seed:
-                cmd_list.append("--seed")
-            if link_mode:
-                cmd_list.extend(["--link-mode", QuoteString(link_mode)])
-            if site_packages:
-                cmd_list.append("--site-packages")
-            if python:
-                cmd_list.extend(["--python", QuoteString(python)])
-            cmd_list.extend(
-                QuoteString(e)
-                for e in ((extra_args or []) if not isinstance(extra_args, str) else [extra_args])
-            )
-            cmd_list.append(QuoteString(path))
-            yield StringCommand(*cmd_list)
+            reason = None
+            if on_mismatch != "ignore":
+                current = host.get_fact(PythonVersion, python=f"{path}/bin/python")
+                wanted, missing_tool = None, None
+                if current is not None and python is not None:
+                    if host.get_fact(server.Which, command=UV_CMD) is None:
+                        missing_tool = UV_CMD
+                    else:
+                        wanted = host.get_fact(UvPythonVersion, request=python)
+                recreate, reason = check_existing_venv(
+                    f"venv at {path}", current, wanted, python, on_mismatch, missing_tool
+                )
+
+            if not recreate:
+                host.noop(f"venv already exists at {path}" + (f" but {reason}" if reason else ""))
+                return
+
+            logger.info(f"venv at {path}: {reason}, recreating")
+
+        cmd_list: list[str | QuoteString] = [UV_CMD, "venv"]
+        if recreate or clear_existing:
+            cmd_list.append("--clear")
+        elif allow_existing:
+            cmd_list.append("--allow-existing")
+        if seed:
+            cmd_list.append("--seed")
+        if link_mode:
+            cmd_list.extend(["--link-mode", QuoteString(link_mode)])
+        if site_packages:
+            cmd_list.append("--site-packages")
+        if python:
+            cmd_list.extend(["--python", QuoteString(python)])
+        cmd_list.extend(
+            QuoteString(e)
+            for e in ((extra_args or []) if not isinstance(extra_args, str) else [extra_args])
+        )
+        cmd_list.append(QuoteString(path))
+        yield StringCommand(*cmd_list)
     else:
         if not exists:
             host.noop(f"venv does not exist at {path}")
         else:
-            yield from files.directory._inner(f"{path}/{VENV}", present=False)  # noqa: SLF001
+            yield from files.directory._inner(path, present=False)  # noqa: SLF001

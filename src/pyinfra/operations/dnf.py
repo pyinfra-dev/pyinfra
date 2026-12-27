@@ -104,7 +104,7 @@ def rpm(src: str, present=True):
     Add/remove ``.rpm`` file packages.
 
     + src: filename or URL of the ``.rpm`` package
-    + present: whether ore not the package should exist on the system
+    + present: whether or not the package should exist on the system
 
     URL sources with ``present=False``:
         If the ``.rpm`` file isn't downloaded, pyinfra can't remove any existing
@@ -155,8 +155,8 @@ def packages(
     + latest: whether to upgrade packages without a specified version
     + update: run ``dnf update`` before installing packages
     + clean: run ``dnf clean`` before installing packages
-    + nobest: add the no best option to install
-    + extra_install_args: additional arguments to the dnf install command
+    + nobest: add the no best option to install and update
+    + extra_install_args: additional arguments to the dnf install and update commands
     + extra_uninstall_args: additional arguments to the dnf uninstall command
 
     Versions:
@@ -187,13 +187,16 @@ def packages(
     if update:
         yield from _update()
 
-    install_command = ["dnf", "install", "-y"]
+    install_options: list[str] = []
 
     if nobest:
-        install_command.append("--nobest")
+        install_options.append("--nobest")
 
     if extra_install_args:
-        install_command.append(extra_install_args)
+        install_options.append(extra_install_args)
+
+    install_command = ["dnf", "install", "-y", *install_options]
+    upgrade_command = ["dnf", "update", "-y", *install_options]
 
     uninstall_command = ["dnf", "remove", "-y"]
 
@@ -207,16 +210,27 @@ def packages(
         present,
         install_command=" ".join(install_command),
         uninstall_command=" ".join(uninstall_command),
-        upgrade_command="dnf update -y",
+        upgrade_command=" ".join(upgrade_command),
         version_join="=",
         latest=latest,
-        expand_package_fact=lambda package: host.get_fact(RpmPackageProvides, package=package),
+        # dnf5 remove does nothing for a name that is only provided, so
+        # removals match the installed package name alone
+        expand_package_fact=(
+            (lambda package: host.get_fact(RpmPackageProvides, package=package))
+            if present
+            else None
+        ),
         expand_match_any=True,
     )
 
 
 @operation()
-def module(module: str, stream: str | None = None, enabled: bool = True):
+def module(
+    module: str,
+    stream: str | None = None,
+    enabled: bool = True,
+    switch: bool = False,
+):
     """
     Manage a dnf module (application stream).
 
@@ -224,14 +238,20 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
     + stream: name of the stream, required when ``enabled=True``, ignored \
               when ``enabled=False``
     + enabled: ``True`` (default) to enable the stream, ``False`` to disable the module
+    + switch: switch to ``stream`` when another stream of the module is enabled, \
+              ignored when ``enabled=False``
 
     Application streams let you install multiple parallel versions of the same
     component. Only one stream of a module can be enabled at a time.
 
     Stream switching:
         ``dnf module enable`` will refuse to switch streams when packages from
-        the currently-active stream are installed. In that case, remove the
-        installed packages (or ``dnf module reset``) before switching.
+        the currently-active stream are installed. Pass ``switch=True`` to run
+        ``dnf module switch-to`` instead, which enables the new stream and moves
+        the installed packages over to it. This replaces installed packages with
+        the versions from the new stream, so it is off by default.
+
+        ``dnf module switch-to`` is not available in dnf5.
 
     **Examples:**
 
@@ -244,6 +264,15 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
             name="Enable PostgreSQL 16 module stream",
             module="postgresql",
             stream="16",
+            _sudo=True,
+        )
+
+        # Switch an already enabled module to another stream
+        dnf.module(
+            name="Switch the PHP module to the remi-8.4 stream",
+            module="php",
+            stream="remi-8.4",
+            switch=True,
             _sudo=True,
         )
 
@@ -263,8 +292,9 @@ def module(module: str, stream: str | None = None, enabled: bool = True):
         if enabled_modules.get(module) == stream:
             host.noop(f"dnf module {module}:{stream} is already enabled")
             return
+        action = "switch-to" if switch and module in enabled_modules else "enable"
         yield StringCommand(
-            "dnf module enable -y",
+            f"dnf module {action} -y",
             QuoteString(f"{module}:{stream}"),
         )
         return

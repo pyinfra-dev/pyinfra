@@ -1,0 +1,13 @@
+args:
+  - linux-image-amd64
+kwargs:
+  latest: true
+  extra_install_args: -t trixie-backports
+facts:
+  deb.DebPackages:
+    linux-image-amd64:
+      - "6.12.57-1"
+commands:
+  - DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install -t trixie-backports linux-image-amd64
+idempotent: false
+disable_idempotent_warning_reason: package upgrades are always executed
