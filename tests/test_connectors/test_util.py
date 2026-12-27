@@ -408,20 +408,23 @@ class TestExecuteCommandWithSudoRetry(TestCase):
 
     @patch("pyinfra.connectors.util.getpass", return_value="password")
     def test_retry_with_sudo(self, fake_getpass):
-        host = self._make_host(self.PASSWORD_REQUIRED)
-        execute_command = MagicMock(
-            side_effect=[
-                (1, self._output(self.PASSWORD_REQUIRED)),
-                (0, CommandOutput([])),
-            ]
-        )
+        for line in (
+            self.PASSWORD_REQUIRED,
+            "sudo-rs: interactive authentication is required",
+            "sudo: interactive authentication is required",
+        ):
+            with self.subTest(line=line):
+                fake_getpass.reset_mock()
+                host = self._make_host(line)
+                execute = MagicMock(side_effect=[(1, self._output(line)), (0, CommandOutput([]))])
 
-        return_code, _ = execute_command_with_sudo_retry(host, {"_sudo": True}, execute_command)
+                return_code, _ = execute_command_with_sudo_retry(host, {"_sudo": True}, execute)
 
-        assert return_code == 0
-        assert execute_command.call_count == 2
-        fake_getpass.assert_called_once()
-        assert host.connector_data["prompted_sudo_password"] == "password"
+                assert return_code == 0
+                assert execute.call_count == 2
+                assert self._probes(host) == [self.PROBE]
+                fake_getpass.assert_called_once()
+                assert host.connector_data["prompted_sudo_password"] == "password"
 
     @patch("pyinfra.connectors.util.getpass", return_value="secret")
     def test_retry_on_translated_password_required(self, fake_getpass):

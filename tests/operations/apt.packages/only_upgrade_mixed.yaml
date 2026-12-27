@@ -1,0 +1,18 @@
+args:
+  - - vim
+    - curl
+    - git=2.48.0
+    - wget=1.25.0
+kwargs:
+  only_upgrade: true
+facts:
+  deb.DebPackages:
+    vim:
+      - "9.1"
+    git:
+      - "2.47.0"
+commands:
+  - DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install --only-upgrade git=2.48.0
+  - DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install --only-upgrade vim
+idempotent: false
+disable_idempotent_warning_reason: package upgrades are always executed

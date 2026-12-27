@@ -76,7 +76,7 @@ from .util.files import (
     adjust_regex,
     apply_symbolic_mode,
     ensure_mode_int,
-    generate_color_diff,
+    generate_diff,
     get_timestamp,
     sed_delete,
     sed_replace,
@@ -519,9 +519,7 @@ def line(
     elif present_lines and not present:
         if state.config.DIFF:
             host.log(f"Will Remove lines in {format_text(path, bold=True)}", logger.info)
-            for line in generate_color_diff(present_lines, []):
-                logger.info("  %s", line)
-            logger.info("")
+            host.log_diff("\n".join(generate_diff(present_lines, [])))
         yield sed_delete(
             path,
             match_line,
@@ -539,8 +537,7 @@ def line(
             if state.config.DIFF:
                 host.log(f"Will replace lines in {format_text(path, bold=True)}", logger.info)
                 new_lines = [re.sub(match_line, replace, line) for line in present_lines]
-                for line in generate_color_diff(present_lines, new_lines):
-                    logger.info("  %s", line)
+                host.log_diff("\n".join(generate_diff(present_lines, new_lines)))
             yield sed_replace_command
         else:
             host.noop(f'line "{replace or line}" exists in {path}')
@@ -1198,11 +1195,9 @@ def put(
                 with get_file_io(src, "r") as f:
                     desired_lines = f.readlines()
 
-                for line in generate_color_diff([], desired_lines):
-                    logger.info("  %s", line)
+                host.log_diff("\n".join(generate_diff([], desired_lines)))
             except UnicodeDecodeError:
                 logger.info("Binary file uploaded")
-            logger.info("")
 
         yield FileUploadCommand(
             local_file,
@@ -1251,9 +1246,7 @@ def put(
                     else:
                         current_lines = []
 
-                    for line in generate_color_diff(current_lines, desired_lines):
-                        logger.info("  %s", line)
-                logger.info("")
+                    host.log_diff("\n".join(generate_diff(current_lines, desired_lines)))
 
             yield FileUploadCommand(
                 local_file,
@@ -2375,7 +2368,8 @@ _TAR_FORMATS = {
     ".tar.zst": ["-x", "--zstd"],
 }
 _ZIP_FORMATS = (".zip",)
-_ARCHIVE_EXTENSIONS = tuple(_TAR_FORMATS.keys()) + _ZIP_FORMATS
+_GZIP_FORMATS = (".gz",)
+_ARCHIVE_EXTENSIONS = tuple(_TAR_FORMATS.keys()) + _ZIP_FORMATS + _GZIP_FORMATS
 
 
 def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
@@ -2386,6 +2380,10 @@ def _get_archive_format(src: str) -> tuple[str, list[str]] | None:
     for ext in _ZIP_FORMATS:
         if lower.endswith(ext):
             return "unzip", ["-o"]
+    # Must come after the tar formats, which include .tar.gz
+    for ext in _GZIP_FORMATS:
+        if lower.endswith(ext):
+            return "gunzip", ["-c"]
     return None
 
 
@@ -2418,7 +2416,11 @@ def unarchive(
 
     Supported formats:
         ``.tar``, ``.tar.gz``/``.tgz``, ``.tar.bz2``/``.tbz2``,
-        ``.tar.xz``/``.txz``, ``.tar.zst``, ``.zip``
+        ``.tar.xz``/``.txz``, ``.tar.zst``, ``.zip``, ``.gz``
+
+    A ``.gz`` file holds a single file, which is written to ``dest`` under the archive's name
+    without the ``.gz`` suffix. ``user`` and ``group`` then apply to that file only. An existing
+    file of that name is replaced only if extraction succeeds.
 
     **Examples:**
 
@@ -2477,6 +2479,7 @@ def unarchive(
         archive_path = src
 
     extras = list(extra_opts) if extra_opts else []
+    extracted_path = dest
 
     if tool == "tar":
         # tar <flags> <extras> -f <archive> -C <dest>
@@ -2489,6 +2492,26 @@ def unarchive(
             QuoteString(archive_path),
             "-C",
             QuoteString(dest),
+        )
+    elif tool == "gunzip":
+        # Name the output after src: an uploaded archive has a hashed temp name.
+        name = Path(src).name[: -len(".gz")]
+        extracted_path = unix_path_join(dest, name)
+        temp_path = unix_path_join(dest, f".{name}.pyinfra-tmp")
+        # BSD gunzip exits 0 with no output on an unknown option, so an empty result is only
+        # kept when extracting without extra_opts succeeds and is empty too.
+        plain_extract = StringCommand(tool, *flags, QuoteString(archive_path))
+        # One command: with _continue_on_error a separate mv would run after a failed gunzip.
+        yield make_formatted_string_command(
+            (
+                "{extract} > {temp} "
+                "&& ( test -s {temp} || ( {plain_extract} > {temp} && test ! -s {temp} ) ) "
+                "&& mv {temp} {target} || ( rm -f {temp} ; exit 1 )"
+            ),
+            extract=StringCommand(tool, *flags, *extras, QuoteString(archive_path)),
+            plain_extract=plain_extract,
+            temp=QuoteString(temp_path),
+            target=QuoteString(extracted_path),
         )
     else:
         # unzip <flags> <extras> <archive> -d <dest>
@@ -2507,4 +2530,4 @@ def unarchive(
 
     # Set ownership if requested
     if user or group:
-        yield file_utils.chown(dest, user, group, recursive=True)
+        yield file_utils.chown(extracted_path, user, group, recursive=tool != "gunzip")

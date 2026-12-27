@@ -1,0 +1,10 @@
+arg:
+  directory: "/app dir; rm -rf /"
+command: "! test -d '/app dir; rm -rf /' || (cd '/app dir; rm -rf /' && npm list --depth=0 || true)"
+requires_command: npm
+output: |
+  ├── pydash@3.48
+  └── thing@1.9
+fact:
+  pydash: ["3.48"]
+  thing: ["1.9"]

@@ -32,6 +32,7 @@ from pyinfra import logger
 from pyinfra.api.exceptions import PyinfraError
 from pyinfra.api.util import memoize
 from pyinfra.connectors.ssh_util import (
+    _patch_paramiko_dss_key_value_error,
     _patch_paramiko_sk_key_support,
     load_key_with_certificate,
 )
@@ -544,6 +545,7 @@ class SSHClient(ParamikoClient):
         **kwargs,
     ):
         _patch_paramiko_sk_key_support()
+        _patch_paramiko_dss_key_value_error()
 
         (
             hostname,
