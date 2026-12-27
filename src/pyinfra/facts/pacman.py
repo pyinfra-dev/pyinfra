@@ -5,6 +5,7 @@ from typing_extensions import override
 from pyinfra.api import FactBase, QuoteString
 from pyinfra.api.command import make_formatted_string_command
 
+from .util.packages import PackageInfo, build_package_map
 from .util.packaging import parse_packages
 
 # `pacman -Q` output is two whitespace-free tokens: "<name> <version>"
@@ -71,20 +72,36 @@ class PacmanInstalledGroups(FactBase):
         return groups
 
 
-class PacmanPackages(FactBase):
+_IGNORE_PKG_MARKER = "__pyinfra_pacman_ignore_pkg__"
+_IGNORE_GROUP_MARKER = "__pyinfra_pacman_ignore_group__"
+_GROUPS_MARKER = "__pyinfra_pacman_groups__"
+
+
+class PacmanPackages(FactBase[dict[str, PackageInfo]]):
     """
-    Returns a dict of installed pacman packages:
+    Returns installed pacman packages as a map of names to ``PackageInfo``.
+    Packages listed in ``IgnorePkg`` or belonging to any group listed in
+    ``IgnoreGroup`` are ``HELD``. All other packages are ``INSTALLED``.
 
     .. code:: python
 
         {
-            "package_name": ["version"],
+            "linux": PackageInfo(
+                name="linux",
+                installed_versions=("6.12-1",),
+                status=PackageStatus.HELD,
+            ),
         }
     """
 
     @override
     def command(self) -> str:
-        return "pacman -Q"
+        return (
+            "pacman -Q && "
+            f"echo {_IGNORE_PKG_MARKER} && pacman-config IgnorePkg && "
+            f"echo {_IGNORE_GROUP_MARKER} && pacman-config IgnoreGroup && "
+            f"echo {_GROUPS_MARKER} && pacman -Qg"
+        )
 
     @override
     def requires_command(self, *args, **kwargs) -> str:
@@ -93,5 +110,23 @@ class PacmanPackages(FactBase):
     default = dict
 
     @override
-    def process(self, output):
-        return parse_packages(PACMAN_REGEX, output)
+    def process(self, output: list[str]) -> dict[str, PackageInfo]:
+        sections: dict[str, list[str]] = {
+            _IGNORE_PKG_MARKER: [],
+            _IGNORE_GROUP_MARKER: [],
+            _GROUPS_MARKER: [],
+        }
+        packages: list[str] = []
+        current = packages
+        for line in output:
+            if line in sections:
+                current = sections[line]
+            else:
+                current.append(line)
+
+        held = set(" ".join(sections[_IGNORE_PKG_MARKER]).split())
+        groups = PacmanInstalledGroups().process(sections[_GROUPS_MARKER])
+        for group in " ".join(sections[_IGNORE_GROUP_MARKER]).split():
+            held.update(groups.get(group, []))
+
+        return build_package_map(parse_packages(PACMAN_REGEX, packages), held=held)

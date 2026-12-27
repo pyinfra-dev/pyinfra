@@ -1,0 +1,30 @@
+command: pacman -Q && echo __pyinfra_pacman_ignore_pkg__ && pacman-config IgnorePkg && echo __pyinfra_pacman_ignore_group__ && pacman-config IgnoreGroup && echo __pyinfra_pacman_groups__ && pacman -Qg
+requires_command: pacman
+output: |
+  linux 6.12-1
+  vim 9.1-2
+  git 2.48-1
+  __pyinfra_pacman_ignore_pkg__
+  linux absent
+  __pyinfra_pacman_ignore_group__
+  editors
+  __pyinfra_pacman_groups__
+  tools vim
+  editors vim
+  tools git
+fact:
+  linux:
+    name: linux
+    installed_versions: ["6.12-1"]
+    available_version: null
+    status: held
+  vim:
+    name: vim
+    installed_versions: ["9.1-2"]
+    available_version: null
+    status: held
+  git:
+    name: git
+    installed_versions: ["2.48-1"]
+    available_version: null
+    status: installed
