@@ -17,7 +17,7 @@ dependencies = [
     "cyclopts>=4,<6",
     "rich>=13.7.1", # 13.7.1: emoji skin tone modifiers take no cells (results table alignment)
     "jinja2>3,<4",
-    "python-dateutil>2,<4",
+    "python-dateutil>2,<5",
     "typeguard>=4,<5",
     "distro>=1.6,<2",
     "packaging>=16.1",
