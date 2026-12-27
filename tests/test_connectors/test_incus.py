@@ -321,6 +321,19 @@ class TestIncusConnector(TestCase):
         assert "container-one/etc/app.conf" not in " ".join(commands)
         assert "cat /tmp/upload > /etc/app.conf" in commands[-1]
 
+    def test_put_file_relative_path(self):
+        host = self.make_host()
+        assert host.put_file("not-a-file", "etc/app.conf", remote_temp_filename="/tmp/upload")
+
+        commands = [call.args[0] for call in self.fake_popen_mock.call_args_list if call.args]
+        assert "cat /tmp/upload > /etc/app.conf" in commands[-1]
+
+    def test_get_file_relative_path(self):
+        host = self.make_host()
+        assert host.get_file("etc/app.conf", "not-a-file")
+        command = self.fake_popen_mock.call_args.args[0]
+        assert "file pull container-one/etc/app.conf __tempfile__" in command
+
     def test_put_file_error(self):
         self.fake_popen_mock().returncode = 1
         host = self.make_host()

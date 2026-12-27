@@ -98,8 +98,14 @@ def _get_incus_identifier(data: IncusConnectorData) -> str:
     return data["incus_name"]
 
 
+def _get_instance_path(remote_filename: str) -> str:
+    # ``incus file`` resolves paths from ``/``. Use the same base for commands run with
+    # ``incus exec``, whose working directory is the user's home.
+    return f"/{remote_filename.lstrip('/')}"
+
+
 def _get_incus_file_target(instance_name: str, remote_filename: str) -> str:
-    return f"{instance_name}/{remote_filename.lstrip('/')}"
+    return f"{instance_name}{_get_instance_path(remote_filename)}"
 
 
 class IncusConnector(BaseConnector):
@@ -111,8 +117,8 @@ class IncusConnector(BaseConnector):
     Inventory includes all projects. Commands use the project reported for each instance.
     An instance name used in several projects of one remote is skipped with a warning when
     listing all instances, and rejected when named, to avoid targeting the wrong project. The connector never creates, starts, stops, publishes, or deletes instances.
-    Virtual machines require a running ``incus-agent`` and a Unix-like ``sh`` shell. Rsync
-    is not supported.
+    Virtual machines require a running ``incus-agent`` and a Unix-like ``sh`` shell. Relative
+    file paths for uploads and downloads resolve from ``/``. Rsync is not supported.
 
     .. code:: shell
 
@@ -344,7 +350,7 @@ class IncusConnector(BaseConnector):
                     "cat",
                     QuoteString(remote_temp),
                     ">",
-                    QuoteString(remote_filename),
+                    QuoteString(_get_instance_path(remote_filename)),
                     ";",
                     "status=$?",
                     ";",
