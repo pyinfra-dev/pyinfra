@@ -101,6 +101,9 @@ jobs:
         include:
           - os: blacksmith-6vcpu-macos-26
             test-name: local
+          # Ubuntu 22.04 has no incus package
+          - os: blacksmith-4vcpu-ubuntu-2404
+            test-name: incus
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -110,7 +113,20 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@v6
       - run: uv sync --group test --no-default-groups --python=${{ matrix.python-version }}
-      - run: uv run pytest -m end_to_end_${{ matrix.test-name }}
+      - name: Set up Incus
+        if: ${{ matrix.test-name == 'incus' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends incus=6.0.0-1ubuntu0.3 incus-client=6.0.0-1ubuntu0.3
+          sudo incus admin init --minimal
+          # Docker sets the FORWARD policy to DROP, which blocks the Incus bridge
+          sudo iptables -P FORWARD ACCEPT
+          sudo usermod -aG incus-admin "$USER"
+      - if: ${{ matrix.test-name != 'incus' }}
+        run: uv run pytest -m end_to_end_${{ matrix.test-name }}
+      # The new incus-admin group only applies to new sessions
+      - if: ${{ matrix.test-name == 'incus' }}
+        run: sg incus-admin -c "uv run pytest -m end_to_end_incus"
 
   docs-build:
     needs:
