@@ -109,8 +109,8 @@ class IncusConnector(BaseConnector):
     transfers files with ``incus file push`` and ``incus file pull``.
 
     Inventory includes all projects. Commands use the project reported for each instance.
-    Duplicate instance names within one remote are rejected to avoid targeting the wrong
-    project. The connector never creates, starts, stops, publishes, or deletes instances.
+    An instance name used in several projects of one remote is skipped with a warning when
+    listing all instances, and rejected when named, to avoid targeting the wrong project. The connector never creates, starts, stops, publishes, or deletes instances.
     Virtual machines require a running ``incus-agent`` and a Unix-like ``sh`` shell. Rsync
     is not supported.
 
@@ -177,9 +177,15 @@ class IncusConnector(BaseConnector):
             for instance_name in names:
                 entries = matches[instance_name]
                 if len(entries) > 1:
-                    raise InventoryError(
-                        f"Duplicate {cls.cmd} instance across projects: {prefix}{instance_name}",
+                    projects = ", ".join(entry["incus_project"] for entry in entries)
+                    message = (
+                        f"Duplicate {cls.cmd} instance across projects: "
+                        f"{prefix}{instance_name} ({projects})"
                     )
+                    if requested_names is not None:
+                        raise InventoryError(message)
+                    logger.warning("%s, skipping", message)
+                    continue
                 yield f"@{cls.cmd}/{prefix}{instance_name}", entries[0], [f"@{cls.cmd}"]
 
     @classmethod

@@ -111,14 +111,26 @@ class TestIncusConnectorNamesData(TestCase):
             ),
         ]
 
-    def test_duplicate_instance_names_across_projects(self):
+    def test_duplicate_instance_names_across_projects_skipped(self):
+        instances = [
+            {"name": "duplicate", "status": "Running", "type": "container", "project": "one"},
+            {"name": "unique", "status": "Running", "type": "container", "project": "one"},
+            {"name": "duplicate", "status": "Running", "type": "container", "project": "two"},
+        ]
+        with patch("pyinfra.connectors.incus.local.shell", return_value=json.dumps(instances)):
+            with self.assertLogs("pyinfra", level="WARNING") as logs:
+                hosts = list(IncusConnector.make_names_data())
+        assert [host[0] for host in hosts] == ["@incus/unique"]
+        assert "duplicate (one, two)" in logs.output[0]
+
+    def test_duplicate_instance_names_across_projects_named(self):
         instances = [
             {"name": "duplicate", "status": "Running", "type": "container", "project": "one"},
             {"name": "duplicate", "status": "Running", "type": "container", "project": "two"},
         ]
         with patch("pyinfra.connectors.incus.local.shell", return_value=json.dumps(instances)):
-            with self.assertRaisesRegex(InventoryError, "Duplicate"):
-                list(IncusConnector.make_names_data())
+            with self.assertRaisesRegex(InventoryError, r"Duplicate .*duplicate \(one, two\)"):
+                list(IncusConnector.make_names_data("duplicate"))
 
     def test_missing_project(self):
         instances = [{"name": "container-one", "status": "Running", "type": "container"}]
