@@ -94,6 +94,7 @@ class DockerConnector(BaseConnector):
 
     container_id: str
     no_stop: bool = False
+    existing_container: bool = False
 
     def __init__(self, state: State, host: Host):
         super().__init__(state, host)
@@ -117,6 +118,8 @@ class DockerConnector(BaseConnector):
         docker_info = local.shell(f"{self.docker_cmd} container inspect {quoted_container_id}")
         assert isinstance(docker_info, str)
         docker_info = json.loads(docker_info)[0]
+        if self.data.get("docker_tag") is not None:
+            raise ConnectError("docker_tag cannot be used with an existing container")
         if docker_info["State"]["Running"] is False:
             logger.info(f"Starting stopped container: {container_id}")
             local.shell(f"{self.docker_cmd} container start {quoted_container_id}")
@@ -155,6 +158,8 @@ class DockerConnector(BaseConnector):
     @override
     def connect(self) -> None:
         self.local.connect()
+        self.existing_container = False
+        self.no_stop = False
 
         docker_identifier = self.data["docker_identifier"]
         with progress_spinner({f"prepare {self.docker_cmd} container"}):
@@ -162,25 +167,31 @@ class DockerConnector(BaseConnector):
                 self.container_id, was_running = self._find_start_docker_container(
                     docker_identifier
                 )
+                self.existing_container = True
                 if was_running:
                     self.no_stop = True
+            except ConnectError:
+                raise
             except PyinfraError:
                 self.container_id = self._start_docker_image(docker_identifier)
-
-        if self.no_stop and self.data.get("docker_tag") is not None:
-            raise ConnectError("docker_tag cannot be used with an existing container")
 
     @override
     def disconnect(self) -> None:
         container_id = self.container_id
+        quoted_container_id = shlex.quote(container_id)
 
-        if self.no_stop:
+        if self.existing_container:
+            if self.no_stop:
+                logger.info(
+                    f"{self.host.print_prefix}{self.docker_cmd} build complete, container left running: {format_text(container_id, bold=True)}",
+                )
+                return
+            with progress_spinner({f"{self.docker_cmd} stop"}):
+                local.shell(f"{self.docker_cmd} stop {quoted_container_id}")
             logger.info(
-                f"{self.host.print_prefix}{self.docker_cmd} build complete, container left running: {format_text(container_id, bold=True)}",
+                f"{self.host.print_prefix}{self.docker_cmd} build complete, container stopped: {format_text(container_id, bold=True)}",
             )
             return
-
-        quoted_container_id = shlex.quote(container_id)
 
         with progress_spinner({f"{self.docker_cmd} commit"}):
             # last line is the image ID, optionally prefixed with the digest algorithm
