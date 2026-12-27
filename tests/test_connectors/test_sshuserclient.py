@@ -887,6 +887,37 @@ def test_parse_config_encrypted_identityfile_prompts_in_cli(
     assert "key_filename" not in cfg
 
 
+def test_parse_config_uses_agent_key_for_encrypted_identityfile(
+    ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
+):
+    # Regression for #2066: when the agent already holds the matching key, do
+    # not load/decrypt the encrypted IdentityFile (which would prompt for its
+    # passphrase); pass the agent key straight through as pkey.
+    key_path = ssh_encrypted_key["key"]
+    pub_path = Path(str(key_path) + ".pub")
+    blob = b64decode(pub_path.read_text(encoding="utf-8").split()[1], validate=True)
+
+    agent_key = MagicMock()
+    agent_key.asbytes.return_value = blob
+    agent = MagicMock()
+    agent.get_keys.return_value = (agent_key,)
+
+    config_path = tmp_path / "ssh_config"
+    _write_ssh_config(config_path, host="myhost", IdentityFile=str(key_path))
+
+    client = SSHClient()
+    with (
+        patch("pyinfra.connectors.sshuserclient.client.Agent", return_value=agent, create=True),
+        patch("pyinfra.connectors.ssh_util.getpass") as fake_getpass,
+        patch("pyinfra.is_cli", True),
+    ):
+        _, cfg, *_ = client.parse_config("myhost", ssh_config_file=str(config_path))
+
+    fake_getpass.assert_not_called()
+    assert cfg["pkey"] is agent_key
+    assert "key_filename" not in cfg
+
+
 def test_parse_config_encrypted_identityfile_wrong_passphrase_falls_through(
     ssh_encrypted_key, tmp_path, _clear_ssh_config_cache
 ):

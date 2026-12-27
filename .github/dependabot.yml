@@ -1,0 +1,45 @@
+version: 2
+updates:
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+      prefix-development: "chore(deps)"
+    groups:
+      test:
+        dependency-type: "development"
+        patterns:
+          - "pytest*"
+          - "coverage*"
+          - "ruff"
+          - "mypy"
+          - "types-*"
+          - "pyinfra-testing"
+          - "pyyaml"
+          - "freezegun"
+      docs:
+        dependency-type: "development"
+        patterns:
+          - "zensical"
+          - "mkdocstrings*"
+      dev:
+        dependency-type: "development"
+        patterns:
+          - "ipython"
+          - "ipdb*"
+          - "typos"
+          - "requests"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    groups:
+      github-actions:
+        patterns:
+          - "*"

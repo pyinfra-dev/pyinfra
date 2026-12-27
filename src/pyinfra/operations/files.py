@@ -9,7 +9,7 @@ import posixpath
 import re
 import sys
 import traceback
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, UTC
 from fnmatch import fnmatch
 from io import StringIO
 from pathlib import Path, PurePosixPath
@@ -77,6 +77,7 @@ from .util.files import (
     apply_symbolic_mode,
     ensure_mode_int,
     generate_diff,
+    get_backup_extension,
     get_timestamp,
     sed_delete,
     sed_replace,
@@ -161,9 +162,7 @@ def download(
     else:
         if cache_time:
             server_date = host.get_fact(Date)
-            server_date_utc = (
-                server_date.astimezone(timezone.utc) if server_date.tzinfo else server_date
-            )
+            server_date_utc = server_date.astimezone(UTC) if server_date.tzinfo else server_date
             try:
                 ctime = server_date_utc.replace(tzinfo=None) - timedelta(
                     seconds=cache_time,
@@ -325,7 +324,7 @@ def line(
     present=True,
     replace: str | None = None,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     escape_regex_characters=False,
     ensure_newline=False,
@@ -469,8 +468,9 @@ def line(
             QuoteString(path),
         )
 
-    if backup:
-        backup_filename = f"{path}.{get_timestamp()}"
+    backup_extension = get_backup_extension(backup)
+    if backup_extension:
+        backup_filename = f"{path}.{backup_extension}"
         echo_command = StringCommand(
             make_formatted_string_command(
                 "cp {0} {1} && ",
@@ -485,7 +485,7 @@ def line(
         match_line,
         replace,
         flags=flags,
-        backup=backup,
+        backup=backup_extension or False,
         interpolate_variables=interpolate_variables,
         extended_regex=extended_regex,
     )
@@ -525,7 +525,7 @@ def line(
             match_line,
             "",
             flags=flags,
-            backup=backup,
+            backup=backup_extension or False,
             interpolate_variables=interpolate_variables,
             extended_regex=extended_regex,
         )
@@ -549,7 +549,7 @@ def replace(
     text: str | None = None,
     replace: str | None = None,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
     match=None,  # deprecated
@@ -614,6 +614,8 @@ def replace(
     if replace is None:
         raise TypeError("Missing argument `replace` required in `files.replace` operation")
 
+    backup_extension = get_backup_extension(backup)
+
     existing_lines = host.get_fact(
         FindInFile,
         path=path,
@@ -630,7 +632,7 @@ def replace(
             text,
             replace,
             flags=flags,
-            backup=backup,
+            backup=backup_extension or False,
             interpolate_variables=interpolate_variables,
             extended_regex=extended_regex,
         )
@@ -1000,7 +1002,7 @@ def _canonicalize_timespec(field: MetadataTimeField, local_file, timespec):
             if field is MetadataTimeField.ATIME
             else os.stat(local_file).st_mtime
         )
-        return datetime.fromtimestamp(lf_ts, tz=timezone.utc)
+        return datetime.fromtimestamp(lf_ts, tz=UTC)
     else:
         try:
             isodatetime = datetime.fromisoformat(timespec)
@@ -1011,17 +1013,17 @@ def _canonicalize_timespec(field: MetadataTimeField, local_file, timespec):
         except ValueError:
             try:
                 timestamp = float(timespec)
-                return datetime.fromtimestamp(timestamp, tz=timezone.utc)
+                return datetime.fromtimestamp(timestamp, tz=UTC)
             except ValueError:
                 # verify there is a remote file matching path in timesrc
                 ref_file = host.get_fact(File, path=timespec)
                 if ref_file:
                     if field is MetadataTimeField.ATIME:
                         assert ref_file["atime"] is not None
-                        return ref_file["atime"].replace(tzinfo=timezone.utc)
+                        return ref_file["atime"].replace(tzinfo=UTC)
                     else:
                         assert ref_file["mtime"] is not None
-                        return ref_file["mtime"].replace(tzinfo=timezone.utc)
+                        return ref_file["mtime"].replace(tzinfo=UTC)
                 else:
                     raise ValueError(f"Bad argument for `timespec`: {timespec}")
 
@@ -1307,9 +1309,7 @@ def put(
             if mtime:
                 canonical_mtime = _canonicalize_timespec(MetadataTimeField.MTIME, src, mtime)
                 assert remote_file["mtime"] is not None
-                if _times_differ_in_s(
-                    canonical_mtime, remote_file["mtime"].replace(tzinfo=timezone.utc)
-                ):
+                if _times_differ_in_s(canonical_mtime, remote_file["mtime"].replace(tzinfo=UTC)):
                     if state.config.DIFF:
                         logger.info("mtime %s", format_text(str(remote_file["mtime"]), "red"))
                         logger.info("mtime %s", format_text(str(canonical_mtime), "green"))
@@ -1321,9 +1321,7 @@ def put(
             if atime:
                 canonical_atime = _canonicalize_timespec(MetadataTimeField.ATIME, src, atime)
                 assert remote_file["atime"] is not None
-                if _times_differ_in_s(
-                    canonical_atime, remote_file["atime"].replace(tzinfo=timezone.utc)
-                ):
+                if _times_differ_in_s(canonical_atime, remote_file["atime"].replace(tzinfo=UTC)):
                     if state.config.DIFF:
                         logger.info("atime %s", format_text(str(remote_file["atime"]), "red"))
                         logger.info("atime %s", format_text(str(canonical_atime), "green"))
@@ -2089,7 +2087,7 @@ def block(
     content: str | list[str] | None = None,
     present=True,
     line: str | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     escape_regex_characters=False,
     try_prevent_shell_expansion=False,
     before=False,
@@ -2244,11 +2242,12 @@ def block(
     )
     real_out = StringCommand(' && mv "$OUT"', q_path, *meta_restore)
 
-    if backup and (current is not None):  # can't back up something that doesn't exist
+    backup_extension = get_backup_extension(backup)
+    if backup_extension and (current is not None):  # can't back up something that doesn't exist
         out_prep = StringCommand(
             "cp",
             q_path,
-            QuoteString(f"{path}.{get_timestamp()}"),
+            QuoteString(f"{path}.{backup_extension}"),
             "&&",
             out_prep,
         )

@@ -1,0 +1,12 @@
+command: cargo install --list
+requires_command: cargo
+output:
+  - "cargo-nextest v0.9.0-rc.1:"
+  - "    cargo-nextest"
+  - "sea-orm-cli v1.0.0-beta.2 (https://github.com/SeaQL/sea-orm#abc123):"
+  - "    sea"
+fact:
+  cargo-nextest:
+    - "0.9.0-rc.1"
+  sea-orm-cli:
+    - "1.0.0-beta.2"

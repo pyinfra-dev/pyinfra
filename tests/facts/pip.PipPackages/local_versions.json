@@ -1,0 +1,24 @@
+{
+    "command": "pip freeze --all",
+    "requires_command": "pip",
+    "output": [
+        "pydash==3.48",
+        "torch==2.5.1+cu124",
+        "python-apt==2.4.5+ubuntu5.3",
+        "pytest==8.0.0rc1"
+    ],
+    "fact": {
+        "pydash": [
+            "3.48"
+        ],
+        "torch": [
+            "2.5.1+cu124"
+        ],
+        "python-apt": [
+            "2.4.5+ubuntu5.3"
+        ],
+        "pytest": [
+            "8.0.0rc1"
+        ]
+    }
+}
