@@ -30,7 +30,7 @@ def test_int_incus_command_and_template(helpers, tmp_path):
     try:
         helpers.run_check_output(
             f"pyinfra -y -v @incus/{name} server.shell 'echo incus-ok'",
-            expected_lines=["incus-ok", "Errors: 0"],
+            expected_lines=["incus-ok", rf"@incus/{name}\s+Success"],
         )
 
         template = tmp_path / "template.j2"
@@ -39,7 +39,7 @@ def test_int_incus_command_and_template(helpers, tmp_path):
             f"pyinfra -y -v @incus/{name} files.template "
             f"src={shlex.quote(str(template))} dest=/tmp/incus-test"
         )
-        helpers.run_check_output(command, expected_lines=["Success", "Errors: 0"])
+        helpers.run_check_output(command, expected_lines=[rf"@incus/{name}\s+Success"])
 
         stdout, _ = helpers.run(f"incus exec {name} -- cat /tmp/incus-test")
         assert stdout == "hello incus\n"
@@ -47,7 +47,7 @@ def test_int_incus_command_and_template(helpers, tmp_path):
         stdout, _ = helpers.run(f"incus exec {name} -- stat -c '%u:%g %a' /tmp/incus-test")
         assert stdout == "0:0 644\n"
 
-        helpers.run_check_output(command, expected_lines=["No changes", "Errors: 0"])
+        helpers.run_check_output(command, expected_lines=[rf"@incus/{name}\s+No changes"])
     finally:
         helpers.run(f"incus delete --force {name}")
 
@@ -78,7 +78,7 @@ def test_int_incus_vm(helpers):
         _wait_for_agent(name)
         helpers.run_check_output(
             f"pyinfra -y -v @incus/{name} server.shell 'echo incus-vm-ok'",
-            expected_lines=["incus-vm-ok", "Errors: 0"],
+            expected_lines=["incus-vm-ok", rf"@incus/{name}\s+Success"],
         )
     finally:
         helpers.run(f"incus delete --force {name}")
