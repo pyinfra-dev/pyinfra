@@ -1,0 +1,6 @@
+args:
+  - "/app dir; rm -rf /"
+kwargs:
+  filter: ["core; reboot", "$(id) `id`", "it's"]
+commands:
+  - "cd '/app dir; rm -rf /' && pnpm --filter 'core; reboot' --filter '$(id) `id`' --filter 'it'\"'\"'s' install"

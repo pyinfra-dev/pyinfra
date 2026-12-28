@@ -1,0 +1,8 @@
+args:
+  - /opt/app
+kwargs:
+  filter: []
+exception:
+  name: OperationError
+  message: "`filter` needs at least one selector, leave it out to not filter"
+commands: []

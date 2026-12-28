@@ -1,0 +1,10 @@
+args:
+  - /opt/app
+kwargs:
+  filter: null
+  force: false
+facts:
+  pnpm.PnpmModulesUpToDate:
+    directory=/opt/app: true
+commands: []
+noop_description: "node_modules in /opt/app is up to date"

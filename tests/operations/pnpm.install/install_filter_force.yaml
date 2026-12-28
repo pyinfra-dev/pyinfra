@@ -1,0 +1,8 @@
+args:
+  - /opt/immich/web
+kwargs:
+  filter: ["@immich/sdk", "immich-web"]
+  frozen_lockfile: true
+  force: true
+commands:
+  - cd /opt/immich/web && pnpm --filter @immich/sdk --filter immich-web install --frozen-lockfile --force
