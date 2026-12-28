@@ -21,17 +21,17 @@ def s6_docker_image(helpers):
     yield
     # remove the image after test run completed
     # TODO does keeping the image have benefits?
-    helpers.run("docker image rm pyinfra-test-alpine-s6-overlay")
+    #helpers.run("docker image rm pyinfra-test-alpine-s6-overlay")
 
 
 # create a new container from the image for each test and remove it after the test
 @pytest.fixture(autouse=True)
-def new_s6_docker_container(helpers):
+def new_s6_docker_container(helpers, request):
     docker_container_id, _ = helpers.run(
         " ".join(
             [
                 "docker container run",
-                "--name pyinfra-s6-test-" + "".join(random.choices("0123456789abcdef", k=6)),
+                f"--name {request.node.name}_" + "".join(random.choices("0123456789abcdef", k=6)),
                 "-d",
                 "pyinfra-test-alpine-s6-overlay",
             ]
@@ -43,7 +43,7 @@ def new_s6_docker_container(helpers):
         yield docker_container_id
     finally:
         helpers.run(f"docker container kill {docker_container_id}")
-        helpers.run(f"docker container rm {docker_container_id}")
+        #helpers.run(f"docker container rm {docker_container_id}")
 
 
 @pytest.mark.end_to_end
@@ -58,7 +58,7 @@ def test_e2e_s6_set_copy(helpers):
 
     helpers.run_container_test_host(
         "pyinfra-test-alpine-s6-overlay",
-        "s6.set_copy copy_of_current source=current repodir=/var/lib/s6-rc/repository",
+        "s6.set_copy dest=copy_of_current source=current repodir=/var/lib/s6-rc/repository",
         check,
     )
 

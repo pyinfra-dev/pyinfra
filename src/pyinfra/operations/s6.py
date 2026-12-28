@@ -311,6 +311,9 @@ def set_create(the_set: str, repodir: str | None = None):
     else:
         # TODO "s6 set create" does not exist, there is no way to create a completely new set using
         # s6-frontend. closest is "s6 set copy".
+        logger.warn(
+            "s6-frontend does not have a command to create a new set so s6-rc's s6-rc-set-new will be used, which will use the compiled-in default repository, probably /var/lib/s6-rc/repository"
+        )
         yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(the_set))
 
 
@@ -349,7 +352,10 @@ def set_copy(dest: str, repodir: str | None = None, source="current", force: boo
     + force: whether to overwrite an existing set of the same name if it exists.
     """
     source_set_contents = host.get_fact(S6SetStatus, the_set=source, repodir=repodir)
-    dest_set_contents = host.get_fact(S6SetStatus, the_set=dest, repodir=repodir)
+    # exit code 3 means the set does not exist. that's fine here, the set will just be created.
+    dest_set_contents = host.get_fact(
+        S6SetStatus, the_set=dest, repodir=repodir, _success_exit_codes=[0, 3]
+    )
     if source_set_contents != dest_set_contents:
         if repodir:
             yield make_formatted_string_command(
@@ -514,9 +520,13 @@ def manage_set(
     #    )
 
     logger.warning("The `s6.manage_set` operation is in alpha!")
-    if present and repodir is None and host.get_fact(S6SetStatus, the_set, repodir) is None:
-        raise NotImplementedError(
-            "s6-frontend (used when repodir=None) cannot create new sets; for now, you must specify an explicit repodir to be able to create a set"
+    if (
+        present
+        and repodir is None
+        and host.get_fact(S6SetStatus, the_set, repodir, _success_exit_codes=[0, 3]) is None
+    ):
+        logger.warn(
+            "s6-frontend does not have a command to create a new set so s6-rc's s6-rc-set-new will be used, which will use the compiled-in default repository, probably /var/lib/s6-rc/repository"
         )
 
     if present:
