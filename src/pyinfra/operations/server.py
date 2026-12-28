@@ -1447,7 +1447,7 @@ def locale(
         yield from files.replace._inner(
             path=locales_definitions_file,
             text=f"^{matching_line}$",
-            replace=f"{matching_line}".replace("# ", ""),
+            replace=matching_line.lstrip("# "),
         )
 
         yield "locale-gen"
