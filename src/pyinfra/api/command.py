@@ -146,7 +146,16 @@ class StringCommand(PyinfraCommand):
 
     @override
     def execute(self, state: State, host: Host, connector_arguments: ConnectorArguments):
-        connector_arguments.update(self.connector_arguments)
+        command_arguments: ConnectorArguments = self.connector_arguments.copy()
+        if "_stdin" in connector_arguments:
+            # `_run_host_op` already merged and normalized the command payload for this
+            # host; do not overwrite it with the raw generator/stream on the command.
+            command_arguments.pop("_stdin", None)
+        elif "_stdin" in command_arguments:
+            from pyinfra.connectors.util import prepare_stdin_for_host
+
+            command_arguments["_stdin"] = prepare_stdin_for_host(state, command_arguments["_stdin"])
+        connector_arguments.update(command_arguments)
 
         return host.run_shell_command(
             self,

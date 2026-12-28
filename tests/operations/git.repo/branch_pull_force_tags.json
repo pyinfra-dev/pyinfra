@@ -32,6 +32,7 @@
             "ref=mybranch, repo=/home/myrepo": null
         },
         "git.GitRemoteBranchCommit": {
+            "branch=refs/heads/mybranch, remote=origin, repo=/home/myrepo": "cccccccccccccccccccccccccccccccccccccccc",
             "branch=mybranch, remote=origin, repo=/home/myrepo": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
         }
     },

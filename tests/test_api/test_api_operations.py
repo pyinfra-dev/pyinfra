@@ -1,5 +1,5 @@
 from collections import defaultdict
-from io import StringIO
+from io import BytesIO, RawIOBase, StringIO
 from os import makedirs, path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -1544,6 +1544,299 @@ class TestOperationRetry(PatchSSHTestCase):
         self.assertEqual(op_meta.max_retries, 2)
         self.assertTrue(op_meta.was_retried)
         self.assertTrue(op_meta.retry_succeeded)
+
+    @patch("time.sleep")
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_retry_preserves_initial_stdin_position(self, fake_run_command, fake_sleep):
+        inventory = make_inventory(hosts=("somehost",))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        stdin = BytesIO(b"headerpayload")
+        stdin.seek(len(b"header"))
+        add_op(
+            state,
+            server.shell,
+            "cat > /dest",
+            _stdin=stdin,
+            _retries=1,
+            _retry_delay=0,
+        )
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(kwargs["_stdin"].read())
+            channel = FakeChannel(1 if len(attempts) == 1 else 0)
+            return len(attempts) > 1, FakeBuffer("", channel)
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert attempts == [b"payload", b"payload"]
+
+    @patch("time.sleep")
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_retry_preserves_initial_stdout_position(self, fake_run_command, fake_sleep):
+        inventory = make_inventory(hosts=("somehost",))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        with TemporaryDirectory() as directory:
+            destination = path.join(directory, "output")
+            with open(destination, "wb") as handle:
+                handle.write(b"prefix")
+
+            # An append-mode file has its initial position at the end of the prefix: a retry
+            # must truncate back to there, not to the start of the file.
+            with open(destination, "ab") as sink:
+                add_op(
+                    state,
+                    server.shell,
+                    "cat /src",
+                    _stdout=sink,
+                    _retries=1,
+                    _retry_delay=0,
+                )
+
+                attempts = []
+
+                def execute(*args, **kwargs):
+                    attempts.append(True)
+                    kwargs["_stdout"].write(b"attempt-1" if len(attempts) == 1 else b"attempt-2")
+                    channel = FakeChannel(1 if len(attempts) == 1 else 0)
+                    return len(attempts) > 1, FakeBuffer("", channel)
+
+                fake_run_command.side_effect = execute
+                run_ops(state)
+
+            with open(destination, "rb") as handle:
+                assert handle.read() == b"prefixattempt-2"
+
+        assert len(attempts) == 2
+
+    @patch("time.sleep")
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_retry_resends_a_generator_stdin(self, fake_run_command, fake_sleep):
+        inventory = make_inventory(hosts=("somehost",))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        add_op(
+            state,
+            server.shell,
+            "cat > /dest",
+            _stdin=(line for line in ["header", "payload"]),
+            _retries=1,
+            _retry_delay=0,
+        )
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(list(kwargs["_stdin"]))
+            channel = FakeChannel(1 if len(attempts) == 1 else 0)
+            return len(attempts) > 1, FakeBuffer("", channel)
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        # A generator is consumed by the first attempt: the retry must get the same lines,
+        # not an exhausted iterator.
+        assert attempts == [["header", "payload"], ["header", "payload"]]
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_generator_stdin_buffered_once_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        add_op(
+            state,
+            server.shell,
+            "cat > /dest",
+            _stdin=(line for line in ["header", "payload"]),
+        )
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(list(kwargs["_stdin"]))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        # Both hosts must receive the same lines from the shared generator.
+        assert attempts == [["header", "payload"], ["header", "payload"]]
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_seekable_binary_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        payload = b"x" * (64 * 1024 + 17)
+        stdin = BytesIO(b"header" + payload)
+        stdin.seek(len(b"header"))
+
+        add_op(state, server.shell, "cat > /dest", _stdin=stdin)
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            chunks = []
+            while True:
+                chunk = kwargs["_stdin"].read(4096)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            attempts.append(b"".join(chunks))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert sorted(attempts) == [payload, payload]
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_seekable_text_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        stdin = StringIO("header\npayload")
+        add_op(state, server.shell, "cat > /dest", _stdin=stdin)
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(kwargs["_stdin"].read())
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert attempts == ["header\npayload", "header\npayload"]
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_non_seekable_stdin_refused_for_multiple_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        class NonSeekableStream(RawIOBase):
+            def readable(self):
+                return True
+
+            def seekable(self):
+                return False
+
+            def read(self, size=-1):
+                return b"payload"
+
+        with self.assertRaises(PyinfraError) as context:
+            add_op(state, server.shell, "cat > /dest", _stdin=NonSeekableStream())
+
+        assert "non-seekable" in str(context.exception)
+        fake_run_command.assert_not_called()
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_string_command_generator_stdin_is_reused_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        shared_stdin = (line for line in ["header", "payload"])
+
+        @operation()
+        def write_stdin():
+            yield StringCommand("cat > /dest", _stdin=shared_stdin)
+
+        add_op(state, write_stdin)
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(list(kwargs["_stdin"]))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert sorted(attempts) == [["header", "payload"], ["header", "payload"]]
+
+    def test_sudo_retry_resends_a_generator_stdin(self):
+        inventory = make_inventory(hosts=("@local",))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        # Pretend the askpass script already exists, so the retry does not run an extra
+        # local process to create it.
+        host = inventory.get_host("@local")
+        host.connector_data["sudo_askpass_path__/tmp"] = "/tmp/pyinfra-sudo-askpass"
+
+        add_op(
+            state,
+            server.shell,
+            "cat > /dest",
+            _stdin=(line for line in ["header", "payload"]),
+            _sudo=True,
+        )
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            if "env LC_ALL=C sudo -n true" in args[0]:
+                return 0, CommandOutput([OutputLine("stderr", "sudo: a password is required")])
+            attempts.append(list(kwargs["stdin"]))
+            if len(attempts) == 1:
+                return 1, CommandOutput([OutputLine("stderr", "sudo: a password is required")])
+            return 0, CommandOutput([])
+
+        with (
+            patch("pyinfra.connectors.local.run_local_process", side_effect=execute),
+            patch("pyinfra.connectors.util.getpass", return_value="PASSWORD"),
+        ):
+            run_ops(state)
+
+        assert attempts == [["header", "payload"], ["header", "payload"]]
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_retry_refuses_a_non_seekable_stdin_before_running(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost",))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        class NonSeekableStream(RawIOBase):
+            """
+            A stream that says it cannot be rewound. A real `IO[bytes]`, as the payload
+            check requires, but no pipe under it: what the check reads is the same on every
+            platform.
+            """
+
+            def seekable(self):
+                return False
+
+        add_op(state, server.shell, "cat > /dest", _stdin=NonSeekableStream(), _retries=1)
+
+        # Refused up front, rather than after a first attempt has consumed the stream
+        # and truncated the destination.
+        with self.assertRaises(PyinfraError) as context:
+            run_ops(state)
+
+        assert "non-seekable" in str(context.exception)
+        fake_run_command.assert_not_called()
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
     def test_retry_max_attempts_failure(self, fake_run_command):
