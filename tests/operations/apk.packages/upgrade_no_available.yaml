@@ -1,0 +1,11 @@
+args:
+  - curl
+kwargs:
+  upgrade: true
+facts:
+  apk.ApkPackages:
+    curl:
+      name: curl
+      installed_versions: ["8.5.0-r0"]
+commands: []
+noop_description: package curl is installed (8.5.0-r0)

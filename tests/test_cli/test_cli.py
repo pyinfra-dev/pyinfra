@@ -1,6 +1,8 @@
 import json
+import os
 from os import path
 from unittest import TestCase
+from unittest.mock import PropertyMock, patch
 
 from pyinfra.api import Host, Inventory
 from pyinfra_cli.cli import (
@@ -10,6 +12,7 @@ from pyinfra_cli.cli import (
     _set_override_data,
 )
 from pyinfra_cli.exceptions import CliError
+from pyinfra_cli.progress import DeployProgress
 
 from ..paramiko_util import PatchSSHTestCase
 from .util import run_cli
@@ -78,6 +81,47 @@ class TestCliYesEnvVar(TestCase):
 
 
 class TestOperationCli(PatchSSHTestCase):
+    def test_tty_progress_selection_uses_user_setting_before_spinner_default(self):
+        for setting in (None, "off", "on"):
+            with self.subTest(setting=setting), patch.dict(os.environ):
+                if setting is None:
+                    os.environ.pop("PYINFRA_PROGRESS", None)
+                else:
+                    os.environ["PYINFRA_PROGRESS"] = setting
+                with (
+                    patch(
+                        "rich.console.Console.is_terminal",
+                        new_callable=PropertyMock,
+                        return_value=True,
+                    ),
+                    patch("pyinfra_cli.progress._stderr_is_tty", return_value=True),
+                    patch("pyinfra_cli.cli.DeployProgress", wraps=DeployProgress) as make_tree,
+                ):
+                    # Repeat the full CLI path: its temporary spinner default
+                    # must not turn the next invocation into an implicit opt-out.
+                    for _ in range(2):
+                        make_tree.reset_mock()
+                        result = run_cli(
+                            "-y",
+                            path.join("tests", "test_cli", "deploy", "inventories", "inventory.py"),
+                            "server.shell",
+                            "echo hi",
+                        )
+                        assert result.exit_code == 0, result.stderr
+                        assert make_tree.call_count == (0 if setting == "off" else 1)
+                        assert os.environ.get("PYINFRA_PROGRESS") == setting
+
+    def test_unset_progress_is_restored_after_cli_failure(self):
+        with patch.dict(os.environ):
+            os.environ.pop("PYINFRA_PROGRESS", None)
+            result = run_cli(
+                "-y",
+                path.join("tests", "test_cli", "deploy", "inventories", "inventory.py"),
+                "not_a_module.shell",
+            )
+            assert result.exit_code == 1
+            assert "PYINFRA_PROGRESS" not in os.environ
+
     def test_invalid_operation_module(self):
         result = run_cli(
             path.join("tests", "test_cli", "deploy", "inventories", "inventory.py"),
@@ -228,6 +272,18 @@ class TestJsonOutput(PatchSSHTestCase):
         assert {"somehost", "anotherhost"} <= names
         for host in payload:
             assert set(host.keys()) == {"name", "groups", "data"}
+
+    def test_json_debug_inventory_unserializable_data(self):
+        # One value that isn't JSON serialisable shouldn't fail the whole output (#2025)
+        group_data = path.join("tests", "test_cli", "group_data_objects")
+        result = run_cli(
+            "--json", "somehost,anotherhost", f"--group-data={group_data}", "debug-inventory"
+        )
+        data = self._parse_stdout(result)[0]["data"]
+        assert data["Complex"] == "Class: Complex"
+        assert data["extra"] == {"id": 42, "addr": "192.168.0.42"}
+        assert data["opaque"] == "<Opaque>"
+        assert data["simple"] == "still shown"
 
     def test_json_fact(self):
         result = run_cli("--json", self.inventory, "fact", "server.Os")

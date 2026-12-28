@@ -1,0 +1,8 @@
+args: [filename, match, replace]
+kwargs:
+  backup: ".my bak; id"
+facts:
+  files.FindInFile:
+    "extended_regex=False, interpolate_variables=False, path=filename, pattern=match": [matching line]
+commands:
+  - "sed '-i.my bak; id' 's/match/replace/' filename"

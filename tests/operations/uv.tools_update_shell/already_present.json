@@ -2,7 +2,7 @@
     "args": [],
     "kwargs": {},
     "facts": {
-        "uv.UvToolDir": "/home/someone/.local/bin",
+        "uv.UvToolBinDir": "/home/someone/.local/bin",
         "server.Path": "/somewhere/special:/home/someone/.local/bin:/usr/local/sbin:/usr/local/bin"
     },
     "commands": [],

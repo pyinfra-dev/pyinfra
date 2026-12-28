@@ -2,11 +2,17 @@ from __future__ import annotations
 
 import difflib
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 from collections.abc import Callable, Generator
 
-from pyinfra.api import OperationError, QuoteString, StringCommand
+from pyinfra.api import (
+    OperationError,
+    OperationTypeError,
+    OperationValueError,
+    QuoteString,
+    StringCommand,
+)
 from pyinfra.api.output import format_text
 
 
@@ -16,7 +22,7 @@ class MetadataTimeField(Enum):
 
 
 def unix_path_join(*parts) -> str:
-    part_list = list(parts)
+    part_list = [str(part) for part in parts]
     part_list[0:-1] = [part.rstrip("/") for part in part_list[0:-1]]
     return "/".join(part_list)
 
@@ -103,6 +109,27 @@ def get_timestamp() -> str:
     return datetime.now().strftime("%y%m%d%H%M")
 
 
+def get_backup_extension(backup: bool | str | None) -> str | None:
+    if backup is None:
+        return None
+    if isinstance(backup, (bool, int)):
+        return get_timestamp() if backup else None
+    if isinstance(backup, str):
+        if not backup:
+            return None
+        extension = backup.lstrip(".")
+        if not extension:
+            raise OperationValueError("`backup` extension cannot consist only of '.' characters")
+        if "/" in extension or "\x00" in extension:
+            raise OperationValueError("`backup` extension cannot contain '/' or null bytes")
+        if "*" in extension:
+            raise OperationValueError("`backup` extension cannot contain '*'")
+        return extension
+    raise OperationTypeError(
+        f"`backup` must be a bool, str, or None, got {type(backup).__name__}",
+    )
+
+
 _sed_ignore_case = re.compile("[iI]")
 
 
@@ -120,7 +147,7 @@ def sed_delete(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
 ) -> StringCommand:
@@ -141,7 +168,7 @@ def sed_replace(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
 ) -> StringCommand:
@@ -153,7 +180,7 @@ def _sed_command(
     line: str,
     replace: str,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
     # Python requires a default value here, so use _sed_replace_builder for
@@ -166,7 +193,8 @@ def _sed_command(
     replace = str(replace)
     replace = replace.replace("/", r"\/")
     replace = replace.replace("&", r"\&")
-    backup_extension = get_timestamp()
+    backup_extension = get_backup_extension(backup)
+    sed_backup_extension = backup_extension or get_timestamp()
 
     if interpolate_variables:
         line = line.replace('"', '\\"')
@@ -179,10 +207,10 @@ def _sed_command(
 
     sed_script = sed_script_builder(line, replace, flags_str, interpolate_variables)
 
-    sed_args: list[str] = ["sed"]
+    sed_args: list[str | QuoteString] = ["sed"]
     if extended_regex:
         sed_args.append("-E")
-    sed_args.append(f"-i.{backup_extension}")
+    sed_args.append(QuoteString(f"-i.{sed_backup_extension}"))
 
     sed_command = StringCommand(
         *sed_args,
@@ -190,8 +218,8 @@ def _sed_command(
         QuoteString(filename),
     )
 
-    if not backup:  # if we're not backing up, remove the file *if* sed succeeds
-        backup_filename = f"{filename}.{backup_extension}"
+    if not backup_extension:  # if we're not backing up, remove the file *if* sed succeeds
+        backup_filename = f"{filename}.{sed_backup_extension}"
         sed_command = StringCommand(sed_command, "&&", "rm", "-f", QuoteString(backup_filename))
 
     return sed_command
@@ -260,7 +288,7 @@ def touch(
         args.append("-h")
 
     # don't reinvent the wheel; use isoformat()
-    timestr = timesrc.astimezone(timezone.utc).isoformat()
+    timestr = timesrc.astimezone(UTC).isoformat()
     # but replace the ISO format TZ offset with "Z" for BSD
     timestr = timestr.replace("+00:00", "Z")
     args.extend(["-d", timestr])
@@ -303,9 +331,14 @@ def strip_regex_anchors(line: str) -> str:
     return line
 
 
-def generate_color_diff(
-    current_lines: list[str], desired_lines: list[str]
-) -> Generator[str, None, None]:
+def generate_diff(current_lines: list[str], desired_lines: list[str]) -> Generator[str, None, None]:
+    """Yield a plain (uncoloured) unified diff between two sets of lines.
+
+    Removed lines are prefixed ``"- "``, added lines ``"+ "``, context lines
+    ``"  "`` and hunks with ``"@@ ... @@"`` headers. Kept plain so callers can
+    render it however they like (e.g. syntax highlighting).
+    """
+
     def _format_range_unified(start: int, stop: int) -> str:
         beginning = start + 1  # lines start numbering with one
         length = stop - start
@@ -328,7 +361,20 @@ def generate_color_diff(
                 continue
             if tag in {"replace", "delete"}:
                 for line in current_lines[i1:i2]:
-                    yield format_text("- " + line.rstrip(), "red")
+                    yield "- " + line.rstrip()
             if tag in {"replace", "insert"}:
                 for line in desired_lines[j1:j2]:
-                    yield format_text("+ " + line.rstrip(), "green")
+                    yield "+ " + line.rstrip()
+
+
+def generate_color_diff(
+    current_lines: list[str], desired_lines: list[str]
+) -> Generator[str, None, None]:
+    """Yield a unified diff with ``format_text`` colouring (- red, + green)."""
+    for line in generate_diff(current_lines, desired_lines):
+        if line.startswith("- "):
+            yield format_text(line, "red")
+        elif line.startswith("+ "):
+            yield format_text(line, "green")
+        else:
+            yield line

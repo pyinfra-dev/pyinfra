@@ -1,5 +1,5 @@
 # Checked with: mypy --disallow-any-expr --follow-imports=silent tests/typing/valid/deploy_decorator.py
-from typing_extensions import assert_type
+from typing import assert_type
 
 from pyinfra.api import deploy
 from pyinfra.operations import server

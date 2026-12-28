@@ -113,7 +113,9 @@ class DockerVolumes(DockerFactBase):
 
     @override
     def command(self) -> str:
-        return "docker volume inspect `docker volume ls -q`"
+        return """
+        ids=$(docker volume ls -q) && if [ -n "$ids" ]; then docker volume inspect $ids; else echo "[]"; fi
+        """.strip()
 
 
 class DockerPlugins(DockerFactBase):

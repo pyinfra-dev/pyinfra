@@ -135,22 +135,28 @@ def _get_any_tuple_first(item: T | tuple[T, Any]) -> T:
     return item[0] if isinstance(item, tuple) else item
 
 
-def _resolves_to_host(maybe_host: str) -> bool:
-    """Check if a string resolves to a valid IP address."""
+def _host_resolves(host: str) -> bool:
     try:
+        # Validate IDNA encoding before socket.getaddrinfo so gevent's threadpool
+        # resolver does not print a UnicodeError traceback to stderr.
+        host.encode("idna")
         # Use getaddrinfo to support IPv6 hosts
-        socket.getaddrinfo(maybe_host, port=None)
+        socket.getaddrinfo(host, port=None)
         return True
     except (socket.gaierror, UnicodeError):
-        alias = _get_ssh_alias(maybe_host)
-        if not alias:
-            return False
+        return False
 
-        try:
-            socket.getaddrinfo(alias, port=None)
-            return True
-        except (socket.gaierror, UnicodeError):
-            return False
+
+def _resolves_to_host(maybe_host: str) -> bool:
+    """Check if a string resolves to a valid IP address."""
+    if _host_resolves(maybe_host):
+        return True
+
+    alias = _get_ssh_alias(maybe_host)
+    if not alias:
+        return False
+
+    return _host_resolves(alias)
 
 
 def _get_ssh_alias(maybe_host: str) -> str | None:
@@ -193,6 +199,11 @@ def make_inventory(
         or (override_data is not None and "ssh_hostname" in override_data)
     )
     if not is_path_or_host_list_or_connector:
+        # If the input looks like a file path but the file doesn't exist, give a
+        # clear error before attempting module import or host resolution (GH #2087).
+        if "/" in inventory or "\\" in inventory or inventory.startswith("."):
+            raise CliError(f"Inventory file not found: {inventory}")
+
         # Next, try loading the inventory from a python function. This happens before checking for a
         # single-host inventory, so that your command does not stop working because somebody
         # registered the domain `my.module.name`.
@@ -207,10 +218,6 @@ def make_inventory(
         # The inventory is either an inventory file or a (list of) hosts
         return make_inventory_from_files(inventory, override_data, cwd, group_data_directories)
     elif inventory_func is None:
-        # If the input looks like a file path but the file doesn't exist, give a
-        # clear error instead of the generic warning below (GH #2087).
-        if "/" in inventory or inventory.startswith("."):
-            raise CliError(f"Inventory file not found: {inventory}")
         logger.warning(
             f"{inventory} is neither an inventory file, a (list of) hosts or connectors "
             "nor refers to a python module"

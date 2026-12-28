@@ -8,7 +8,24 @@ from pyinfra import host
 from pyinfra.api import QuoteString, StringCommand, operation
 from pyinfra.facts.npm import NpmPackages
 
-from .util.packaging import ensure_packages
+from .util.packaging import PkgInfo, ensure_packages
+
+
+def _parse_package(package: str) -> PkgInfo:
+    """
+    Split a ``<name>[@<version>]`` package into its name and version.
+
+    A leading ``@`` starts a scope (eg ``@types/node``), so only an ``@`` past the
+    first character separates the two. ``latest`` is npm's default dist-tag, so it
+    counts as no version - which keeps ``<pkg>@latest`` idempotent.
+    """
+
+    index = package.rfind("@", 1)
+    if index == -1:
+        return PkgInfo(package, "", "@", "")
+
+    name, version = package[:index], package[index + 1 :]
+    return PkgInfo(name, "" if version == "latest" else version, "@", "")
 
 
 @operation()
@@ -29,6 +46,11 @@ def packages(
     Versions:
         Package versions can be pinned like npm: ``<pkg>@<version>``.
     """
+
+    if packages is None:
+        return
+    if isinstance(packages, str):
+        packages = [packages]
 
     current_packages = host.get_fact(NpmPackages, directory=directory)
 
@@ -52,12 +74,11 @@ def packages(
 
     yield from ensure_packages(
         host,
-        packages,
+        [_parse_package(package) for package in packages],
         current_packages,
         present,
         install_command=install_command,
         uninstall_command=uninstall_command,
         upgrade_command=upgrade_command,
-        version_join="@",
         latest=latest,
     )

@@ -1,14 +1,23 @@
 from unittest import TestCase
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pyinfra.api import OperationTypeError, OperationValueError
 from pyinfra.context import ctx_host
 from pyinfra.facts.server import Hostname, LinuxName
 from pyinfra.facts.util.packages import PackageInfo, PackageStatus
 from pyinfra.operations.util import all_fact, any_fact
 from pyinfra.operations.util.docker import parse_image_reference, parse_registry
-from pyinfra.operations.util.files import apply_symbolic_mode, ensure_mode_int, unix_path_join
+from pyinfra.operations.util.files import (
+    apply_symbolic_mode,
+    ensure_mode_int,
+    generate_color_diff,
+    generate_diff,
+    get_backup_extension,
+    sed_replace,
+    unix_path_join,
+)
 from pyinfra.operations.util.packaging import ensure_packages
 
 
@@ -34,6 +43,59 @@ def test_fact_conditions(factory):
         host.get_fact.side_effect = ValueError("fact failed")
         with pytest.raises(ValueError, match="fact failed"):
             condition()
+
+
+class TestGenerateDiff(TestCase):
+    def test_plain_diff_markers(self):
+        lines = list(generate_diff(["a\n", "b\n", "c\n"], ["a\n", "X\n", "c\n", "d\n"]))
+        text = "\n".join(lines)
+        # Plain markers, no ANSI escapes.
+        assert "\x1b" not in text
+        assert any(line.startswith("@@ ") for line in lines)
+        assert "- b" in lines
+        assert "+ X" in lines
+        assert "+ d" in lines
+        assert "  a" in lines  # context line
+
+    def test_empty_diff(self):
+        assert list(generate_diff(["a\n"], ["a\n"])) == []
+
+
+class TestGenerateColorDiff(TestCase):
+    def test_color_diff_wraps_changes_with_format_text(self):
+        # ``format_text`` is terminal-gated (plain when not a TTY), so assert the
+        # colour wrapping is applied to -/+ lines rather than checking raw ANSI.
+        with patch("pyinfra.operations.util.files.format_text") as fake_format:
+            fake_format.side_effect = lambda text, fg: f"<{fg}>{text}"
+            lines = list(generate_color_diff(["a\n", "b\n"], ["a\n", "X\n"]))
+        assert "<red>- b" in lines
+        assert "<green>+ X" in lines
+        # Hunk header and context stay plain.
+        assert "@@ -1,2 +1,2 @@" in lines
+        assert "  a" in lines
+
+
+def test_get_backup_extension():
+    for val, expected in (
+        (False, None),
+        (None, None),
+        ("", None),
+        (0, None),
+        ("bak", "bak"),
+        ("..orig", "orig"),
+        (".2026", "2026"),
+    ):
+        assert get_backup_extension(val) == expected  # type: ignore[arg-type]
+    with patch("pyinfra.operations.util.files.get_timestamp", return_value="ts"):
+        for val in (True, 1, 2026):
+            assert get_backup_extension(val) == "ts"  # type: ignore[arg-type]
+        for val in ("", None):
+            assert (
+                str(sed_replace("f", "a", "b", backup=val)) == "sed -i.ts 's/a/b/' f && rm -f f.ts"
+            )
+    for bad in (".", "./bak", "/a/b", "bak\x00", "bak*", ["bak"], 1.5):
+        with pytest.raises(OperationValueError if isinstance(bad, str) else OperationTypeError):
+            get_backup_extension(bad)  # type: ignore[arg-type]
 
 
 class TestUnixPathJoin(TestCase):

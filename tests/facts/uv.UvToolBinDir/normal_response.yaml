@@ -1,0 +1,5 @@
+command: uv tool dir --bin 2>/dev/null
+requires_command: uv
+output: |
+  /home/guesswho/.local/bin
+fact: /home/guesswho/.local/bin

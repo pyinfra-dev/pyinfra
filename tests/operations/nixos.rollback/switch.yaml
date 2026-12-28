@@ -1,0 +1,2 @@
+commands:
+  - nixos-rebuild switch --rollback

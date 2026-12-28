@@ -10,19 +10,19 @@ authors = [
 ]
 license = "MIT"
 license-files = ["LICENSE.md"]
-requires-python = ">=3.10,<4.0"
+requires-python = ">=3.11,<4.0"
 dependencies = [
     "gevent>=1.5",
     "paramiko>=3.2,<6", # 3.2 adds PKey.from_type_string and pkey.UnknownKeyType, used by connectors.sshuserclient (#1290)
     "cyclopts>=4,<6",
     "rich>=13.7.1", # 13.7.1: emoji skin tone modifiers take no cells (results table alignment)
     "jinja2>3,<4",
-    "python-dateutil>2,<4",
+    "python-dateutil>2,<5",
     "typeguard>=4,<5",
     "distro>=1.6,<2",
     "packaging>=16.1",
     "pydantic>=2.11,<3",
-    "typing-extensions; python_version < '3.11'", # Backport of typing for Unpack (added 3.11)
+    "typing-extensions", # Imported on all Python versions (override, Buffer, TypedDict, ...)
     "types-paramiko>=2.7,<6",
 ]
 classifiers = [
@@ -33,11 +33,11 @@ classifiers = [
     "Intended Audience :: Information Technology",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: System :: Systems Administration",
     "Topic :: System :: Installation/Setup",
     "Topic :: Utilities",
@@ -54,14 +54,14 @@ test = [
     "freezegun>=1.5.5",
     "coverage>=7.7.1,<8",
     "pytest-cov>=7.0.0,<8",
-    "pytest-testinfra>=10.2.2,<11",
+    "pytest-testinfra>=10.2.2,<12",
     "pyyaml>=6.0.2,<7",
-    "mypy==2.4.1",
+    "mypy==2.5.0",
     "types-cryptography>=3.3.23.2,<4",
     "types-paramiko>=2.7,<6",
     "types-python-dateutil>2,<3",
     "types-PyYAML>6,<7",
-    "ruff==0.17.5",
+    "ruff==0.17.8",
     "pyinfra-testing>=0.2.1",
 ]
 
@@ -112,7 +112,7 @@ source = "uv-dynamic-versioning"
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 extend-exclude = ["*.json", "*.yaml", "*.yml", "*.md"]
 force-exclude = true

@@ -1,0 +1,18 @@
+command: npm list -g --depth=0
+requires_command: npm
+output: |
+  ├── pydash@3.48
+  ├── @scope/name@1.2.3
+  ├── prerelease@1.1.0-beta.4
+  ├── tagged@latest
+  ├── built@1.2.3+build.5
+  |-- ascii@1.0.0
+  └── locale@0.1.0
+fact:
+  pydash: ["3.48"]
+  "@scope/name": ["1.2.3"]
+  prerelease: ["1.1.0-beta.4"]
+  tagged: ["latest"]
+  built: ["1.2.3+build.5"]
+  ascii: ["1.0.0"]
+  locale: ["0.1.0"]

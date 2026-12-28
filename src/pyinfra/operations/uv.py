@@ -20,10 +20,13 @@ from pyinfra.facts.pip import PythonVersion
 from pyinfra.facts.uv import (
     MANAGED_PYTHON,
     UV_CMD,
+    UV_SUPPORTED_SHELLS,
     UvInstalledPythonsByVersion,
     UvPipPackages,
     UvPythonVersion,
-    UvToolDir,
+    UvShell,
+    UvToolBinDir,
+    UvToolShellConfigured,
     UvTools,
 )
 from pyinfra.operations import files
@@ -223,11 +226,20 @@ def tools_upgrade_all(*, extra_args: str | list[str] | None = None):
 def tools_update_shell():
     """
     Ensure that the ``uv`` tool executable directory is on the `PATH`.
+
+    Noops if ``uv`` cannot determine a shell it supports.
     """
-    if host.get_fact(UvToolDir) in host.get_fact(server.Path).split(":"):
+    uv_bin_dir = host.get_fact(UvToolBinDir)
+    if uv_bin_dir and uv_bin_dir in host.get_fact(server.Path).split(":"):
         host.noop(f"{UV_CMD} bin dir is already in the PATH")
+    elif uv_bin_dir and host.get_fact(UvToolShellConfigured, bin_dir=uv_bin_dir):
+        host.noop(f"{UV_CMD} bin dir is already configured in the shell startup files")
     else:
-        yield f"{UV_CMD} tool update-shell"
+        uv_shell = str(host.get_fact(UvShell)) or "unknown"
+        if uv_shell not in UV_SUPPORTED_SHELLS:
+            host.noop(f"{UV_CMD} cannot determine a supported shell ({uv_shell})")
+        else:
+            yield f"{UV_CMD} tool update-shell"
 
 
 @operation()

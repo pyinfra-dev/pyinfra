@@ -1,0 +1,14 @@
+args:
+  - docker-ce
+kwargs:
+  latest: true
+  extra_global_install_args: --bar
+  extra_install_args: --foo
+facts:
+  rpm.RpmPackages:
+    docker-ce:
+      - "27.0.0"
+commands:
+  - zypper --bar --non-interactive --gpg-auto-import-keys update -y --foo docker-ce
+idempotent: false
+disable_idempotent_warning_reason: package upgrades are always executed

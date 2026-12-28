@@ -1,0 +1,12 @@
+kwargs:
+  src: /tmp/app.conf.gz
+  dest: /opt/app
+  remote_src: true
+facts:
+  files.Directory:
+    path=/opt/app: true
+  files.File:
+    path=/tmp/app.conf.gz: false
+exception:
+  name: OperationError
+  message: Remote archive /tmp/app.conf.gz is not a file

@@ -1,0 +1,4 @@
+kwargs:
+  older_than: 30d
+commands:
+  - nix-env --delete-generations -p /nix/var/nix/profiles/system 30d
