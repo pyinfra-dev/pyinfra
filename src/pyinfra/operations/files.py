@@ -644,6 +644,7 @@ def _path_in_excluded_dir(
     remote_path: str,
     dest: str,
     exclude_dir: list[str] | tuple[str] | None,
+    include_self: bool = False,
 ) -> bool:
     if not exclude_dir:
         return False
@@ -651,7 +652,7 @@ def _path_in_excluded_dir(
         relative = PurePosixPath(remote_path).relative_to(PurePosixPath(dest))
     except ValueError:
         return False
-    parts = relative.parts[:-1]
+    parts = relative.parts if include_self else relative.parts[:-1]
     for index in range(1, len(parts) + 1):
         parent = "/".join(parts[:index])
         if any(fnmatch(parent, match) for match in exclude_dir):
@@ -853,7 +854,7 @@ def sync(
             # Should we exclude this link or its directory?
             if exclude and any(fnmatch(linkname, match) for match in exclude):
                 continue
-            if _path_in_excluded_dir(linkname, dest, exclude_dir):
+            if _path_in_excluded_dir(linkname, dest, exclude_dir, include_self=True):
                 continue
 
             yield from link._inner(path=linkname, present=False)
