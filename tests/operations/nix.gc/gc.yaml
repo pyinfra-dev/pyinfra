@@ -1,0 +1,2 @@
+commands:
+  - nix-collect-garbage

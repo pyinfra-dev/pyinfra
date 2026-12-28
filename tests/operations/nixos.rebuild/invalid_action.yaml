@@ -1,0 +1,5 @@
+kwargs:
+  action: "switch; reboot"
+exception:
+  name: OperationError
+  message: "invalid action: switch; reboot, must be one of switch, boot, test, build, dry-build, dry-activate"

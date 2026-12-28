@@ -9,8 +9,9 @@ orphan: true
 
 ### Python Version Requirements
 
-- Python 3.10 or later is required
-- pyinfra 3.5.1+ supports Python 3.10, 3.11, 3.12 and 3.13
+- Python 3.11 or later is required
+- pyinfra supports Python 3.11 through 3.15
+- Older pyinfra 3.x releases also support Python 3.10
 - You can check your Python version with:
 
   ```sh
@@ -37,7 +38,7 @@ Now you can install pyinfra as a tool, or add it to your project's dependencies.
    ```sh
    # install pyinfra
    uv tool install pyinfra
-   
+
    # verify installation
    pyinfra --version
    ```
@@ -47,14 +48,14 @@ Now you can install pyinfra as a tool, or add it to your project's dependencies.
    ```sh
    # add pyinfra to your project dependencies
    uv add pyinfra
-   
+
    # verify installation
    uv run pyinfra --version
    ```
 
 ### Using pipx
 
-First install [pipx](https://pipx.pypa.io/stable/installation/) if you haven't already.
+First install [pipx](https://pipx.pypa.io/stable/how-to/install-pipx.html) if you haven't already.
 
 #### Install pyinfra via pipx
 

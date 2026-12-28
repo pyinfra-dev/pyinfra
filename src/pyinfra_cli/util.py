@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import ast
+import dataclasses
+import enum
+import inspect
 import json
 from datetime import datetime
 from importlib import import_module
@@ -131,10 +134,23 @@ def json_encode(obj):
     if isinstance(obj, bytes):
         return obj.decode()
 
-    if hasattr(obj, "to_json"):
+    # Skip classes where to_json is an instance method, it can't be called on the class
+    if hasattr(obj, "to_json") and not (
+        isinstance(obj, type) and inspect.isfunction(inspect.getattr_static(obj, "to_json"))
+    ):
         return obj.to_json()
 
-    raise TypeError(f"Cannot serialize: {type(obj)} ({obj})")
+    if isinstance(obj, type):
+        return f"Class: {obj.__name__}"
+
+    if isinstance(obj, enum.Enum):
+        return obj.value
+
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        return dataclasses.asdict(obj)
+
+    # Show unknown objects rather than failing the whole output over one value
+    return repr(obj)
 
 
 def parse_cli_arg(arg):
@@ -195,6 +211,9 @@ def try_import_module_attribute(path, prefix=None, raise_for_none=True):
     any_module_found = False
 
     for possible in possible_modules:
+        if not all(possible.split(".")) or "/" in possible or "\\" in possible:
+            continue
+
         try:
             # Look for the module/fn, note that from the find_spec doc:
             # "If the name is for submodule (contains a dot), the parent module is
@@ -230,6 +249,14 @@ def try_import_module_attribute(path, prefix=None, raise_for_none=True):
 
 
 def _parallel_load_hosts(state: State, callback: Callable, name: str):
+    from .routing import get_tree
+
+    tree = get_tree()
+    hosts = list(state.inventory.get_active_hosts())
+
+    if tree is not None:
+        tree.prepare_start(name, hosts)
+
     def load_file(local_host):
         try:
             with ctx_config.use(state.config.copy()):
@@ -241,17 +268,29 @@ def _parallel_load_hosts(state: State, callback: Callable, name: str):
         except Exception as e:
             return e
 
-    greenlet_to_host = {
-        state.pool.spawn(load_file, host): host for host in state.inventory.get_active_hosts()
-    }
+    greenlet_to_host = {state.pool.spawn(load_file, host): host for host in hosts}
+
+    # Wait for *all* hosts to finish evaluating before raising any error, so
+    # host status/output isn't interleaved with error handling or prompts.
+    errors: list[Exception] = []
 
     with progress_spinner(greenlet_to_host.values()) as progress:
         for greenlet in gevent.iwait(greenlet_to_host.keys()):
             host = greenlet_to_host[greenlet]
             result = greenlet.get()
             if isinstance(result, Exception):
-                raise result
+                errors.append(result)
+                if tree is not None:
+                    tree.prepare_host_error(host, result)
+            elif tree is not None:
+                tree.prepare_host_done(host)
             progress(host)
+
+    if tree is not None:
+        tree.prepare_end()
+
+    if errors:
+        raise errors[0]
 
 
 def load_deploy_file(state: State, filename):

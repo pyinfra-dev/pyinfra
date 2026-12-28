@@ -1,0 +1,5 @@
+kwargs:
+  action: build
+exception:
+  name: OperationError
+  message: "invalid action: build, must be one of switch, boot, test"

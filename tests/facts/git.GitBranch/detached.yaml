@@ -1,0 +1,5 @@
+arg: myrepo
+command: "! test -d myrepo || (cd myrepo && git symbolic-ref -q HEAD || true)"
+requires_command: git
+output: []
+fact: null

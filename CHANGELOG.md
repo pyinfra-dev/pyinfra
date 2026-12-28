@@ -1,3 +1,274 @@
+# v3.12.0
+
+Core:
+
+- api: combine conditions when host.when and host.arguments are nested (#2140) (@SparkDrago05)
+- api: don't re-run nested operations in serial and no-wait runs (#2188) (@hifi)
+- api: allow positional operation args in typing (#2002) (@wowi42)
+- api: type the public Host and HostData API (#2148) (@SparkDrago05)
+- api: iterate only host-owned ops in serial and no-wait runs (#2250) (@musaaak)
+- build: support Python 3.15 and drop EOL Python 3.10 (#1994) (@wowi42)
+
+Operations/facts:
+
+- operations.files: don't re-apply a symbolic directory mode that already matches (#2118) (@knjoroge)
+- operations.flatpak: add purge option to remove application data (#2114) (@samuelmalpin)
+- facts.server: make Uptime work on OpenBSD (#2125) (@dl6tom)
+- operations.files: match files.block markers literally (#2119) (@felixhummel)
+- facts.files: pass FindFiles size through parse_size like min_size/max_size (#2139) (@qianeric-backup)
+- operations.pacman: match removals against installed targets (#2163) (@RiyanshJaiswal)
+- operations.files: compare download cache_time in UTC (#2165) (@Striker-QihaoGuo)
+- operations.apt: match removals by the package's own name (#2160) (@adamrothman)
+- operations.postgres: use the role fact's key names when updating a role (#2144) (@dhananjay6561)
+- operations.docker: support internal networks (#2133) (@Luqueee)
+- operations.files: mark files.unarchive as stateless (#2170) (@kimjarvis)
+- operations.pkg: migrate FreeBSD pkg to PackageInfo (phase 2 of #1725) (#1823) (@wowi42)
+- facts.files: read ls fallback timestamps in UTC (#2171)
+- operations.files: verify download checksums before moving into place (#2180) (@kimjarvis)
+- operations.dnf: add switch argument to dnf.module (#2152) (@yagarea)
+- facts.flatpak: add app option to show only app without runtimes (#2130) (@samuelmalpin)
+- facts.server: use getent to read groups and users when available (#2060) (@soltysek)
+- operations.pip, operations.uv: rebuild venvs whose Python is broken or mismatched ( fixes: #2028 ) (#2029) (@yagarea)
+- facts.server: make Users work under dash (#2192)
+- facts.systemd: treat generated units as enabled (#2189) (@musaaak)
+- facts.git: handle valueless git config entries (#2209) (@kimjarvis)
+- facts.uv: add UvSemanticVersion fact (#2207) (@kimjarvis)
+- operations.launchd: forward command parameter to handle_service_control (#2205) (@Aschenbath)
+- facts.cargo: parse crate names with underscores in CargoPackages (#2186) (@kimjarvis)
+- operations.dnf: skip provides lookup when removing packages (#2181) (@SomSamantray)
+- facts.uv: add UvToolEntrypoints fact (#2168) (@unicornclan)
+- operations.uv: make tools_update_shell idempotent and support Alpine shells (#2213) (@kimjarvis)
+- facts.npm: parse scoped, prerelease and dist-tagged packages (#2204) (@kimjarvis)
+- operations.files: add deploy-wide Jinja customization (#2104) (@noirbizarre)
+- operations: coerce Path arguments to str in git, pip, apt and unix_path_join (#1936) (@wowi42)
+- operations.pip: add PythonVersion fact to path virtualenv fixture (#2223)
+- facts.docker: return an empty list from DockerVolumes when there are no volumes (#2224) (@Bungic)
+- facts.uv: retain all implementations for duplicate Python versions (#2226) (@kimjarvis)
+- facts.postgres: return database tablespace name instead of OID (#2230) (@kimjarvis)
+- facts.git: quote user-supplied operands in git fact commands (#2228) (@kimjarvis)
+- facts.npm: directory variant reports global package tree instead of local (#2219) (@kimjarvis)
+- operations.zypper: pass install args when upgrading packages (#2221) (@wowi42)
+- operations.dnf,operations.yum: pass install args when upgrading packages (#2220) (@wowi42)
+- operations.apt: pass extra_install_args when upgrading packages (#2216) (@wowi42)
+- operations.nix: add Nix profile and NixOS support (#2193) (@wowi42)
+- operations.systemd: support masking and unmasking units (#2238) (@1sakshm)
+- operations: fix Docker and requirements bugs (#2234) (@cmlcz)
+- operations.unarchive: Gunzip support (#2191) (@yagarea)
+- operations.yum: handle multiple providers of an installed package (#2249) (@ynaamane)
+- operations.apt: support upgrade-only package runs (#2248) (@Achraf200219)
+- facts.pip: parse local version labels in pip freeze output (#2246)
+- facts.apt: handle patterns matching several packages in AptPackageProvides (#2245) (@stella-h-choi)
+- operations.apk: unify apk packages and add OpenWrt operations (#2173) (@wowi42)
+- facts.cargo: keep prerelease suffix in CargoPackages versions (#2258) (@hardik817)
+- operations.python: report no changes when python.call returns False (#2256) (@M-Colley)
+- operations.files: use string backup extension in line, replace, and block (#2252) (@boudyai)
+
+Connectors:
+
+- connectors.ssh: invoke shell properly for "Match exec" (#2124) (@lotheac)
+- connectors.ssh: send every byte through a ProxyCommand under gevent (#2147) (@BelalAEzzat)
+- connectors: detect sudo password prompts with a C locale probe (#2150)
+- connectors.ssh: open ProxyJump channels to the next hop's HostName and integer Port (#2151) (@OnurrUgur)
+- connectors.ssh: pass -c to shell in FakeInvoke.run for Match exec (#2197) (@musaaak)
+- connectors.ssh: skip local FQDN lookup in every sshuserclient test (#2217)
+- connectors.vagrant: warn instead of raising for unavailable VMs (#2005) (@wowi42)
+- connectors.ssh: skip DSA keys rejected by cryptography (#2008) (@wowi42)
+- connectors.ssh: honor HostKeyAlias from ssh_config for host key verification (#2113) (@draarivpatel-ui)
+- connectors.ssh: connect over SSH when getaddrinfo fails but gethostbyname works (#2103) (@mvanhorn)
+- connectors.ssh: prefer agent key for encrypted IdentityFile (#2254) (@qianeric-backup)
+- connectors: detect sudo-rs >= 0.2.13 password requirement (#2253) (@boudyai)
+
+CLI:
+
+- cli: clear leftover spinner text on Windows (#2135) (@soulee-dev)
+- cli: live hierarchical progress tree and informative error handling (#1903) (@noirbizarre)
+- cli: encode classes and unknown objects in JSON output instead of failing (#2236) (@1sakshm)
+- cli: avoid gevent tracebacks and warnings on missing inventory paths (#2251) (@boudyai)
+
+Docs/meta:
+
+- docs: fix the link to pyinfra_cli/main.py (#2136) (@sarankumar1325)
+- docs: fix dead links to the pipx install guide and the v1.0 changelog (#2137) (@sarankumar1325)
+- docs: fix typos, internal links and docstring examples (#2138)
+- ci: move workflows to Blacksmith runners (#2200)
+- ci: add supply chain security scanning workflow (#1996) (@wowi42)
+
+# v3.11.3
+
+Core:
+
+- api: preserve deploy function return types in @deploy (#2105) (@orshih6)
+
+Operations/facts:
+
+- operations.apt: look up the package itself as well as its providers (#2107) (@TohruSu)
+- operations.git: compare config keys the way git normalises them (#2110) (@orshih6)
+- operations.files: clear a directory's setgid when files.directory sets a numeric mode (#2117) (@susheelg1197)
+- operations.apt: skip the provider lookup for installed packages (#2115) (@TohruSu)
+- operations.files: raise when a put time reference file is missing (#2127) (@itzzdev09)
+
+Connectors:
+
+- connectors: don't truncate the local file when get_file fails (#2123) (@qianeric-backup)
+
+CLI:
+
+- cli: report a --data value without "=" as a usage error (#2121) (@qianeric-backup)
+
+Docs/meta:
+
+- docs: fix deb.DebPackage example in facts.md (#2129) (@samuelmalpin)
+
+# v3.11.2
+
+Core:
+
+- api: declare `FactBase.command` as a method to prevent `ty` errors (#2074) (@karlicoss)
+
+Operations/facts:
+
+- operations.apt: idempotency for virtual packages (#2010) (@wowi42)
+
+Connectors:
+
+- connectors.ssh: allow including the same ssh config file more than once (#2076)
+- connectors: add Docker image tag option (#2062) (@wowi42)
+- connectors.local: fragile sudo handling resulting in faillocks and premature errors. (#1689) (@Dexmachi)
+
+CLI:
+
+- cli: allow Cyclopts 5 (#2077) (@wowi42)
+
+Docs/meta:
+
+- ci: check operation argument collisions (#2061) (@wowi42)
+- ci: remove macOS 15 from CI (#2079) (@wowi42)
+
+Other:
+
+- fix: define __all__ for the public API packages (#2058) (@SparkDrago05)
+
+# v3.11.1
+
+Core:
+
+- api: name operations and hosts in dependency cycle errors (#2049) (@ynaamane)
+
+Operations/facts:
+
+- facts.files: add return type to FileContents (#2065) (@kelno)
+- facts.iptables: accept table in Ip6tablesChains.requires_command (#2059)
+- facts.server: match usernames exactly (#2072) (@wowi42)
+- fix: make fact conditions explicit and reject bare fact classes (#2064) (@mvanhorn)
+
+Docs/meta:
+
+- ci: prevent spell check failing on changelog usernames
+
+# v3.11.0
+
+Core:
+
+- api: include name and arguments in operation hash (#1942) (@wowi42)
+- api.facts: use _is_executing boolean over CLI only stage
+- api: strip su password prompt from fact output (#1981) (@0xTaoZ)
+- api: omit variadic kwargs from auto labels (#1983) (@0xTaoZ)
+- api: document BaseStateCallback, fix reported doc typos (#1985) (@maisim)
+- api: unmask a HiddenValue wrapped in another one (#1987) (@maisim)
+- api: give check_preconditions the fact's own arguments (#1988) (@maisim)
+- api: skip connectors whose module cannot be imported (#1974) (@maisim)
+- api: tolerate missing connector kwargs in fact execution (#1995) (@wowi42)
+- api: mark the hosts that fail when running with no_wait (#2016) (@maisim)
+- api: honour fail percent between _serial hosts and _parallel batches (#2021) (@1sakshm)
+
+Operations/facts:
+
+- facts.sysvinit: allow underscores in service names (#1923) (@NoiceHax)
+- operations.dnf: install pinned package versions (#1913) (@0xTaoZ)
+- operations.iptables,facts.iptables: extras comparison losing duplicate flags and quoted values (#1712) (@JustScreaMy)
+- operations.pnpm, facts.pnpm: pnpm facts and operations with support of package manager and build tool (#1928) (@yagarea)
+- operations.server: mention shell executable (#1941) (@0xTaoZ)
+- facts.podman: add more basic facts (#1900) (@lsg551)
+- facts.files: read checksum targets via stdin to fix backslash escaping (#1911) (#1912) (@wowi42)
+- facts.server: preserve full executable names and args on macOS (#1953) (@ynaamane)
+- operations.files: Ensure file ops don't fail if source missing in prepare phase (#1915) (@aktiur)
+- operations.apt: add wait_for_lock argument to apt operations (#1937) (@wowi42)
+- operations.git.repo: pass depth argument to fetch and pull (#1934) (@evilham)
+- operations.bsdinit: enable OpenBSD services with rcctl (#1916) (@0xTaoZ)
+- operations.ssh: add keyscan option to command (#1960) (@StasShk)
+- operations.git: support ssh://, raise explicit error on bad proto/keyscan combination (#1785) (@maisim)
+- operations.ssh: make keyscan checks port-aware (#1969)
+- operations.files: make files.link idempotent for existing hard links (#1962) (@ethanstoner)
+- operations.files: warn rsync deletes extra files (#1979) (@0xTaoZ)
+- operations.git: allow chowned repo pulls (#1982) (@0xTaoZ)
+- facts.brew: handle third-party tap packages idempotently (#1280) (#1990) (@Macejdo)
+- facts.flatpak: Optimize FlatpakPackage.process (#1993) (@antoinenicls)
+- operations.files: handle missing directory destinations in put (#1966) (@StasShk)
+- operations.files: don't fail files.block on an unneeded chown (#1973) (@ynaamane)
+- operations.bsdinit: Use the service command to enable/disable services on FreeBSD (#2012) (@abergeron)
+- operations.flatpak: Correct examples and touch-up remote text (#2022) (@jbjorkang)
+- operations.xbps: update xbps itself before installing packages (#2018) (@1sakshm)
+- operations.apt: add apt.hold operation and AptHeldPackages fact (#2017) (@1sakshm)
+- operations.server: add password_lock option to server.user (#2014) (@1sakshm)
+- operations.crontab: match existing commands literally in sed (#2030) (@SparkDrago05)
+- operations.flatpak: Add 'user' installation option to flatpak install operation (#1968) (@isFakeAccount)
+- operations: match documented argument names to signatures (#2033) (@mmporong)
+- operations.crontab: don't escape ^ and $ in the matched command (#2040) (@SparkDrago05)
+- operations.files: don't show a text diff for a binary file in put (#2043) (@SparkDrago05)
+- operations.iptables: quote user input in iptables commands (#1810) (@wowi42)
+
+Connectors:
+
+- connectors.ssh: skip unparsable known_hosts lines instead of dropping the file (#1926) (@NoiceHax)
+- connectors.docker: strip sha256 prefix instead of slicing image ID (#1925) (@NoiceHax)
+- connectors.ssh: treat ProxyJump none as no jump host (#1445) (#1922) (@NoiceHax)
+- connectors.ssh: prompt for encrypted ssh_config IdentityFile passphrase (#1917) (#1921) (@NoiceHax)
+- connectors.ssh: don't truncate local file when download fails (#1440) (#1924) (@NoiceHax)
+- connectors.ssh: retry NFSv4 ACL handover (#1955) (@0xTaoZ)
+- connectors.docker: add docker_user connector data option (#1938) (@wowi42)
+- connectors.ssh: trust known_hosts certificate authorities (#1945) (@0xTaoZ)
+- connectors.ssh: support sudo passwords with rsync (#1950) (@0xTaoZ)
+- connectors.util: prompt for sudo password up front with --use-sudo-password (#1961) (@anandghegde)
+- connectors.ssh: preserve nested ProxyJump sockets (#1980) (@0xTaoZ)
+- connectors.ssh: require paramiko>=3.2 (#1992) (@wolfgang-aura)
+- connectors.ssh: match host CAs on custom ports (#1971) (@0xTaoZ)
+- connectors: add _sudo_set_home argument to control sudo -H (#1998) (@1sakshm)
+- connectors: skip futile re-run after sudo password prompt (#2013) (@wowi42)
+- connectors: default optional args in read_output_buffers (#2001) (@wowi42)
+- connectors.ssh: unflake SFTP client mock assertions (#2003) (@wowi42)
+
+CLI:
+
+- cli: migrate argument parsing from Click to Cyclopts (#1901) (@noirbizarre)
+- cli: parse literal list arguments (#1892) (@0xTaoZ)
+- cli: size result table columns by terminal cell width (#1977) (@xqliu)
+- cli: allow make_inventory without CLI context state (#2011) (@wowi42)
+- cli: Rich-based output, prints and debug-inventory (#1902) (@noirbizarre)
+
+Docs/meta:
+
+- docs: add debugging guide (#1919) (@Himanshuagrawal4)
+- docs: fix links to connector and fact guides (#1918) (@Himanshuagrawal4)
+- docs: add mode example to files.directory operation (#1933) (@evilham)
+- docs: fix links to connectors, operations, and facts indexes (#1956) (@castanearie)
+- chore: allow paramiko 5.0.0 to avoid CVE-2026-44405 (#1743) (@dpinol)
+- docs: fix connectors index link (#1958) (@0xTaoZ)
+- docs: correct claims that fact results are cached (#2000) (@1sakshm)
+- docs: add Simplified Chinese translation of README (#2027) (@WanderLandWalker)
+- ci: remove retired macOS 14 runners (#2051) (@wowi42)
+- docs: add deploy testing guide (#2052) (@wowi42)
+
+Other:
+
+- fix: add target, slice and device substates to systemd status check (#1914) (@kevinschweikert)
+- fix: parse packages with a brew "version" correctly. (#1601) (@morrison12)
+- feat: Allow `fetch_tags="force"` in `git.repo` (#1766) (@inducer)
+- feat: add files.rename operation (#1932) (@wowi42)
+- refactor: make AI skills harness generic
+- fix: handle long inline keys in server.user_authorized_keys (#1908) (@wowi42)
+- fix: explicitly re-export context objects from the pyinfra package (#2042) (@sarankumar1325)
+- feat: add supervisorctl operations and facts (#1822) (@wowi42)
+
 # v3.10.0
 
 Another bumper update with lots of security fixes in user input quoting and many other improvements. Thank you all new and returning contributors (there are many of you!).

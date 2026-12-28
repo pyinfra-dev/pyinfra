@@ -171,8 +171,11 @@ def container(
 
     do_remove = recreating or removing
     do_create = (present and not existent_container) or recreating
-    do_start = start and (recreating or not is_running)
+    do_start = present and start and (recreating or not is_running)
     do_stop = not start and not removing and is_running
+
+    if not existent_container and not present:
+        host.noop(f"Container '{container}' is not present.")
 
     if do_remove:
         yield handle_docker(
@@ -488,6 +491,7 @@ def network(
     ingress: bool = False,
     attachable: bool = False,
     present: bool = True,
+    internal: bool = False,
 ):
     """
     Manage docker networks
@@ -506,6 +510,9 @@ def network(
     + ingress: Create swarm routing-mesh network
     + attachable: Enable manual container attachment
     + present: whether the Docker network should exist
+    + internal: restrict external connectivity for the network
+
+    Existing networks are not reconfigured when their options differ.
 
     **Examples:**
 
@@ -541,6 +548,7 @@ def network(
             labels=labels,
             ingress=ingress,
             attachable=attachable,
+            internal=internal,
             present=present,
         )
 
@@ -639,9 +647,16 @@ def plugin(
 
     if present:
         if existent_plugin:
-            plugin_options_different = (
-                plugin_options and existent_plugin["Settings"]["Env"] != plugin_options
-            )
+            existing_options: dict[str, str] = {}
+            if plugin_options:
+                existing_options_raw = existent_plugin.get("Settings", {}).get("Env", {})
+                if isinstance(existing_options_raw, list):
+                    existing_options = dict(
+                        option.split("=", 1) for option in existing_options_raw if "=" in option
+                    )
+                else:
+                    existing_options = existing_options_raw
+            plugin_options_different = plugin_options and existing_options != plugin_options
             if plugin_options_different:
                 # Update options on existing plugin
                 if existent_plugin["Enabled"]:
@@ -655,7 +670,7 @@ def plugin(
                     command="set",
                     plugin=plugin_name,
                     enabled=enabled,
-                    existent_options=existent_plugin["Settings"]["Env"],
+                    existent_options=existing_options,
                     required_options=plugin_options,
                 )
                 if enabled:

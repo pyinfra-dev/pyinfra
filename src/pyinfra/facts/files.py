@@ -12,11 +12,10 @@ from __future__ import annotations
 
 import re
 import stat
-from datetime import datetime, timezone
-from typing import TYPE_CHECKING
+from datetime import datetime, UTC
+from typing import TYPE_CHECKING, Literal, NotRequired
 
-from typing_extensions import NotRequired, TypedDict, override
-from typing import Literal
+from typing_extensions import TypedDict, override
 
 from pyinfra.api import StringCommand
 from pyinfra.api.command import QuoteString, make_formatted_string_command
@@ -30,7 +29,8 @@ LINUX_STAT_COMMAND = (
 BSD_STAT_COMMAND = (
     "stat -f 'user=%Su group=%Sg mode=%Sp atime=%a mtime=%m ctime=%c size=%z uid=%u gid=%g %N%SY'"
 )
-LS_COMMAND = "ls -ld"
+# Match the UTC timestamps returned by both stat commands.
+LS_COMMAND = "TZ=UTC0 ls -ld"
 LS_ID_COMMAND = "ls -ldn"
 
 STAT_REGEX = (
@@ -108,7 +108,7 @@ def _parse_mode(mode: str) -> int:
 def _parse_datetime(value: str) -> datetime | None:
     value = try_int(value)
     if isinstance(value, int):
-        return datetime.fromtimestamp(value, timezone.utc).replace(tzinfo=None)
+        return datetime.fromtimestamp(value, UTC).replace(tzinfo=None)
     return None
 
 
@@ -262,10 +262,10 @@ class File(FactBase[FileDict | Literal[False] | None]):
         return make_formatted_string_command(
             (
                 # only stat if the path exists (file or symlink)
-                "! (test -e {0} || test -L {0} ) || "
-                "( {linux_stat_command} {0} 2> /dev/null || "
+                "! {{ test -e {0} || test -L {0}; }} || "
+                "{{ {linux_stat_command} {0} 2> /dev/null || "
                 "{bsd_stat_command} {0} || "
-                "( {ls_command} {0} && {ls_id_command} {0} ) )"
+                "{{ {ls_command} {0} && {ls_id_command} {0}; }}; }}"
             ),
             path,
             linux_stat_command=LINUX_STAT_COMMAND,
@@ -461,7 +461,7 @@ class HashFileFactBase(FactBaseOptionalStr):
 class Sha1File(HashFileFactBase, digits=40, cmds=["sha1sum", "shasum", "sha1"]):
     """
     Returns a SHA1 hash of a file. Works with both sha1sum and sha1. Returns
-    ``None`` if the file doest not exist.
+    ``None`` if the file does not exist.
     """
 
 
@@ -594,7 +594,7 @@ class FindFilesBase(FactBase):
 
             if size is not None:
                 command.append("-size")
-                command.append(f"{size}c")
+                command.append(f"{parse_size(size)}c")
 
         if maxdepth is not None and "-maxdepth" not in args:
             command.append("-maxdepth")
@@ -715,9 +715,16 @@ class Block(FactBase):
             QuoteString(f"{MISSING}{path}"),
         )
 
+        # markers are passed as arguments and matched literally (not as regexes) so that
+        # characters like ``/`` or ``'`` in them can't break the awk program
         cmd = StringCommand(
-            f"awk '/{end}/{{ f=0}} f; /{start}/{{ f=1}} ' ",
+            'awk \'BEGIN {s=ARGV[2]; e=ARGV[3]; ARGV[2]=ARGV[3]=""} '
+            "index($0, e) {f=0} f; index($0, s) {f=1}' ",
             QuoteString(path),
+            " ",
+            QuoteString(start),
+            " ",
+            QuoteString(end),
             " || ",
             backstop,
             _separator="",
@@ -733,7 +740,7 @@ class Block(FactBase):
         return output
 
 
-class FileContents(FactBase):
+class FileContents(FactBase[list[str] | None]):
     """
     Returns the contents of a file as a list of lines, or ``None`` if the file does not exist.
     """
@@ -748,7 +755,7 @@ class FileContents(FactBase):
         )
 
     @override
-    def process(self, output):
+    def process(self, output) -> list[str] | None:
         # If output is the missing flag, the file doesn't exist
         if output and output[0] == self.missing_flag:
             return None

@@ -159,7 +159,7 @@ These variables can then be used in operations:
 from pyinfra import host
 
 git.repo(
-    src="git@github.com:Fizzadar/pyinfra.git",
+    src="git@github.com:pyinfra-dev/pyinfra.git",
     dest=host.data.app_dir,
     user=host.data.app_user,
 )

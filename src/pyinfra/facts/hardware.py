@@ -3,9 +3,9 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Sequence
-from typing import Literal, cast
+from typing import Literal, NotRequired, cast
 
-from typing_extensions import NotRequired, TypedDict, override
+from typing_extensions import TypedDict, override
 
 from pyinfra import logger
 from pyinfra.api import FactBase, ShortFactBase
@@ -278,6 +278,7 @@ class NetworkDevices(FactBase[NtwkDevMapType]):
     ``ipv6_addresses`` facts for easier-to-use shortcuts to get device addresses.
 
     .. code:: python
+
         {
         "enp1s0": {
             "ether": "12:34:56:78:9A:BC",

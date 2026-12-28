@@ -1,0 +1,15 @@
+args:
+  - http://myfile
+kwargs:
+  dest: /home/myfile
+  cache_time: 3600
+facts:
+  server.Date: datetime:2015-01-01T00:00:00-05:00
+  files.File:
+    path=/home/myfile:
+      mtime: datetime:2015-01-01T03:00:00
+  server.Which:
+    command=curl: "yes"
+commands:
+  - curl -sSLf http://myfile -o _tempfile_
+  - mv _tempfile_ /home/myfile

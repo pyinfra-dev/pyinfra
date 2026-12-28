@@ -1,0 +1,25 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  branch: v1.0
+  fetch_tags: true
+facts:
+  git.GitConfig:
+    repo=/home/myrepo, system=False:
+      remote.origin.url:
+      - oldrepo
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git:
+      mode: 0
+  git.GitBranch:
+    repo=/home/myrepo: master
+  git.GitTag:
+    repo=/home/myrepo: []
+  git.GitRemoteBranchCommit:
+    branch=refs/heads/v1.0, remote=myrepo, repo=/home/myrepo: null
+commands:
+- cd /home/myrepo && git remote set-url origin myrepo
+- cd /home/myrepo && git fetch --tags
+- cd /home/myrepo && git checkout v1.0

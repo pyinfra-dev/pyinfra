@@ -138,12 +138,14 @@ class Uptime(FactBase[int]):
         self._kernel = host.get_fact(Kernel)
         if self._kernel in ("Darwin", "FreeBSD"):
             return "date +%s; sysctl -n kern.boottime | awk '{print $4}' | tr -d ','"
+        if self._kernel == "OpenBSD":
+            return "date +%s; sysctl -n kern.boottime"
 
         return "cut -d. -f1 /proc/uptime"
 
     @override
     def process(self, output: list[str]) -> int:
-        if self._kernel in ("Darwin", "FreeBSD"):
+        if self._kernel in ("Darwin", "FreeBSD", "OpenBSD"):
             return int(output[0]) - int(output[1])
 
         return int(output[0])
@@ -784,7 +786,9 @@ class Groups(FactBase[list[str]]):
     """
 
     @override
-    def command(self):
+    def command(self) -> str:
+        if host.get_fact(Which, "getent"):
+            return "getent group"
         return "cat /etc/group"
 
     default = list
@@ -815,7 +819,7 @@ class Users(FactBase):
             "user_name": {
                 "comment": "Full Name",
                 "home": "/home/user_name",
-                "shell": "/bin/bash,
+                "shell": "/bin/bash",
                 "group": "main_user_group",
                 "groups": [
                     "other",
@@ -830,14 +834,32 @@ class Users(FactBase):
     """
 
     @override
-    def command(self):
-        return """
+    def command(self) -> str:
+        kernel = host.get_fact(Kernel) or ""
+        has_getent = bool(host.get_fact(Which, "getent"))
 
-        for i in `cat /etc/passwd | cut -d: -f1`; do
-            ENTRY=`grep ^$i: /etc/passwd`;
-            LASTLOG=`(((lastlog -u $i || lastlogin $i) 2> /dev/null) | grep ^$i | tr -s ' ')`;
-            PASSWORD=`(grep ^$i: /etc/shadow || grep ^$i: /etc/master.passwd) 2> /dev/null | cut -d: -f2`;
-            echo "$ENTRY|`id -gn $i`|`id -Gn $i`|$LASTLOG|$PASSWORD";
+        if has_getent:
+            user_details_cmd = "getent passwd"
+        else:
+            user_details_cmd = "cat /etc/passwd"
+
+        if "BSD" in kernel:
+            user_password_cmd = (
+                'USER="$i" awk -F: \'$1 == ENVIRON["USER"] {print}\' /etc/master.passwd'
+            )
+        elif has_getent:
+            user_password_cmd = 'getent shadow "$i"'
+        else:
+            user_password_cmd = 'USER="$i" awk -F: \'$1 == ENVIRON["USER"] {print}\' /etc/shadow'
+
+        return f"""
+
+        {user_details_cmd} | while IFS= read -r ENTRY; do
+            [ -n "$ENTRY" ] || continue
+            i=${{ENTRY%%:*}}
+            LASTLOG=$( ((lastlog -u "$i" || lastlogin "$i") 2> /dev/null) | USER="$i" awk '$1 == ENVIRON["USER"] {{print}}' | tr -s ' ')
+            PASSWORD=$({user_password_cmd} 2> /dev/null | cut -d: -f2)
+            echo "$ENTRY|$(id -gn "$i")|$(id -Gn "$i")|$LASTLOG|$PASSWORD"
         done
     """.strip()  # noqa
 

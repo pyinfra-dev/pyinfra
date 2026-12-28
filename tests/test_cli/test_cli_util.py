@@ -1,6 +1,8 @@
 import os
 import sys
-from datetime import datetime, timezone
+from dataclasses import dataclass
+from datetime import datetime, UTC
+from enum import Enum
 from io import StringIO
 from unittest import TestCase
 
@@ -17,7 +19,7 @@ class TestCliUtil(TestCase):
         assert json_encode(get_func_and_args) == "Function: get_func_and_args"
 
     def test_json_encode_datetime(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert json_encode(now) == now.isoformat()
 
     def test_json_encode_file(self):
@@ -26,6 +28,60 @@ class TestCliUtil(TestCase):
 
     def test_json_encode_set(self):
         assert json_encode({1, 2, 3}) == [1, 2, 3]
+
+    def test_json_encode_enum(self):
+        class Color(Enum):
+            RED = "red"
+
+        assert json_encode(Color.RED) == "red"
+
+    def test_json_encode_dataclass(self):
+        @dataclass
+        class Point:
+            x: int
+            y: int
+
+        assert json_encode(Point(1, 2)) == {"x": 1, "y": 2}
+
+    def test_json_encode_dataclass_prefers_to_json(self):
+        @dataclass
+        class WithCustomJson:
+            value: int
+
+            def to_json(self):
+                return {"custom": self.value}
+
+        assert json_encode(WithCustomJson(1)) == {"custom": 1}
+
+    def test_json_encode_class(self):
+        class Plain:
+            pass
+
+        assert json_encode(Plain) == "Class: Plain"
+
+    def test_json_encode_class_prefers_to_json(self):
+        class WithClassJson:
+            @classmethod
+            def to_json(cls):
+                return {"custom": cls.__name__}
+
+        assert json_encode(WithClassJson) == {"custom": "WithClassJson"}
+
+    def test_json_encode_class_with_instance_to_json(self):
+        # to_json needs an instance here, so it can't be called on the class
+        class WithInstanceJson:
+            def to_json(self):
+                return {"custom": 1}
+
+        assert json_encode(WithInstanceJson) == "Class: WithInstanceJson"
+        assert json_encode(WithInstanceJson()) == {"custom": 1}
+
+    def test_json_encode_unknown_object_uses_repr(self):
+        class Opaque:
+            def __repr__(self):
+                return "<Opaque>"
+
+        assert json_encode(Opaque()) == "<Opaque>"
 
     def test_setup_no_module(self):
         with self.assertRaises(CliError) as context:
@@ -121,3 +177,11 @@ def test_try_import_module_attribute_preserves_windows_path_in_error():
 
     with pytest.raises(CliError, match=r"^No such module: D:\\non_existing_script\.py$"):
         try_import_module_attribute(r"D:\non_existing_script.py")
+
+
+def test_try_import_module_attribute_ignores_invalid_module_paths(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr("pyinfra_cli.util.find_spec", calls.append)
+    for path in ("../dir/inv.py", ".hidden", "foo..bar", "dir/inv.py", r"dir\inv.py"):
+        assert try_import_module_attribute(path, raise_for_none=False) is None
+    assert calls == []

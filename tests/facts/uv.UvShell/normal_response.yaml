@@ -1,0 +1,4 @@
+command: 'printf ''%s\n'' "${SHELL##*/}"'
+output: |
+  bash
+fact: bash

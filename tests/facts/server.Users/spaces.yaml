@@ -1,0 +1,27 @@
+command: |-
+  getent passwd | while IFS= read -r ENTRY; do
+              [ -n "$ENTRY" ] || continue
+              i=${ENTRY%%:*}
+              LASTLOG=$( ((lastlog -u "$i" || lastlogin "$i") 2> /dev/null) | USER="$i" awk '$1 == ENVIRON["USER"] {print}' | tr -s ' ')
+              PASSWORD=$(getent shadow "$i" 2> /dev/null | cut -d: -f2)
+              echo "$ENTRY|$(id -gn "$i")|$(id -Gn "$i")|$LASTLOG|$PASSWORD"
+          done
+facts:
+  server.Kernel: Linux
+  server.Which:
+    command=getent: /usr/bin/getent
+output:
+  - "Jane Smith:x:1005:100:Jane Smith:/home/Jane Smith:/bin/bash|users|users wheel|Jane Smith pts/0 Sat Jun 5 12:03:23 -0600 2021|$janepw$"
+fact:
+  Jane Smith:
+    home: /home/Jane Smith
+    comment: Jane Smith
+    shell: /bin/bash
+    group: users
+    groups:
+      - wheel
+    uid: 1005
+    gid: 100
+    lastlog: Sat Jun 5 12:03:23 -0600 2021
+    login_time: "2021-06-05T12:03:23-06:00"
+    password: $janepw$

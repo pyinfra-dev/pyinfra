@@ -1,6 +1,6 @@
 {
     "arg": "~/.bashrc",
-    "command": "! (test -e ~/.bashrc || test -L ~/.bashrc ) || ( stat -c 'user=%U group=%G mode=%A atime=%X mtime=%Y ctime=%Z size=%s uid=%u gid=%g %N' ~/.bashrc 2> /dev/null || stat -f 'user=%Su group=%Sg mode=%Sp atime=%a mtime=%m ctime=%c size=%z uid=%u gid=%g %N%SY' ~/.bashrc || ( ls -ld ~/.bashrc && ls -ldn ~/.bashrc ) )",
+    "command": "! { test -e ~/.bashrc || test -L ~/.bashrc; } || { stat -c 'user=%U group=%G mode=%A atime=%X mtime=%Y ctime=%Z size=%s uid=%u gid=%g %N' ~/.bashrc 2> /dev/null || stat -f 'user=%Su group=%Sg mode=%Sp atime=%a mtime=%m ctime=%c size=%z uid=%u gid=%g %N%SY' ~/.bashrc || { TZ=UTC0 ls -ld ~/.bashrc && ls -ldn ~/.bashrc; }; }",
     "output": [
         "user=pyinfra group=pyinfra mode=-rw-r--r-- atime=1723483091 mtime=1722760187 ctime=1722760187 size=4310 uid=1000 gid=1000 '/home/pyinfra/.bashrc'"
     ],

@@ -1,0 +1,9 @@
+arg:
+  repo: "/srv/my repo; $(touch /tmp/pwned)"
+  remote: "origin; $(touch /tmp/pwned)"
+  branch: "main; $(touch /tmp/pwned)"
+command: "! test -d '/srv/my repo; $(touch /tmp/pwned)' || (cd '/srv/my repo; $(touch /tmp/pwned)' && git ls-remote 'origin; $(touch /tmp/pwned)' 'main; $(touch /tmp/pwned)' 2>/dev/null | head -n1)"
+requires_command: git
+output:
+  - "1a2b3c4d5e6f7890abcdef1234567890abcdef12\trefs/heads/main"
+fact: 1a2b3c4d5e6f7890abcdef1234567890abcdef12

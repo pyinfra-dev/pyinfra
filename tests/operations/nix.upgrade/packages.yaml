@@ -1,0 +1,5 @@
+kwargs:
+  packages: [hello, git]
+  profile: /nix/var/nix/profiles/my profile
+commands:
+  - "nix --extra-experimental-features 'nix-command flakes' profile upgrade --profile '/nix/var/nix/profiles/my profile' hello git"

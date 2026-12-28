@@ -1,0 +1,18 @@
+arg:
+  repo: /srv/repo
+command: "! test -d /srv/repo || (cd /srv/repo && git config --local -l)"
+requires_command: git
+output: |
+  core.repositoryformatversion=0
+  core.bare=false
+  commit.gpgsign
+  fetch.prune
+fact:
+  core.repositoryformatversion:
+    - "0"
+  core.bare:
+    - "false"
+  commit.gpgsign:
+    - "true"
+  fetch.prune:
+    - "true"

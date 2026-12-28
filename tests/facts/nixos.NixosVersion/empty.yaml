@@ -1,0 +1,4 @@
+command: nixos-version --json
+requires_command: nixos-version
+output: []
+fact: null

@@ -14,7 +14,6 @@ import inspect
 import re
 from inspect import getcallargs
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
-from collections.abc import Callable
 
 import gevent
 from paramiko import SSHException
@@ -51,7 +50,7 @@ SU_REGEXES = (
 )
 
 
-T = TypeVar("T")
+T = TypeVar("T", covariant=True)
 
 
 class FactBase(Generic[T]):
@@ -61,7 +60,16 @@ class FactBase(Generic[T]):
 
     shell_executable: str | None = None
 
-    command: Callable[..., str | StringCommand]
+    def command(self, *args, **kwargs) -> str | StringCommand:
+        """Return the shell command that collects this fact.
+
+        Implementations declare the fact's own parameters, eg ``(self, path: str) -> str``.
+        """
+        raise NotImplementedError
+
+    is_deprecated = False
+
+    deprecated_for: str | None = None
 
     def requires_command(self, *args, **kwargs) -> str | None:
         """Return the binary name that must exist on the remote host for this fact to run.
@@ -127,6 +135,8 @@ class FactBase(Generic[T]):
 class ShortFactBase(Generic[T]):
     name: str
     fact: type[FactBase]
+    is_deprecated = False
+    deprecated_for: str | None = None
 
     @override
     def __init_subclass__(cls) -> None:
@@ -136,6 +146,9 @@ class ShortFactBase(Generic[T]):
 
     def process_data(self, data):
         return data
+
+
+_already_logged_as_deprecated: set[type[FactBase] | type[ShortFactBase]] = set()
 
 
 def get_short_facts(state: State, host: Host, short_fact, **kwargs):
@@ -186,7 +199,12 @@ def get_facts(state, *args, **kwargs):
 
     results = {}
 
-    with progress_spinner(greenlet_to_host.values()) as progress:
+    fact_cls = args[0] if args else None
+    fact_name = getattr(fact_cls, "name", None) or getattr(fact_cls, "__name__", "facts")
+
+    with progress_spinner(
+        greenlet_to_host.values(), prefix_message=f"Gathering {fact_name}"
+    ) as progress:
         for greenlet in gevent.iwait(greenlet_to_host.keys()):
             host = greenlet_to_host[greenlet]
             results[host] = greenlet.get()
@@ -204,6 +222,13 @@ def get_fact(
     ensure_hosts: Any | None = None,
     apply_failed_hosts: bool = True,
 ) -> Any:
+    if cls.is_deprecated and cls not in _already_logged_as_deprecated:
+        _already_logged_as_deprecated.add(cls)
+        msg = f"The {cls.__name__} fact is deprecated"
+        if cls.deprecated_for is not None:
+            msg = f"{msg}, please use: {cls.deprecated_for}"
+        logger.warning(msg)
+
     if issubclass(cls, ShortFactBase):
         return get_short_facts(
             state,

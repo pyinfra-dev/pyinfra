@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 
 from typing_extensions import override
 
@@ -14,18 +15,26 @@ class GitFactBase(FactBase):
 
 
 class GitBranch(GitFactBase):
-    @override
-    def command(self, repo) -> str:
-        return f"! test -d {repo} || (cd {repo} && git describe --all)"
+    """
+    Returns the checked out branch, or ``None`` on a detached ``HEAD``.
+    """
 
     @override
-    def process(self, output):
-        return re.sub(r"(heads|tags)/", r"", "\n".join(output))
+    def command(self, repo: str) -> str:
+        repo = shlex.quote(repo)
+        return f"! test -d {repo} || (cd {repo} && git symbolic-ref -q HEAD || true)"
+
+    @override
+    def process(self, output: list[str]) -> str | None:
+        if not output:
+            return None
+        return "\n".join(output).removeprefix("refs/heads/")
 
 
 class GitTag(GitFactBase):
     @override
-    def command(self, repo) -> str:
+    def command(self, repo: str) -> str:
+        repo = shlex.quote(repo)
         return f"! test -d {repo} || (cd {repo} && git tag)"
 
     @override
@@ -42,14 +51,19 @@ class GitConfig(GitFactBase):
             level = "--system" if system else "--global"
             return f"git config {level} -l || true"
 
+        repo = shlex.quote(repo)
         return f"! test -d {repo} || (cd {repo} && git config --local -l)"
 
     @override
-    def process(self, output):
+    def process(self, output: list[str]) -> dict[str, list[str]]:
         items: dict[str, list[str]] = {}
 
         for line in output:
-            key, value = line.split("=", 1)
+            if "=" in line:
+                key, value = line.split("=", 1)
+            else:
+                # A valueless key is git shorthand for implicit boolean true
+                key, value = line, "true"
             items.setdefault(key, []).append(value)
 
         return items
@@ -57,7 +71,8 @@ class GitConfig(GitFactBase):
 
 class GitTrackingBranch(GitFactBase):
     @override
-    def command(self, repo) -> str:
+    def command(self, repo: str) -> str:
+        repo = shlex.quote(repo)
         return rf"! test -d {repo} || (cd {repo} && git status --branch --porcelain)"
 
     @override
@@ -83,6 +98,8 @@ class GitLocalCommit(GitFactBase):
 
     @override
     def command(self, repo: str, ref: str = "HEAD") -> str:
+        repo = shlex.quote(repo)
+        ref = shlex.quote(ref)
         return f"! test -d {repo} || (cd {repo} && git rev-parse {ref} 2>/dev/null) || true"
 
     @override
@@ -102,7 +119,9 @@ class GitRemoteBranchCommit(GitFactBase):
 
     @override
     def command(self, repo: str, remote: str = "origin", branch: str | None = None) -> str:
-        ref = branch if branch else "HEAD"
+        repo = shlex.quote(repo)
+        remote = shlex.quote(remote)
+        ref = shlex.quote(branch if branch else "HEAD")
         return f"! test -d {repo} || (cd {repo} && git ls-remote {remote} {ref} 2>/dev/null | head -n1)"
 
     @override

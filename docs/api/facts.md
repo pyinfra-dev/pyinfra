@@ -1,6 +1,6 @@
 # Writing Facts
 
-[Facts](../facts) are written as Python classes. They provide a ``command`` (as either a string or method)
+[Facts](../facts.md) are written as Python classes. They provide a ``command`` (as either a string or method)
 and a ``process`` function. The command is executed on the target host and the output
 passed (as a ``list`` of lines) to the ``process`` handler to generate fact data. Facts can output anything, normally a ``list`` or ``dict``.
 

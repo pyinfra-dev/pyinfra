@@ -1,0 +1,9 @@
+args:
+  - nixpkgs
+kwargs:
+  present: false
+facts:
+  nix.NixChannels:
+    nixpkgs: https://nixos.org/channels/nixpkgs-unstable
+commands:
+  - nix-channel --remove nixpkgs
