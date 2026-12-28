@@ -18,6 +18,7 @@ from typing_extensions import ParamSpec, override
 
 import pyinfra
 from pyinfra import context, logger
+from pyinfra.connectors.util import buffer_stdin_for_retry
 from pyinfra.context import ctx_host, ctx_state
 
 from .arguments import EXECUTION_KWARG_KEYS, AllArguments, pop_global_arguments
@@ -226,6 +227,11 @@ def add_op(state: State, op_func, *args, **kwargs):
     hosts = kwargs.pop("host", state.inventory.get_active_hosts())
     if isinstance(hosts, Host):
         hosts = [hosts]
+
+    # A one-shot iterator is consumed by the first host, so materialize it once
+    # before distributing the operation to every host.
+    if "_stdin" in kwargs:
+        kwargs["_stdin"] = buffer_stdin_for_retry(kwargs["_stdin"])
 
     with ctx_state.use(state):
         results = {}

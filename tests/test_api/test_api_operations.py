@@ -1648,6 +1648,32 @@ class TestOperationRetry(PatchSSHTestCase):
         # not an exhausted iterator.
         assert attempts == [["header", "payload"], ["header", "payload"]]
 
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_generator_stdin_buffered_once_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        add_op(
+            state,
+            server.shell,
+            "cat > /dest",
+            _stdin=(line for line in ["header", "payload"]),
+        )
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(list(kwargs["_stdin"]))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        # Both hosts must receive the same lines from the shared generator.
+        assert attempts == [["header", "payload"], ["header", "payload"]]
+
     def test_sudo_retry_resends_a_generator_stdin(self):
         inventory = make_inventory(hosts=("@local",))
         state = State(inventory, Config())
