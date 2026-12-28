@@ -77,6 +77,7 @@ from .util.files import (
     apply_symbolic_mode,
     ensure_mode_int,
     generate_diff,
+    get_backup_extension,
     get_timestamp,
     sed_delete,
     sed_replace,
@@ -323,7 +324,7 @@ def line(
     present=True,
     replace: str | None = None,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     escape_regex_characters=False,
     ensure_newline=False,
@@ -467,8 +468,9 @@ def line(
             QuoteString(path),
         )
 
-    if backup:
-        backup_filename = f"{path}.{get_timestamp()}"
+    backup_extension = get_backup_extension(backup)
+    if backup_extension:
+        backup_filename = f"{path}.{backup_extension}"
         echo_command = StringCommand(
             make_formatted_string_command(
                 "cp {0} {1} && ",
@@ -483,7 +485,7 @@ def line(
         match_line,
         replace,
         flags=flags,
-        backup=backup,
+        backup=backup_extension or False,
         interpolate_variables=interpolate_variables,
         extended_regex=extended_regex,
     )
@@ -523,7 +525,7 @@ def line(
             match_line,
             "",
             flags=flags,
-            backup=backup,
+            backup=backup_extension or False,
             interpolate_variables=interpolate_variables,
             extended_regex=extended_regex,
         )
@@ -547,7 +549,7 @@ def replace(
     text: str | None = None,
     replace: str | None = None,
     flags: list[str] | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     interpolate_variables=False,
     extended_regex=False,
     match=None,  # deprecated
@@ -612,6 +614,8 @@ def replace(
     if replace is None:
         raise TypeError("Missing argument `replace` required in `files.replace` operation")
 
+    backup_extension = get_backup_extension(backup)
+
     existing_lines = host.get_fact(
         FindInFile,
         path=path,
@@ -628,7 +632,7 @@ def replace(
             text,
             replace,
             flags=flags,
-            backup=backup,
+            backup=backup_extension or False,
             interpolate_variables=interpolate_variables,
             extended_regex=extended_regex,
         )
@@ -2083,7 +2087,7 @@ def block(
     content: str | list[str] | None = None,
     present=True,
     line: str | None = None,
-    backup=False,
+    backup: bool | str | None = False,
     escape_regex_characters=False,
     try_prevent_shell_expansion=False,
     before=False,
@@ -2238,11 +2242,12 @@ def block(
     )
     real_out = StringCommand(' && mv "$OUT"', q_path, *meta_restore)
 
-    if backup and (current is not None):  # can't back up something that doesn't exist
+    backup_extension = get_backup_extension(backup)
+    if backup_extension and (current is not None):  # can't back up something that doesn't exist
         out_prep = StringCommand(
             "cp",
             q_path,
-            QuoteString(f"{path}.{get_timestamp()}"),
+            QuoteString(f"{path}.{backup_extension}"),
             "&&",
             out_prep,
         )

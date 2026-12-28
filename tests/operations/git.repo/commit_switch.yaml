@@ -1,0 +1,23 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  branch: 1a2b3c4
+facts:
+  git.GitConfig:
+    repo=/home/myrepo, system=False:
+      remote.origin.url:
+      - myrepo
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git:
+      mode: 0
+  git.GitBranch:
+    repo=/home/myrepo: master
+  git.GitTag:
+    repo=/home/myrepo: []
+  git.GitRemoteBranchCommit:
+    branch=refs/heads/1a2b3c4, remote=origin, repo=/home/myrepo: null
+commands:
+- cd /home/myrepo && git fetch
+- cd /home/myrepo && git checkout 1a2b3c4

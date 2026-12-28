@@ -5,7 +5,12 @@
     },
     "facts": {
         "apk.ApkPackages": {
-            "curl": "1"
+            "curl": {
+                "name": "curl",
+                "installed_versions": ["8.5.0-r0"],
+                "available_version": null,
+                "status": "installed"
+            }
         }
     },
     "commands": [
