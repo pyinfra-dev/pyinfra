@@ -1,0 +1,7 @@
+args:
+  - build
+  - /opt/immich/server
+kwargs:
+  filter: ["@immich/sdk", "@immich/plugin-sdk", "@immich/plugin-core", "immich"]
+commands:
+  - cd /opt/immich/server && pnpm --filter @immich/sdk --filter @immich/plugin-sdk --filter @immich/plugin-core --filter immich run build

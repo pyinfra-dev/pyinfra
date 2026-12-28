@@ -1,0 +1,9 @@
+args:
+  - build
+  - /opt/app
+kwargs:
+  filter: ""
+exception:
+  name: OperationError
+  message: "`filter` selectors cannot be empty"
+commands: []

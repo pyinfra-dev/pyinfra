@@ -1,0 +1,9 @@
+args:
+  - build
+  - /opt/app
+kwargs:
+  filter: ["@app/core", "@app/web"]
+  args: ["--mode", "production"]
+  if_present: true
+commands:
+  - cd /opt/app && pnpm --filter @app/core --filter @app/web run --if-present build --mode production

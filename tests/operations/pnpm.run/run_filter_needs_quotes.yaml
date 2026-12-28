@@ -1,0 +1,8 @@
+args:
+  - "build; rm -rf /"
+  - "/app dir; rm -rf /"
+kwargs:
+  filter: ["core; reboot", "$(id) `id`", "it's"]
+  args: ["--out", "/tmp/dist dir; reboot"]
+commands:
+  - "cd '/app dir; rm -rf /' && pnpm --filter 'core; reboot' --filter '$(id) `id`' --filter 'it'\"'\"'s' run 'build; rm -rf /' --out '/tmp/dist dir; reboot'"
