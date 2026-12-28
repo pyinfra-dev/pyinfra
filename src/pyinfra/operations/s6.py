@@ -366,10 +366,11 @@ def set_copy(dest: str, repodir: str | None = None, source="current", force: boo
             )
         else:
             yield make_formatted_string_command(
-                f"s6-rc-set-copy{' -f' if force else ''} {{0}} {{1}}",
+                f"s6 set copy{' -f' if force else ''} {{0}} {{1}}",
                 QuoteString(source),
                 QuoteString(dest),
             )
+
     else:
         host.noop(f'the set "{dest}" exists and is identical to "{source}"')
 

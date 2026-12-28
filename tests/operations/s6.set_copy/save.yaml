@@ -9,4 +9,4 @@ facts:
       tipidee: "active"
     repodir=None, the_set=myset: null
 commands:
-  - s6-rc-set-copy current myset
+  - s6 set copy current myset
