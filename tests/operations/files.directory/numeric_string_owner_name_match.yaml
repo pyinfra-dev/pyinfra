@@ -1,0 +1,14 @@
+args:
+  - testdir
+kwargs:
+  user: "1000"
+  group: "1000"
+facts:
+  files.Directory:
+    path=testdir:
+      user: "1000"
+      group: "1000"
+      uid: 5
+      gid: 5
+commands: []
+noop_description: directory testdir already exists

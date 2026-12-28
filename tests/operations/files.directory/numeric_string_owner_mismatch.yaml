@@ -1,0 +1,14 @@
+args:
+  - testdir
+kwargs:
+  user: "1000"
+  group: "1000"
+facts:
+  files.Directory:
+    path=testdir:
+      user: UNKNOWN
+      group: UNKNOWN
+      uid: 1001
+      gid: 1001
+commands:
+  - chown 1000:1000 testdir

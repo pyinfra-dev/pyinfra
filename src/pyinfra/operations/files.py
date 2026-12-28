@@ -87,22 +87,24 @@ from .util.files import (
 )
 
 
+def _owner_differs(name: str, numeric_id: int | None, wanted: str | int) -> bool:
+    if isinstance(wanted, int):
+        return numeric_id != wanted
+    if name == wanted:
+        return False
+    # chown treats a string of digits as an ID when no such name exists
+    return not (wanted.isascii() and wanted.isdigit() and numeric_id == int(wanted))
+
+
 def _get_ownership_changes(
     info: FileDict,
     user: str | int | None,
     group: str | int | None,
 ) -> tuple[bool, bool]:
-    user_changed = (
-        info.get("uid") != user
-        if isinstance(user, int)
-        else user is not None and info["user"] != user
+    return (
+        user is not None and _owner_differs(info["user"], info.get("uid"), user),
+        group is not None and _owner_differs(info["group"], info.get("gid"), group),
     )
-    group_changed = (
-        info.get("gid") != group
-        if isinstance(group, int)
-        else group is not None and info["group"] != group
-    )
-    return user_changed, group_changed
 
 
 @operation()
