@@ -8,6 +8,7 @@ from pyinfra.api.exceptions import PyinfraError
 from pyinfra.api.facts import get_fact, get_facts
 from pyinfra.connectors.util import CommandOutput, OutputLine
 from pyinfra.context import ctx_host, ctx_state
+from pyinfra.facts.pacman import PacmanPackages
 from pyinfra.facts.server import Arch, Command
 
 from ..paramiko_util import PatchSSHTestCase
@@ -212,6 +213,45 @@ class TestFactsApi(PatchSSHTestCase):
             print_output=False,
             **_get_executor_defaults(state, anotherhost),
         )
+
+    def test_get_fact_pacman_packages_failures(self):
+        cases = {
+            "pacman -Su fails exit 1": (
+                False,
+                CommandOutput(
+                    [
+                        OutputLine("stdout", "asdf 1.0.0"),
+                        OutputLine("stdout", "__pyinfra_separator__"),
+                    ],
+                ),
+            ),
+            "pacman -Q exit 0 but no output": (
+                True,
+                CommandOutput(
+                    [
+                        OutputLine("stdout", "__pyinfra_separator__"),
+                    ],
+                ),
+            ),
+            "pacman -Q exit 1": (False, CommandOutput([])),
+        }
+
+        for label, return_value in cases.items():
+            with self.subTest(case=label):
+                inventory = make_inventory(hosts=("anotherhost",))
+                state = State(inventory, Config())
+
+                connect_all(state)
+
+                with patch(
+                    "pyinfra.connectors.ssh.SSHConnector.run_shell_command",
+                ) as fake_run_command:
+                    fake_run_command.return_value = return_value
+
+                    with self.assertRaises(PyinfraError) as context:
+                        get_facts(state, PacmanPackages)
+
+                assert context.exception.args[0] == "No hosts remaining!"
 
     def test_get_fact_error_ignore(self):
         inventory = make_inventory(hosts=("anotherhost",))
