@@ -1,8 +1,11 @@
+from unittest.mock import patch
+
 from pyinfra.api import Config, State, StringCommand
 from pyinfra.api.connect import connect_all, disconnect_all
 from pyinfra.api.deploy import add_deploy, deploy
 from pyinfra.api.operations import run_ops
 from pyinfra.api.state import StateStage
+from pyinfra.connectors.util import CommandOutput
 from pyinfra.operations import server
 
 from ..paramiko_util import PatchSSHTestCase
@@ -69,6 +72,58 @@ class TestDeploysApi(PatchSSHTestCase):
         assert state.results[somehost].error_ops == 0
         assert state.results[anotherhost].error_ops == 0
 
+        disconnect_all(state)
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_deploy_generator_stdin_buffered_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        @deploy()
+        def test_deploy():
+            server.shell("cat > /dest")
+
+        add_deploy(state, test_deploy, _stdin=(line for line in ["header", "payload"]))
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(list(kwargs["_stdin"]))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert sorted(attempts) == [["header", "payload"], ["header", "payload"]]
+        disconnect_all(state)
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_deploy_closure_generator_stdin_buffered_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        shared_stdin = (line for line in ["header", "payload"])
+
+        @deploy()
+        def test_deploy():
+            server.shell("cat > /dest", _stdin=shared_stdin)
+
+        add_deploy(state, test_deploy)
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(list(kwargs["_stdin"]))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert sorted(attempts) == [["header", "payload"], ["header", "payload"]]
         disconnect_all(state)
 
     def test_nested_deploy(self):

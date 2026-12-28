@@ -15,14 +15,20 @@ class GitFactBase(FactBase):
 
 
 class GitBranch(GitFactBase):
+    """
+    Returns the checked out branch, or ``None`` on a detached ``HEAD``.
+    """
+
     @override
     def command(self, repo: str) -> str:
         repo = shlex.quote(repo)
-        return f"! test -d {repo} || (cd {repo} && git describe --all)"
+        return f"! test -d {repo} || (cd {repo} && git symbolic-ref -q HEAD || true)"
 
     @override
-    def process(self, output):
-        return re.sub(r"(heads|tags)/", r"", "\n".join(output))
+    def process(self, output: list[str]) -> str | None:
+        if not output:
+            return None
+        return "\n".join(output).removeprefix("refs/heads/")
 
 
 class GitTag(GitFactBase):

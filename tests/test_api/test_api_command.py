@@ -150,3 +150,29 @@ class TestFunctionCommand(TestCase):
 
         cmd = FunctionCommand(some_function, (), {})
         assert repr(cmd) == "FunctionCommand(some_function, (), {})"
+
+    def test_function_command_execute_return_value_gated_by_allow_no_change(self):
+        from pyinfra.api import Config, State
+        from pyinfra.context import LocalContextObject
+        from ..util import make_inventory
+
+        inventory = make_inventory(hosts=("somehost",))
+        state = State(inventory, Config())
+        host = inventory.get_host("somehost")
+        local_host = LocalContextObject()
+
+        def return_false():
+            return False
+
+        default_cmd = FunctionCommand(return_false, (), {})
+        assert default_cmd.execute(state, host, {}) is None
+        assert default_cmd.execute(state, local_host, {}) is None
+
+        idempotent_cmd = FunctionCommand(return_false, (), {}, allow_no_change=True)
+        assert idempotent_cmd.execute(state, host, {}) is False
+        assert idempotent_cmd.execute(state, local_host, {}) is False
+
+        def state_host_return_false(state, host):
+            return False
+
+        assert FunctionCommand(state_host_return_false, (), {}).execute(state, host, {}) is False

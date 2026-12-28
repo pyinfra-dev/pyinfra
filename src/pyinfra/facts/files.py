@@ -12,11 +12,10 @@ from __future__ import annotations
 
 import re
 import stat
-from datetime import datetime, timezone
-from typing import TYPE_CHECKING
+from datetime import datetime, UTC
+from typing import TYPE_CHECKING, Literal, NotRequired
 
-from typing_extensions import NotRequired, TypedDict, override
-from typing import Literal
+from typing_extensions import TypedDict, override
 
 from pyinfra.api import StringCommand
 from pyinfra.api.command import QuoteString, make_formatted_string_command
@@ -104,7 +103,7 @@ def _parse_mode(mode: str) -> int:
 def _parse_datetime(value: str) -> datetime | None:
     value = try_int(value)
     if isinstance(value, int):
-        return datetime.fromtimestamp(value, timezone.utc).replace(tzinfo=None)
+        return datetime.fromtimestamp(value, UTC).replace(tzinfo=None)
     return None
 
 

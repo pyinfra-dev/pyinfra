@@ -3,7 +3,7 @@ from __future__ import annotations
 import shlex
 from inspect import getfullargspec
 from string import Formatter
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, Any
 from collections.abc import Callable
 import gevent
 from typing_extensions import Unpack, override
@@ -146,7 +146,16 @@ class StringCommand(PyinfraCommand):
 
     @override
     def execute(self, state: State, host: Host, connector_arguments: ConnectorArguments):
-        connector_arguments.update(self.connector_arguments)
+        command_arguments: ConnectorArguments = self.connector_arguments.copy()
+        if "_stdin" in connector_arguments:
+            # `_run_host_op` already merged and normalized the command payload for this
+            # host; do not overwrite it with the raw generator/stream on the command.
+            command_arguments.pop("_stdin", None)
+        elif "_stdin" in command_arguments:
+            from pyinfra.connectors.util import prepare_stdin_for_host
+
+            command_arguments["_stdin"] = prepare_stdin_for_host(state, command_arguments["_stdin"])
+        connector_arguments.update(command_arguments)
 
         return host.run_shell_command(
             self,
@@ -224,12 +233,15 @@ class FunctionCommand(PyinfraCommand):
         function: Callable,
         args,
         func_kwargs,
+        *,
+        allow_no_change: bool = False,
         **kwargs: Unpack[ConnectorArguments],
     ):
         super().__init__(**kwargs)
         self.function = function
         self.args = args
         self.kwargs = func_kwargs
+        self.allow_no_change = allow_no_change
 
     @override
     def __repr__(self):
@@ -244,22 +256,22 @@ class FunctionCommand(PyinfraCommand):
         # If we're already running inside a greenlet (ie a nested callback) just execute the func
         # without any gevent.spawn which will break the local host object.
         if isinstance(host, LocalContextObject):
-            self.function(*self.args, **self.kwargs)
-            return
+            result = self.function(*self.args, **self.kwargs)
+            return result if self.allow_no_change else None
 
-        def execute_function() -> None | Exception:
+        def execute_function() -> tuple[Any, Exception | None]:
             with ctx_config.use(state.config.copy()):
                 with ctx_host.use(host):
                     try:
-                        self.function(*self.args, **self.kwargs)
+                        return (self.function(*self.args, **self.kwargs), None)
                     except Exception as e:
-                        return e
-            return None
+                        return (None, e)
 
         greenlet = gevent.spawn(execute_function)
-        exception = greenlet.get()
+        result, exception = greenlet.get()
         if exception is not None:
             raise exception
+        return result if self.allow_no_change else None
 
 
 class RsyncCommand(PyinfraCommand):

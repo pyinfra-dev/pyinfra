@@ -10,7 +10,17 @@ from paramiko import SSHException
 
 from pyinfra import logger
 from pyinfra.api.output import format_text
-from pyinfra.connectors.util import CommandOutput, OutputLine
+from pyinfra.connectors.util import (
+    CommandOutput,
+    OutputLine,
+    buffer_stdin_for_retry,
+    check_stdin_is_rewindable,
+    get_stdin_position_for_retry,
+    get_stdout_position_for_retry,
+    prepare_stdin_for_host,
+    reset_stdout_for_retry,
+    rewind_stdin_for_retry,
+)
 from pyinfra.context import ctx_host, ctx_state
 from pyinfra.progress import progress_spinner
 
@@ -78,6 +88,22 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
         ConnectorArguments,
         {key: global_arguments[key] for key in executor_kwarg_keys if key in global_arguments},  # type: ignore[literal-required] # noqa
     )
+    # A one-shot iterator is consumed by the first attempt, so an operation retry or a
+    # sudo password retry would send an empty payload. Buffer it before any command runs.
+    if "_stdin" in base_connector_arguments:
+        base_connector_arguments["_stdin"] = buffer_stdin_for_retry(
+            base_connector_arguments["_stdin"]
+        )
+
+    stdin = base_connector_arguments.get("_stdin")
+    stdout = base_connector_arguments.get("_stdout")
+    stdin_position = None
+    stdout_position = None
+    if retries:
+        # Checked before any command runs: the first attempt would consume the stream.
+        check_stdin_is_rewindable(stdin)
+        stdin_position = get_stdin_position_for_retry(stdin)
+        stdout_position = get_stdout_position_for_retry(stdout)
 
     retry_attempt = 0
     did_error = False
@@ -92,11 +118,22 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
         commands = []
         all_output_lines = []
 
+        if retry_attempt:
+            # The previous attempt consumed the `_stdin` payload and filled the `_stdout`
+            # sink: put both back, or the retry sends an empty stdin and appends its output
+            # to the previous attempt's.
+            rewind_stdin_for_retry(stdin, stdin_position)
+            reset_stdout_for_retry(stdout, stdout_position)
+
         for command in op_data.command_generator():
             commands.append(command)
             status = False
             connector_arguments = base_connector_arguments.copy()
             connector_arguments.update(command.connector_arguments)
+            if "_stdin" in command.connector_arguments:
+                connector_arguments["_stdin"] = prepare_stdin_for_host(
+                    state, connector_arguments["_stdin"]
+                )
 
             if not isinstance(command, PyinfraCommand):
                 raise TypeError(f"{command} is an invalid pyinfra command!")
@@ -105,6 +142,9 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
                 try:
                     with gevent.Timeout(timeout, exception=TimeoutError):
                         status = command.execute(state, host, connector_arguments)
+                        if command.allow_no_change and status is False:
+                            commands.pop()
+                            continue
 
                 except TimeoutError as e:
                     log_host_command_error(host, e, timeout=timeout)
@@ -271,14 +311,20 @@ def _is_nested_op(state: State, host: Host, op_hash: str) -> bool:
     )
 
 
-def _run_host_ops(state: State, host: Host, progress=None):
+def _run_host_ops(state: State, host: Host, progress=None, op_order=None):
     """
     Run all ops for a single server.
     """
 
     logger.debug("Running all ops on %s", host)
 
-    for op_hash in state.get_op_order():
+    host_op_order = (
+        op_order
+        if op_order is not None
+        else [op_hash for op_hash in state.get_op_order() if op_hash in state.ops[host]]
+    )
+
+    for op_hash in host_op_order:
         # Nested operations join the operation order when they first execute, so a host whose
         # loop starts after that (serial or no-wait runs) sees them here, after its own parent
         # operation already ran them.
@@ -307,14 +353,17 @@ def _run_serial_ops(state: State):
     Run all ops for all servers, one server at a time.
     """
 
+    op_order = state.get_op_order()
     for host in list(state.inventory.get_active_hosts()):
-        host_operations = product([host], state.get_op_order())
+        own_ops = [op_hash for op_hash in op_order if op_hash in state.ops[host]]
+        host_operations = product([host], own_ops)
         with progress_spinner(host_operations, prefix_message=f"Running ({host.name})") as progress:
             try:
                 _run_host_ops(
                     state,
                     host,
                     progress=progress,
+                    op_order=own_ops,
                 )
             except PyinfraError:
                 state.fail_hosts({host})
@@ -325,7 +374,14 @@ def _run_no_wait_ops(state: State):
     Run all ops for all servers at once.
     """
 
-    hosts_operations = product(state.inventory.get_active_hosts(), state.get_op_order())
+    op_order = state.get_op_order()
+    host_ops = {
+        host: [op_hash for op_hash in op_order if op_hash in state.ops[host]]
+        for host in state.inventory.get_active_hosts()
+    }
+    hosts_operations = [
+        (host, op_hash) for host, own_ops in host_ops.items() for op_hash in own_ops
+    ]
     with progress_spinner(hosts_operations, prefix_message="Running operations") as progress:
         # Spawn greenlet for each host to run *all* ops
         if state.pool is None:
@@ -336,8 +392,9 @@ def _run_no_wait_ops(state: State):
                 state,
                 host,
                 progress=progress,
+                op_order=own_ops,
             ): host
-            for host in state.inventory.get_active_hosts()
+            for host, own_ops in host_ops.items()
         }
         gevent.joinall(list(greenlet_to_host))
 

@@ -1,3 +1,98 @@
+# v3.12.0
+
+Core:
+
+- api: combine conditions when host.when and host.arguments are nested (#2140) (@SparkDrago05)
+- api: don't re-run nested operations in serial and no-wait runs (#2188) (@hifi)
+- api: allow positional operation args in typing (#2002) (@wowi42)
+- api: type the public Host and HostData API (#2148) (@SparkDrago05)
+- api: iterate only host-owned ops in serial and no-wait runs (#2250) (@musaaak)
+- build: support Python 3.15 and drop EOL Python 3.10 (#1994) (@wowi42)
+
+Operations/facts:
+
+- operations.files: don't re-apply a symbolic directory mode that already matches (#2118) (@knjoroge)
+- operations.flatpak: add purge option to remove application data (#2114) (@samuelmalpin)
+- facts.server: make Uptime work on OpenBSD (#2125) (@dl6tom)
+- operations.files: match files.block markers literally (#2119) (@felixhummel)
+- facts.files: pass FindFiles size through parse_size like min_size/max_size (#2139) (@qianeric-backup)
+- operations.pacman: match removals against installed targets (#2163) (@RiyanshJaiswal)
+- operations.files: compare download cache_time in UTC (#2165) (@Striker-QihaoGuo)
+- operations.apt: match removals by the package's own name (#2160) (@adamrothman)
+- operations.postgres: use the role fact's key names when updating a role (#2144) (@dhananjay6561)
+- operations.docker: support internal networks (#2133) (@Luqueee)
+- operations.files: mark files.unarchive as stateless (#2170) (@kimjarvis)
+- operations.pkg: migrate FreeBSD pkg to PackageInfo (phase 2 of #1725) (#1823) (@wowi42)
+- facts.files: read ls fallback timestamps in UTC (#2171)
+- operations.files: verify download checksums before moving into place (#2180) (@kimjarvis)
+- operations.dnf: add switch argument to dnf.module (#2152) (@yagarea)
+- facts.flatpak: add app option to show only app without runtimes (#2130) (@samuelmalpin)
+- facts.server: use getent to read groups and users when available (#2060) (@soltysek)
+- operations.pip, operations.uv: rebuild venvs whose Python is broken or mismatched ( fixes: #2028 ) (#2029) (@yagarea)
+- facts.server: make Users work under dash (#2192)
+- facts.systemd: treat generated units as enabled (#2189) (@musaaak)
+- facts.git: handle valueless git config entries (#2209) (@kimjarvis)
+- facts.uv: add UvSemanticVersion fact (#2207) (@kimjarvis)
+- operations.launchd: forward command parameter to handle_service_control (#2205) (@Aschenbath)
+- facts.cargo: parse crate names with underscores in CargoPackages (#2186) (@kimjarvis)
+- operations.dnf: skip provides lookup when removing packages (#2181) (@SomSamantray)
+- facts.uv: add UvToolEntrypoints fact (#2168) (@unicornclan)
+- operations.uv: make tools_update_shell idempotent and support Alpine shells (#2213) (@kimjarvis)
+- facts.npm: parse scoped, prerelease and dist-tagged packages (#2204) (@kimjarvis)
+- operations.files: add deploy-wide Jinja customization (#2104) (@noirbizarre)
+- operations: coerce Path arguments to str in git, pip, apt and unix_path_join (#1936) (@wowi42)
+- operations.pip: add PythonVersion fact to path virtualenv fixture (#2223)
+- facts.docker: return an empty list from DockerVolumes when there are no volumes (#2224) (@Bungic)
+- facts.uv: retain all implementations for duplicate Python versions (#2226) (@kimjarvis)
+- facts.postgres: return database tablespace name instead of OID (#2230) (@kimjarvis)
+- facts.git: quote user-supplied operands in git fact commands (#2228) (@kimjarvis)
+- facts.npm: directory variant reports global package tree instead of local (#2219) (@kimjarvis)
+- operations.zypper: pass install args when upgrading packages (#2221) (@wowi42)
+- operations.dnf,operations.yum: pass install args when upgrading packages (#2220) (@wowi42)
+- operations.apt: pass extra_install_args when upgrading packages (#2216) (@wowi42)
+- operations.nix: add Nix profile and NixOS support (#2193) (@wowi42)
+- operations.systemd: support masking and unmasking units (#2238) (@1sakshm)
+- operations: fix Docker and requirements bugs (#2234) (@cmlcz)
+- operations.unarchive: Gunzip support (#2191) (@yagarea)
+- operations.yum: handle multiple providers of an installed package (#2249) (@ynaamane)
+- operations.apt: support upgrade-only package runs (#2248) (@Achraf200219)
+- facts.pip: parse local version labels in pip freeze output (#2246)
+- facts.apt: handle patterns matching several packages in AptPackageProvides (#2245) (@stella-h-choi)
+- operations.apk: unify apk packages and add OpenWrt operations (#2173) (@wowi42)
+- facts.cargo: keep prerelease suffix in CargoPackages versions (#2258) (@hardik817)
+- operations.python: report no changes when python.call returns False (#2256) (@M-Colley)
+- operations.files: use string backup extension in line, replace, and block (#2252) (@boudyai)
+
+Connectors:
+
+- connectors.ssh: invoke shell properly for "Match exec" (#2124) (@lotheac)
+- connectors.ssh: send every byte through a ProxyCommand under gevent (#2147) (@BelalAEzzat)
+- connectors: detect sudo password prompts with a C locale probe (#2150)
+- connectors.ssh: open ProxyJump channels to the next hop's HostName and integer Port (#2151) (@OnurrUgur)
+- connectors.ssh: pass -c to shell in FakeInvoke.run for Match exec (#2197) (@musaaak)
+- connectors.ssh: skip local FQDN lookup in every sshuserclient test (#2217)
+- connectors.vagrant: warn instead of raising for unavailable VMs (#2005) (@wowi42)
+- connectors.ssh: skip DSA keys rejected by cryptography (#2008) (@wowi42)
+- connectors.ssh: honor HostKeyAlias from ssh_config for host key verification (#2113) (@draarivpatel-ui)
+- connectors.ssh: connect over SSH when getaddrinfo fails but gethostbyname works (#2103) (@mvanhorn)
+- connectors.ssh: prefer agent key for encrypted IdentityFile (#2254) (@qianeric-backup)
+- connectors: detect sudo-rs >= 0.2.13 password requirement (#2253) (@boudyai)
+
+CLI:
+
+- cli: clear leftover spinner text on Windows (#2135) (@soulee-dev)
+- cli: live hierarchical progress tree and informative error handling (#1903) (@noirbizarre)
+- cli: encode classes and unknown objects in JSON output instead of failing (#2236) (@1sakshm)
+- cli: avoid gevent tracebacks and warnings on missing inventory paths (#2251) (@boudyai)
+
+Docs/meta:
+
+- docs: fix the link to pyinfra_cli/main.py (#2136) (@sarankumar1325)
+- docs: fix dead links to the pipx install guide and the v1.0 changelog (#2137) (@sarankumar1325)
+- docs: fix typos, internal links and docstring examples (#2138)
+- ci: move workflows to Blacksmith runners (#2200)
+- ci: add supply chain security scanning workflow (#1996) (@wowi42)
+
 # v3.11.3
 
 Core:

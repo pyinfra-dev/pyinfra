@@ -1,0 +1,11 @@
+args:
+  - curl=8.6.0-r0
+facts:
+  apk.ApkPackages:
+    curl:
+      name: curl
+      installed_versions: ["8.5.0-r0"]
+      available_version: "8.6.0-r0"
+      status: held
+commands:
+  - apk add curl=8.6.0-r0

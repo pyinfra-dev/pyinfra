@@ -1,7 +1,7 @@
 import os
 import sys
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from enum import Enum
 from io import StringIO
 from unittest import TestCase
@@ -19,7 +19,7 @@ class TestCliUtil(TestCase):
         assert json_encode(get_func_and_args) == "Function: get_func_and_args"
 
     def test_json_encode_datetime(self):
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert json_encode(now) == now.isoformat()
 
     def test_json_encode_file(self):
@@ -177,3 +177,11 @@ def test_try_import_module_attribute_preserves_windows_path_in_error():
 
     with pytest.raises(CliError, match=r"^No such module: D:\\non_existing_script\.py$"):
         try_import_module_attribute(r"D:\non_existing_script.py")
+
+
+def test_try_import_module_attribute_ignores_invalid_module_paths(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr("pyinfra_cli.util.find_spec", calls.append)
+    for path in ("../dir/inv.py", ".hidden", "foo..bar", "dir/inv.py", r"dir\inv.py"):
+        assert try_import_module_attribute(path, raise_for_none=False) is None
+    assert calls == []

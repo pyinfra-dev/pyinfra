@@ -34,7 +34,7 @@ from pyinfra.connectors.util import CommandOutput
 from pyinfra.context import ctx_host, ctx_state
 from pyinfra.progress import progress_spinner
 
-from .arguments import CONNECTOR_ARGUMENT_KEYS
+from .arguments import CONNECTOR_ARGUMENT_KEYS, FACT_EXCLUDED_ARGUMENT_KEYS
 
 if TYPE_CHECKING:
     from pyinfra.api import Host, State
@@ -66,6 +66,10 @@ class FactBase(Generic[T]):
         Implementations declare the fact's own parameters, eg ``(self, path: str) -> str``.
         """
         raise NotImplementedError
+
+    is_deprecated = False
+
+    deprecated_for: str | None = None
 
     def requires_command(self, *args, **kwargs) -> str | None:
         """Return the binary name that must exist on the remote host for this fact to run.
@@ -131,6 +135,8 @@ class FactBase(Generic[T]):
 class ShortFactBase(Generic[T]):
     name: str
     fact: type[FactBase]
+    is_deprecated = False
+    deprecated_for: str | None = None
 
     @override
     def __init_subclass__(cls) -> None:
@@ -140,6 +146,9 @@ class ShortFactBase(Generic[T]):
 
     def process_data(self, data):
         return data
+
+
+_already_logged_as_deprecated: set[type[FactBase] | type[ShortFactBase]] = set()
 
 
 def get_short_facts(state: State, host: Host, short_fact, **kwargs):
@@ -213,6 +222,13 @@ def get_fact(
     ensure_hosts: Any | None = None,
     apply_failed_hosts: bool = True,
 ) -> Any:
+    if cls.is_deprecated and cls not in _already_logged_as_deprecated:
+        _already_logged_as_deprecated.add(cls)
+        msg = f"The {cls.__name__} fact is deprecated"
+        if cls.deprecated_for is not None:
+            msg = f"{msg}, please use: {cls.deprecated_for}"
+        logger.warning(msg)
+
     if issubclass(cls, ShortFactBase):
         return get_short_facts(
             state,
@@ -336,7 +352,9 @@ def _get_fact(
     output = CommandOutput([])
 
     executor_kwargs = {
-        key: value for key, value in global_kwargs.items() if key in CONNECTOR_ARGUMENT_KEYS
+        key: value
+        for key, value in global_kwargs.items()
+        if key in CONNECTOR_ARGUMENT_KEYS and key not in FACT_EXCLUDED_ARGUMENT_KEYS
     }
 
     if executor_kwargs.get("_su_user"):

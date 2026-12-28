@@ -1,0 +1,6 @@
+args:
+  - ["--no-cache", curl]
+facts:
+  apk.ApkPackages: {}
+commands:
+  - apk add --no-cache curl
