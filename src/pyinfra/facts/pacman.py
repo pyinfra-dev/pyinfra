@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase, QuoteString
+from pyinfra.api import FactBase, QuoteString, FactProcessError
 from pyinfra.api.command import make_formatted_string_command
 from .util.packages import PackageInfo, build_package_map
 
@@ -112,7 +112,11 @@ class PacmanPackages(FactBase[dict[str, PackageInfo]]):
     def process(self, output):
         output = list(map(str.strip, output))
         separator_index = output.index(_SEPARATOR)
+        if separator_index == -1:
+            raise FactProcessError(f"Could not find separator in output: {output}")
         existing_packages = parse_packages(PACMAN_REGEX, output[:separator_index])
+        if len(existing_packages) == 0:
+            raise FactProcessError(f"No packages found in output: {output}")
         upgradable_packages_sets = parse_packages(PACMAN_REGEX, output[separator_index + 1 :])
         upgradable_packages = {k: next(iter(v)) for k, v in upgradable_packages_sets.items()}
 
