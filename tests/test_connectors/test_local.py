@@ -545,6 +545,28 @@ class TestLocalProcessStreams(TestCase):
         assert return_code == 0
         assert sink.getvalue() == self.PAYLOAD
 
+    def test_large_stdout_sink_handles_partial_writes(self):
+        class ShortWriteSink:
+            def __init__(self):
+                self.buffer = bytearray()
+
+            def write(self, data):
+                chunk = data[:4096]
+                self.buffer.extend(chunk)
+                return len(chunk)
+
+        sink = ShortWriteSink()
+
+        with gevent.Timeout(20):
+            return_code, _ = run_local_process(
+                "cat",
+                stdin=BytesIO(self.PAYLOAD),
+                stdout_sink=sink,
+            )
+
+        assert return_code == 0
+        assert bytes(sink.buffer) == self.PAYLOAD
+
     def test_no_stdin_closes_the_pipe(self):
         # Without a payload the command must still see EOF, or `cat` never exits.
         with gevent.Timeout(20):

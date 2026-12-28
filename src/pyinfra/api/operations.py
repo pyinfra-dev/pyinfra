@@ -17,6 +17,7 @@ from pyinfra.connectors.util import (
     check_stdin_is_rewindable,
     get_stdin_position_for_retry,
     get_stdout_position_for_retry,
+    prepare_stdin_for_host,
     reset_stdout_for_retry,
     rewind_stdin_for_retry,
 )
@@ -130,8 +131,8 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
             connector_arguments = base_connector_arguments.copy()
             connector_arguments.update(command.connector_arguments)
             if "_stdin" in command.connector_arguments:
-                connector_arguments["_stdin"] = buffer_stdin_for_retry(
-                    connector_arguments["_stdin"]
+                connector_arguments["_stdin"] = prepare_stdin_for_host(
+                    state, connector_arguments["_stdin"]
                 )
 
             if not isinstance(command, PyinfraCommand):

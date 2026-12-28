@@ -6,10 +6,10 @@ from errno import EPIPE
 from getpass import getpass
 from io import TextIOBase
 from queue import Queue
-from shutil import copyfileobj
 from typing import Any, TYPE_CHECKING, TypeGuard
 
 import gevent
+from gevent.lock import RLock
 from gevent.subprocess import PIPE, Popen, TimeoutExpired
 
 from pyinfra import logger
@@ -24,8 +24,9 @@ if TYPE_CHECKING:
     from pyinfra.api.state import State
 
 
-# Chunk size used when streaming a binary `_stdin` payload to the command.
+# Chunk size used when streaming binary `_stdin` payloads and `_stdout` sinks.
 STDIN_CHUNK_SIZE = 64 * 1024
+STDOUT_CHUNK_SIZE = 64 * 1024
 
 SUDO_ASKPASS_ENV_VAR = "PYINFRA_SUDO_PASSWORD"
 SU_ASKPASS_ENV_VAR = "PYINFRA_SU_PASSWORD"
@@ -201,6 +202,36 @@ def read_buffer(
             _print(line)
 
 
+def _write_all_to_sink(sink: Any, data: bytes) -> None:
+    """
+    Write every byte of ``data`` to a sink.
+
+    ``shutil.copyfileobj`` ignores the return value of ``write``; a short write from a
+    non-blocking or raw stream would silently truncate the output. Loop until the sink
+    accepts the whole chunk, and fail loudly if it makes no progress.
+    """
+    offset = 0
+    length = len(data)
+    while offset < length:
+        written = sink.write(data[offset:])
+        if written is None or written == 0:
+            raise PyinfraError(
+                "Cannot write to `_stdout`: the sink is non-blocking or made no progress.",
+            )
+        if written < 0 or written > length - offset:
+            raise PyinfraError(f"Invalid `_stdout` sink write count: {written!r}")
+        offset += written
+
+
+def copy_stream_to_sink(source: Any, sink: Any) -> None:
+    """Copy a binary source into a ``_stdout`` sink, handling partial writes."""
+    while True:
+        chunk = source.read(STDOUT_CHUNK_SIZE)
+        if not chunk:
+            return
+        _write_all_to_sink(sink, chunk)
+
+
 def read_output_buffers(
     # Duck typed file objects: connectors hand us paramiko channel files and gevent file
     # objects, which are file-like but are not `IO[bytes]`.
@@ -238,7 +269,7 @@ def read_output_buffers(
         # Arbitrary bytes cannot be decoded into lines, so stream stdout out untouched
         # and leave it out of the returned output. stderr is still captured as text so
         # that errors remain reportable.
-        stdout_reader = gevent.spawn(copyfileobj, stdout_buffer, stdout_sink)
+        stdout_reader = gevent.spawn(copy_stream_to_sink, stdout_buffer, stdout_sink)
     else:
         stdout_reader = gevent.spawn(
             read_buffer,
@@ -361,6 +392,176 @@ def _is_stream(payload: Any | None) -> TypeGuard[Any]:
 
 def _is_seekable(stream: Any) -> bool:
     return getattr(stream, "seekable", lambda: False)()
+
+
+def _is_binary_stream(stream: Any) -> bool:
+    if isinstance(stream, _ReplayableStdinView):
+        return stream.binary
+    return not isinstance(stream, TextIOBase) and getattr(stream, "encoding", None) is None
+
+
+class _SharedSeekableStdin:
+    """One seekable source shared by per-host views, positioned once at registration."""
+
+    def __init__(self, stream: Any, position: int):
+        self.stream = stream
+        self.position = position
+        self.lock = RLock()
+        self.binary = _is_binary_stream(stream)
+
+    def new_view(self) -> _ReplayableStdinView:
+        return _ReplayableStdinView(self)
+
+
+class _ReplayableStdinView:
+    """
+    A per-host cursor over a shared seekable stream.
+
+    Each host reads chunks through its own position while the lock makes the underlying
+    ``seek`` + ``read`` pair safe across concurrent greenlets. No payload is copied into
+    memory or to disk; a retry only rewinds this view.
+    """
+
+    def __init__(self, source: _SharedSeekableStdin):
+        self._source = source
+        self._position = source.position
+
+    @property
+    def binary(self) -> bool:
+        return self._source.binary
+
+    @property
+    def encoding(self) -> str | None:
+        return getattr(self._source.stream, "encoding", None)
+
+    def readable(self) -> bool:
+        return True
+
+    def seekable(self) -> bool:
+        return True
+
+    def tell(self) -> int:
+        return self._position
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        with self._source.lock:
+            if whence == 0:
+                self._source.stream.seek(offset, 0)
+            elif whence == 1:
+                self._source.stream.seek(self._position, 0)
+                self._source.stream.seek(offset, 1)
+            elif whence == 2:
+                self._source.stream.seek(offset, 2)
+            else:
+                raise ValueError(f"Unsupported seek whence: {whence}")
+            self._position = self._source.stream.tell()
+        return self._position
+
+    def read(self, size: int = -1) -> Any:
+        with self._source.lock:
+            self._source.stream.seek(self._position, 0)
+            chunk = self._source.stream.read(size)
+            self._position = self._source.stream.tell()
+        return chunk
+
+    def readline(self, size: int = -1) -> Any:
+        with self._source.lock:
+            self._source.stream.seek(self._position, 0)
+            if size < 0:
+                line = self._source.stream.readline()
+            else:
+                line = self._source.stream.readline(size)
+            self._position = self._source.stream.tell()
+        return line
+
+    def __iter__(self) -> _ReplayableStdinView:
+        return self
+
+    def __next__(self) -> Any:
+        line = self.readline()
+        if not line:
+            raise StopIteration
+        return line
+
+
+@dataclass
+class _StdinEntry:
+    source: Any
+    payload: Any = None
+    shared_stream: _SharedSeekableStdin | None = None
+
+
+class _StdinPayloadRegistry:
+    """
+    Make one ``_stdin`` payload safe to use for every host of an operation.
+
+    Iterators are materialized to a tuple once. Seekable streams get an independent view
+    per host sharing the original stream, so large payloads remain streamed. A non-seekable
+    stream cannot be replayed: using the same one for a second host/operation is refused
+    instead of silently sending an empty payload.
+    """
+
+    def __init__(self):
+        self._entries: dict[int, _StdinEntry] = {}
+        self._lock = RLock()
+
+    def prepare(self, stdin: Any) -> Any:
+        if stdin is None or isinstance(
+            stdin,
+            (str, bytes, bytearray, memoryview, list, tuple, _ReplayableStdinView),
+        ):
+            return stdin
+
+        if isinstance(stdin, Iterator) and not _is_stream(stdin):
+            key = id(stdin)
+            with self._lock:
+                entry = self._entries.get(key)
+                if entry is not None and entry.source is stdin:
+                    return entry.payload
+                payload = tuple(stdin)
+                self._entries[key] = _StdinEntry(source=stdin, payload=payload)
+                return payload
+
+        if not _is_stream(stdin):
+            return stdin
+
+        key = id(stdin)
+        with self._lock:
+            entry = self._entries.get(key)
+            if entry is not None and entry.source is stdin:
+                if entry.shared_stream is not None:
+                    return entry.shared_stream.new_view()
+                raise PyinfraError(
+                    "Cannot share a non-seekable `_stdin` stream between multiple hosts or "
+                    "operations: it can only be consumed once. Pass `bytes`, a seekable file "
+                    "object, or one stream per host."
+                )
+
+            if _is_seekable(stdin):
+                shared_stream = _SharedSeekableStdin(stdin, stdin.tell())
+                self._entries[key] = _StdinEntry(source=stdin, shared_stream=shared_stream)
+                return shared_stream.new_view()
+
+            self._entries[key] = _StdinEntry(source=stdin)
+            return stdin
+
+
+def prepare_stdin_for_host(state: State, stdin: Any) -> Any:
+    """
+    Normalize an operation's ``_stdin`` payload once for all hosts and retries.
+
+    Shared seekable streams are read through per-host views, iterators are materialized
+    once, and a non-seekable stream may only be used once. See ``StdinPayload`` in
+    ``pyinfra.api.arguments`` for the user-facing contract.
+    """
+
+    if stdin is None:
+        return None
+    registry = getattr(state, "_stdin_payload_registry", None)
+    if registry is None:
+        registry = _StdinPayloadRegistry()
+        setattr(state, "_stdin_payload_registry", registry)
+    return registry.prepare(stdin)
 
 
 def buffer_stdin_for_retry(stdin: Any) -> Any:
@@ -532,11 +733,7 @@ def write_stdin(stdin: Any, buffer: Any) -> None:
         # necessarily `io` subclasses - tempfile's wrappers, paramiko's file objects and
         # gevent's file objects all proxy attribute access. Text streams are recognised by
         # `TextIOBase` as well as by `encoding`, because `StringIO` has no `encoding`.
-        if (
-            hasattr(stdin, "read")
-            and not isinstance(stdin, TextIOBase)
-            and getattr(stdin, "encoding", None) is None
-        ):
+        if _is_stream(stdin) and _is_binary_stream(stdin):
             while True:
                 chunk = stdin.read(STDIN_CHUNK_SIZE)
                 if not chunk:
@@ -550,15 +747,17 @@ def write_stdin(stdin: Any, buffer: Any) -> None:
             # behaviour, made explicit here so that ``b""`` still writes above.
             return
 
-        # Text: a file-like is read through, a bare string is a single line, and anything else
-        # iterable is iterated as lines - wrapping the iterable itself would call `endswith` on
-        # a generator.
-        if hasattr(stdin, "readlines"):
-            stdin = stdin.readlines()
+        # Text: a file-like is read through lazily line by line, a bare string is a single line,
+        # and anything else iterable is iterated as lines - wrapping the iterable itself would
+        # call `endswith` on a generator.
+        if _is_stream(stdin):
+            lines: Iterable = stdin
         elif isinstance(stdin, str) or not isinstance(stdin, Iterable):
-            stdin = [stdin]
+            lines = [stdin]
+        else:
+            lines = stdin
 
-        for line in stdin:
+        for line in lines:
             if not isinstance(line, str):
                 # Enforced here rather than by the argument type check, which cannot see inside
                 # an arbitrary iterable: a buffer such as `array('B')` passes it, and used to

@@ -29,7 +29,8 @@ default_sentinel = object()
 EnvValue = str | HiddenValue
 
 # Payload accepted by ``_stdin``: text written line by line, or bytes and binary file objects
-# streamed through to the command's stdin unaltered.
+# streamed through to the command's stdin unaltered. A seekable stream shared by multiple hosts
+# is read through an independent cursor per host; a non-seekable stream can only be used once.
 StdinPayload = str | bytes | bytearray | memoryview | list[str] | IO[bytes] | Iterable[str]
 
 # Sink accepted by ``_stdout``: a binary buffer receiving the command's raw stdout. The
@@ -213,13 +214,16 @@ shell_argument_meta: dict[str, ArgumentMeta] = {
     # the fact would parse an empty output and silently return its default.
     "_stdin": ArgumentMeta(
         "String or buffer to send to the stdin of any commands. Text is sent line by "
-        "line; ``bytes`` and binary buffers are streamed through unaltered.",
+        "line; ``bytes`` and binary buffers are streamed through unaltered. A seekable "
+        "stream shared by multiple hosts is read independently by each host; a "
+        "non-seekable stream can only be used once and is refused if shared.",
         default=lambda _: None,
         excluded_from_facts=True,
     ),
     "_stdout": ArgumentMeta(
         "Binary buffer to stream the stdout of any commands into. Output sent there is "
-        "not decoded, printed, or included in the command result.",
+        "not decoded, printed, or included in the command result. A sink shared by "
+        "multiple hosts receives concurrent writes.",
         default=lambda _: None,
         handler=reject_text_sink,
         excluded_from_facts=True,

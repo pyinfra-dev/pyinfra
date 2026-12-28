@@ -3,11 +3,13 @@ from unittest import TestCase
 from unittest.mock import MagicMock, patch
 
 from pyinfra.api import Config, State, HiddenValue
+from pyinfra.api.exceptions import PyinfraError
 from pyinfra.connectors.util import (
     CommandOutput,
     OutputLine,
     _ensure_askpass_set_for_host,
     buffer_stdin_for_retry,
+    copy_stream_to_sink,
     execute_command_with_sudo_retry,
     get_stdout_position_for_retry,
     make_unix_command,
@@ -868,6 +870,40 @@ class TestUseSudoPassword(TestCase):
         command = make_unix_command_for_host(host.state, host, "uptime", _sudo=True)
         assert command.get_raw_value() == "sudo -H -n sh -c uptime"
         fake_getpass.assert_not_called()
+
+
+class TestCopyStreamToSink(TestCase):
+    def test_handles_partial_writes(self):
+        payload = b"x" * 200_000
+
+        class ShortWriteSink:
+            def __init__(self):
+                self.buffer = bytearray()
+
+            def write(self, data):
+                chunk = data[:4096]
+                self.buffer.extend(chunk)
+                return len(chunk)
+
+        sink = ShortWriteSink()
+        copy_stream_to_sink(BytesIO(payload), sink)
+        assert bytes(sink.buffer) == payload
+
+    def test_fails_on_no_progress(self):
+        class StalledSink:
+            def write(self, data):
+                return 0
+
+        with self.assertRaises(PyinfraError):
+            copy_stream_to_sink(BytesIO(b"payload"), StalledSink())
+
+    def test_fails_on_non_blocking_no_write(self):
+        class WouldBlockSink:
+            def write(self, data):
+                return None
+
+        with self.assertRaises(PyinfraError):
+            copy_stream_to_sink(BytesIO(b"payload"), WouldBlockSink())
 
 
 class TestReadOutputBuffers(TestCase):

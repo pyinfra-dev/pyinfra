@@ -1674,6 +1674,106 @@ class TestOperationRetry(PatchSSHTestCase):
         # Both hosts must receive the same lines from the shared generator.
         assert attempts == [["header", "payload"], ["header", "payload"]]
 
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_seekable_binary_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        payload = b"x" * (64 * 1024 + 17)
+        stdin = BytesIO(b"header" + payload)
+        stdin.seek(len(b"header"))
+
+        add_op(state, server.shell, "cat > /dest", _stdin=stdin)
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            chunks = []
+            while True:
+                chunk = kwargs["_stdin"].read(4096)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+            attempts.append(b"".join(chunks))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert sorted(attempts) == [payload, payload]
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_seekable_text_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        stdin = StringIO("header\npayload")
+        add_op(state, server.shell, "cat > /dest", _stdin=stdin)
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(kwargs["_stdin"].read())
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert attempts == ["header\npayload", "header\npayload"]
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_non_seekable_stdin_refused_for_multiple_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        class NonSeekableStream(RawIOBase):
+            def readable(self):
+                return True
+
+            def seekable(self):
+                return False
+
+            def read(self, size=-1):
+                return b"payload"
+
+        with self.assertRaises(PyinfraError) as context:
+            add_op(state, server.shell, "cat > /dest", _stdin=NonSeekableStream())
+
+        assert "non-seekable" in str(context.exception)
+        fake_run_command.assert_not_called()
+
+    @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
+    def test_string_command_generator_stdin_is_reused_for_all_hosts(self, fake_run_command):
+        inventory = make_inventory(hosts=("somehost", "anotherhost"))
+        state = State(inventory, Config())
+        state.current_stage = StateStage.Prepare
+        connect_all(state)
+
+        shared_stdin = (line for line in ["header", "payload"])
+
+        @operation()
+        def write_stdin():
+            yield StringCommand("cat > /dest", _stdin=shared_stdin)
+
+        add_op(state, write_stdin)
+
+        attempts = []
+
+        def execute(*args, **kwargs):
+            attempts.append(list(kwargs["_stdin"]))
+            return True, CommandOutput([])
+
+        fake_run_command.side_effect = execute
+        run_ops(state)
+
+        assert sorted(attempts) == [["header", "payload"], ["header", "payload"]]
+
     def test_sudo_retry_resends_a_generator_stdin(self):
         inventory = make_inventory(hosts=("@local",))
         state = State(inventory, Config())

@@ -28,7 +28,6 @@ from pyinfra.api.state import (
     StateOperationHostData,
     StateOperationMeta,
 )
-from pyinfra.connectors.util import buffer_stdin_for_retry
 from pyinfra.context import ctx_config, ctx_host, ctx_state
 from pyinfra.progress import progress_spinner
 
@@ -300,7 +299,4 @@ def load_deploy_file(state: State, filename):
 
 
 def load_func(state: State, op_func, *args, **kwargs):
-    # The same kwargs are passed to every host, so materialize a one-shot _stdin iterator once.
-    if "_stdin" in kwargs:
-        kwargs["_stdin"] = buffer_stdin_for_retry(kwargs["_stdin"])
     _parallel_load_hosts(state, lambda: op_func(*args, **kwargs), op_func.__name__)

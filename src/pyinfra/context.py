@@ -112,8 +112,10 @@ class ContextManager:
             yield  # if we're double-setting, nothing to do
             return
         self.set(module)
-        yield
-        self.set(old_module)
+        try:
+            yield
+        finally:
+            self.set(old_module)
 
 
 ctx_state = ContextManager("state", ContextObject)
