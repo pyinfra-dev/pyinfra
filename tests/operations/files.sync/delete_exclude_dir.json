@@ -1,0 +1,68 @@
+{
+    "require_platform": [
+        "Darwin",
+        "Linux"
+    ],
+    "args": [
+        "/somedir/",
+        "/home/somedir"
+    ],
+    "kwargs": {
+        "delete": true,
+        "exclude_dir": "__pycache__"
+    },
+    "local_files": {
+        "files": {},
+        "dirs": {
+            "somedir": {
+                "files": {
+                    "keep.txt": null
+                },
+                "dirs": {},
+                "links": {}
+            }
+        }
+    },
+    "facts": {
+        "files.File": {
+            "path=/home/somedir/keep.txt": null,
+            "path=/home/somedir/extra.txt": true,
+            "path=/home/somedir/__pycache__/nope.pyc": true
+        },
+        "files.Directory": {
+            "path=/home/somedir/keep.txt": null,
+            "path=/home/somedir": null
+        },
+        "files.FindFiles": {
+            "args=None, fname=None, iname=None, max_size=None, maxdepth=None, min_size=None, path=/home/somedir, path_match=None, quote_path=True, regex=None, size=None": [
+                "/home/somedir/extra.txt",
+                "/home/somedir/__pycache__/nope.pyc"
+            ]
+        },
+        "files.FindLinks": {
+            "args=None, fname=None, iname=None, max_size=None, maxdepth=None, min_size=None, path=/home/somedir, path_match=None, quote_path=True, regex=None, size=None": [
+                "/home/somedir/__pycache__/badlink"
+            ]
+        },
+        "files.Link": {
+            "path=/home/somedir": false,
+            "path=/home/somedir/__pycache__/badlink": {
+                "link_target": "/old/target",
+                "user": "root",
+                "group": "root",
+                "mode": 777
+            }
+        }
+    },
+    "commands": [
+        "mkdir -p /home/somedir",
+        "chmod 755 /home/somedir",
+        [
+            "upload",
+            "/somedir/keep.txt",
+            "/home/somedir/keep.txt"
+        ],
+        "chmod 644 /home/somedir/keep.txt",
+        "rm -f /home/somedir/extra.txt"
+    ]
+}
