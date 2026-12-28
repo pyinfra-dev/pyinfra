@@ -11,7 +11,7 @@ def s6_docker_image(helpers):
         " ".join(
             [
                 "docker buildx build",
-                # TODO remove
+                # TODO how to build image without using host network?
                 "--network host",
                 "--tag pyinfra-test-alpine-s6-overlay",
                 "tests/end-to-end/s6",
@@ -145,7 +145,7 @@ def test_e2e_s6_manage_set_create(helpers):
 
     helpers.run_container_test_host(
         "pyinfra-test-alpine-s6-overlay",
-        "s6.manage_set the_set=new_set",
+        "s6.manage_set the_set=new_set accept_frontend_warning=True",
         check,
     )
 

@@ -13,4 +13,4 @@ facts:
 
 exception:
   name: NotImplementedError
-  message: "s6-frontend (used when repodir=None) cannot create new sets; for now, you must specify an explicit repodir to be able to create a set"
+  message: s6-frontend does not have a command to create a new set in the configured frontend repository. If you want to use the compiled-in default repository (probably /var/lib/s6-rc/repository), pass accept_frontend_warning=True to the operation

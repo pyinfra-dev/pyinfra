@@ -15,4 +15,4 @@ facts:
     repodir=None, the_set=default:
       tipidee: active
 commands: []
-noop_description: the set "default" already exists, has the desired prescriptions, and no commit was requested
+noop_description: the set "default" already exists, has the desired prescriptions, and no commit or live install was requested

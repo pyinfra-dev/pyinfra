@@ -1,6 +1,5 @@
 """Manage s6-rc services (https://www.skarnet.org/software/s6-rc/)."""
 
-# import re
 import shlex
 from collections.abc import Sequence
 from typing import Literal
@@ -22,99 +21,6 @@ _rx_to_subcommand = {
     "usable": "disable",
     "masked": "mask",
 }
-
-# def _get_s6_frontend_conf_contents(host: Host) -> list[str] | None:
-#     """Attempts to locate and return the contents of an s6-frontend configuration.
-#
-#     Does not return anything if no configuration is found.
-#
-#     + host: pyinfra host object on which to perform this lookup.
-#     """
-#     conf_envvar = host.get_fact(Command, 'printf %s "$S6_CONF"')
-#     if conf_envvar != "":
-#         if contents := host.get_fact(FileContents, conf_envvar):
-#             return contents
-#
-#     if contents := host.get_fact(FileContents, "/etc/s6.conf"):
-#         return contents
-#
-#     return None
-
-
-# def _get_value_from_conf(key: str, content: list[str] | None) -> str | None:
-#     """Get the value associated with a key in an s6-frontend configuration.
-#
-#     If no repodir is found, nothing is returned.
-#
-#     + key: the key associated with the value, e.g. "repodir".
-#     + content: the file contents, as a list of strings. if `None`, this function returns nothing.
-#     """
-#     # simplistic check for now, avoiding complicated syntax
-#     # does not account for a statement broken over multiple lines with backslashes
-#     # assume the key is unique
-#     if content is not None:
-#         if match := re.search(
-#             # https://skarnet.org/software/execline/envfile.html#syntax
-#             r"^\s*" + re.escape(key) + r'\s*=\s*(/[^\s]*|"/.*")\s*$',
-#             "\n".join(content),
-#             re.MULTILINE,
-#         ):
-#             return match.group(1)
-#
-#     return None
-
-## TODO edge case
-# for line, next_line in itertools.pairwise(content):
-#    # ignore commented, empty and whitespace lines
-#    if line == "":
-#        continue
-#    elif re.search(r'^\s*#', line, re.ASCII):
-#        continue
-#    elif re.fullmatch(r'\s+', line, re.ASCII):
-#        continue
-
-#    # line continuation detected
-#    if line.endswith("\\"):
-#        if next_line.endswith("\\"):
-#            pass
-#    elif "=" not in line:
-#        return False
-
-
-# def _s6_frontend_repo_lookup(host: Host):
-#    """Attempts to find an s6-rc repository.
-#
-#    The algorithm is as follows:
-#
-#    The environment variable `S6_CONF` is checked for a valid filesystem path, and if it is, check
-#    whether the file defines a repodir. Otherwise check whether the file `/etc/s6.conf` exists and
-#    if it defines a repodir. If both fail, no value is returned.
-#    """
-#    conf_envvar = host.get_fact(Command, 'printf %s "$S6_CONF"')
-#
-#    if conf_envvar != "":
-#        conf = host.get_fact(FileContents, conf_envvar)
-#        if repodir := _get_repodir_from_conf(conf):
-#            return repodir
-#
-#    if s6_conf := host.get_fact(FileContents, "/etc/s6.conf"):
-#        if repodir := _get_repodir_from_conf(s6_conf):
-#            return repodir
-#
-#    # for compatibility with older versions of s6-frontend. the envvar used to have a different name
-#    # and config file was called something else.
-#    conf_envvar_old = host.get_fact(Command, 'printf %s "$S6_FRONTEND_CONF"')
-#
-#    if conf_envvar_old != "":
-#        conf = host.get_fact(FileContents, conf_envvar_old)
-#        if repodir := _get_repodir_from_conf(conf):
-#            return repodir
-#
-#    if frontend_conf := host.get_fact(FileContents, "/etc/s6-frontend.conf"):
-#        if repodir := _get_repodir_from_conf(frontend_conf):
-#            return repodir
-#
-#    return
 
 
 def _n_string_format_fields(n: int, start: int = 0):
@@ -183,8 +89,8 @@ def _s6_set_state_change_command(
             f'wanted_rx must be one of "always", "active", "usable", or "masked", got {wanted_rx}.'
         )
 
-    # services that need their prescription changed (not all of them; those that are already in the
-    # desired state are excluded from this list)
+    # services that need their prescription changed
+    # (not all of them; those that are already in the desired state are excluded from this list)
     service_subset = []
 
     for srv in services:
@@ -196,9 +102,9 @@ def _s6_set_state_change_command(
 
     if service_subset:
         # NOTE: because -p (--pull-dependencies) is used, enabling a set of services then disabling
-        # the same set of services (without using force_prescriptions) will likely leave the system
-        # in a different state than before, as several dependent services may still be in the
-        # altered state.
+        # the same set of services will likely leave the system in a different state than before, as
+        # several dependent services may still be in the altered state.
+        # TODO write an end-to-end test to check whether this happens
         if repodir:
             return make_formatted_string_command(
                 "s6-rc-set-change -r {0} -p {1} {2} "
@@ -294,11 +200,8 @@ def _all_necessary_set_change_commands(
     ]
 
 
-# TODO there is no s6-frontend command equivalent to create a set (only copy,
-# at the time of writing), so repodir must be given or it will fall back to
-# compiled-in default, not the frontend-configured repodir
 @operation(is_idempotent=False)
-def set_create(the_set: str, repodir: str | None = None):
+def set_create(the_set: str, repodir: str | None = None, accept_frontend_warning: bool = False):
     """Create a new set.
 
     + the_set: name for the new set.
@@ -309,12 +212,15 @@ def set_create(the_set: str, repodir: str | None = None):
             "s6-rc-set-new -r {0} {1}", QuoteString(repodir), QuoteString(the_set)
         )
     else:
-        # TODO "s6 set create" does not exist, there is no way to create a completely new set using
-        # s6-frontend. closest is "s6 set copy".
-        logger.warn(
-            "s6-frontend does not have a command to create a new set so s6-rc's s6-rc-set-new will be used, which will use the compiled-in default repository, probably /var/lib/s6-rc/repository"
-        )
-        yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(the_set))
+        if accept_frontend_warning:
+            logger.warn(
+                "s6-frontend does not have a command to create a new set in the configured frontend repository, so s6-rc's s6-rc-set-new will be used, which will use the compiled-in default repository, probably /var/lib/s6-rc/repository"
+            )
+            yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(the_set))
+        else:
+            raise NotImplementedError(
+                "s6-frontend does not have a command to create a new set in the configured frontend repository. If you want to use the compiled-in default repository (probably /var/lib/s6-rc/repository), pass accept_frontend_warning=True to the operation"
+            )
 
 
 @operation(is_idempotent=False)
@@ -374,45 +280,6 @@ def set_copy(dest: str, repodir: str | None = None, source="current", force: boo
     else:
         host.noop(f'the set "{dest}" exists and is identical to "{source}"')
 
-    # TODO
-    # backing up a set when it would have been overwritten by -f requires more thought. try to use
-    # $S6_CONF, envfile, and whether the fact that the friendly set names are symlinks to unique
-    # names changes anything (e.g. `readlink /etc/s6/repo/sources/default` gives `.default:YN2tP3`).
-
-    # + force_backup: whether to backup an existing set that would be overwritten by `force`.
-    # if force_backup:
-    #    # requires knowing path of the repository.
-    #    # regex will break if repodir key pair in /etc/s6-frontend.conf spans several lines.
-    #    lines = host.get_fact(
-    #        FindInFile,
-    #        "/etc/s6-frontend.conf",
-    #        r"repodir\s*=",
-    #        interpolate_variables=False,
-    #        extended_regex=True,
-    #    )
-    #    if lines is None:
-    #        raise OperationError(
-    #            "no repodir found in /etc/s6-frontend.conf, or file doesn't exist"
-    #        )
-    #    if len(lines) != 1:
-    #        # no OperationWarning
-    #        logger.warning(
-    #            "multiple repodir definitions found in /etc/s6-frontend.conf, using the first one"
-    #        )
-    #    if (m := _repodir_pattern.fullmatch(lines[0])) is None:
-    #        raise OperationError("failed to match repodir line in /etc/s6-frontend.conf")
-    #    repodir = m[1]
-
-    #    if host.get_fact(Directory, os.path.join(repodir, dest)):
-    #        yield from _raise_or_remove_invalid_path(
-    #            "directory", os.path.join(repodir, dest), True, True, False
-    #        )
-
-    #    # no -f since the old set has already been moved
-    #    yield make_formatted_string_command(
-    #        "s6 set copy {0} {1}", QuoteString(source), QuoteString(dest)
-    #    )
-
 
 @operation(is_idempotent=False)
 def set_commit(repodir: str | None = None, the_set: str = "current"):
@@ -463,6 +330,7 @@ def live_install(repodir: str | None = None, the_set: str = "current", livedir: 
 
 @operation(
     is_idempotent=False,
+    # TODO re-evaluate
     idempotent_notice="Idempotent so long as `do_commit in {False, None}` and `do_install=False`.",
 )
 def manage_set(
@@ -474,6 +342,7 @@ def manage_set(
     do_install: bool = False,
     repodir: str | None = None,
     livedir: str | None = None,
+    accept_frontend_warning: bool = False,
 ):
     """Manage sets in a repository.
 
@@ -496,29 +365,8 @@ def manage_set(
     + do_install: whether to install the set to the livedir.
     + repodir: path to the repository to manage. Uses the one configured for `s6-frontend` by default.
     + livedir: path to the live state to install a set to when `do_install=True`.
+    + accept_frontend_warning: TODO
     """
-
-    # automatically find the configured s6-frontend repository to use in commands. the value can be
-    # `None`, which happens when no configuration file was found. in this case, s6 commands will use
-    # the compiled-in default repository.
-    # s6_conf_lines = _get_s6_frontend_conf_contents(host)
-    # if s6_conf_lines is None:
-    #     # TODO should it really be a warning instead of info?
-    #     logger.warning(
-    #         "could not find an s6-frontend configuration on remote host, will use compiled-in default repository for s6 commands"
-    #     )
-    # elif s6_conf_lines == []:
-    #     logger.warning(
-    #         "remote host's s6-frontend configuration is an empty file, will use compiled-in default repository for s6 commands"
-    #     )
-    # # repodir will be `None` if not found, but possibility of None is handled, resulting in the
-    # # compiled-in default repository being used.
-    # repodir = _get_value_from_conf(key="repodir", content=s6_conf_lines)
-
-    # if not (repodir := _get_value_from_conf(key="repodir", content=s6_conf_lines)):
-    #    raise OperationError(
-    #        f"failed to extract a repodir from remote s6-frontend config: {s6_conf_lines}"
-    #    )
 
     logger.warning("The `s6.manage_set` operation is in alpha!")
     if (
@@ -531,19 +379,22 @@ def manage_set(
         )
 
     if present:
-        # remove noops from this set as conditions are satisfied
+        # remove noops from this python set as conditions are satisfied
         noops = {"create", "prescribe", "commit", "install"}
 
         # create a new set if it doesn't exist
         existing_sets = host.get_fact(S6RepositoryList, repodir=repodir)
         if the_set not in existing_sets:
             noops.remove("create")
-            if repodir is not None:
-                yield make_formatted_string_command(
-                    "s6-rc-set-new -r {0} {1}", QuoteString(repodir), QuoteString(the_set)
-                )
-            else:
-                yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(the_set))
+            yield from set_create._inner(
+                the_set, repodir=repodir, accept_frontend_warning=accept_frontend_warning
+            )
+            # if repodir is not None:
+            #    yield make_formatted_string_command(
+            #        "s6-rc-set-new -r {0} {1}", QuoteString(repodir), QuoteString(the_set)
+            #    )
+            # else:
+            #    yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(the_set))
 
         if prescriptions is not None:
             if prescriptions is False:
@@ -573,17 +424,18 @@ def manage_set(
             noops.remove("commit")
             yield from set_commit._inner(repodir=repodir, the_set=the_set)
 
+        # also non-idempotent, can it be made idempotent?
         if do_install:
             noops.remove("install")
             yield from live_install._inner(repodir=repodir, the_set=the_set, livedir=livedir)
 
-        # "global" noop if all 3 branches noop
+        # "global" noop if all 4 branches noop
         if noops == {"create", "prescribe", "commit", "install"}:
             host.noop(
-                f'the set "{the_set}" already exists, has the desired prescriptions, and no commit was requested'
+                f'the set "{the_set}" already exists, has the desired prescriptions, and no commit or live install was requested'
             )
 
-    # present=False
+    # when present=False
     else:
         if the_set in host.get_fact(S6RepositoryList, repodir=repodir):
             if repodir is not None:
@@ -598,6 +450,7 @@ def manage_set(
 
 @operation(
     is_idempotent=False,
+    # TODO re-evaluate
     idempotent_notice="Idempotent so long as `restarted in {False, None}`, `reloaded in {False, None}`, `do_commit in {False, None}`, `do_install in {False, None}`, and `command=None`.",
 )
 def service(
@@ -617,7 +470,7 @@ def service(
     command: str | None = None,
 ):
     """
-    Manage the state of s6-supervise'd services.
+    Manage the state of `s6-supervise`'d services.
 
     .. important::
         This operation is in alpha. Things may break if you use it. Additionally, there is no
@@ -714,5 +567,6 @@ def service(
             livedir=livedir,
         )
 
+    # TODO reconsider whether this is necessary, as it may be a security risk
     if command:
         yield StringCommand("s6", *map(QuoteString, shlex.split(command)))
