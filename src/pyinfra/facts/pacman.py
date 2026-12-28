@@ -111,9 +111,10 @@ class PacmanPackages(FactBase[dict[str, PackageInfo]]):
     @override
     def process(self, output):
         output = list(map(str.strip, output))
-        separator_index = output.index(_SEPARATOR)
-        if separator_index == -1:
-            raise FactProcessError(f"Could not find separator in output: {output}")
+        try:
+            separator_index = output.index(_SEPARATOR)
+        except ValueError as e:
+            raise FactProcessError(f"Could not find separator in output: {output}") from e
         existing_packages = parse_packages(PACMAN_REGEX, output[:separator_index])
         if len(existing_packages) == 0:
             raise FactProcessError(f"No packages found in output: {output}")
