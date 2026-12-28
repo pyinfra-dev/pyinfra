@@ -6,8 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase, skipIf
 
+from pyinfra.api import FactProcessError
 from pyinfra.facts.apk import ApkPackages
 from pyinfra.facts.nix import NixProfilePackages, parse_store_path_version
+from pyinfra.facts.pacman import PacmanPackages
 from pyinfra.facts.pkg import PkgPackages
 from pyinfra.facts.util.packages import (
     PackageInfo,
@@ -142,6 +144,52 @@ class TestPkgPackagesCommand(TestCase):
             )
 
         assert result.returncode == 1
+
+
+class TestPacmanPackagesCommand(TestCase):
+    def _pacmanpackages_with_fake_output(self, script: str):
+        with TemporaryDirectory() as temp_dir:
+            pacman_path = Path(temp_dir, "pacman")
+            pacman_path.write_text(script, encoding="utf-8")
+            pacman_path.chmod(0o755)
+
+            env = os.environ.copy()
+            env["PATH"] = f"{temp_dir}:{env.get('PATH', '')}"
+            result = subprocess.run(
+                PacmanPackages().command(),
+                shell=True,
+                executable="/bin/sh",
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+
+        return result
+
+    @skipIf(os.name == "nt", "requires a POSIX shell")
+    def test_pacman_su_failure(self):
+        # The YAML fact harness cannot assert shell exit statuses.
+        result = self._pacmanpackages_with_fake_output(
+            "#!/bin/sh\ncase \"$1\" in\n-Q) echo 'asdf 1.0.0' ;;\n-Su) exit 1 ;;\nesac\n",
+        )
+        assert result.returncode == 1
+
+    @skipIf(os.name == "nt", "requires a POSIX shell")
+    def test_pacman_q_failure(self):
+        result = self._pacmanpackages_with_fake_output(
+            '#!/bin/sh\ncase "$1" in\n-Q) exit 1 ;;\n-Su) exit 0 ;;\nesac\n',
+        )
+        assert result.returncode == 1
+
+    def test_raises_without_separator(self):
+        with self.assertRaisesRegex(FactProcessError, "Could not find separator"):
+            PacmanPackages().process(["asdf 1.0.0"])
+
+    def test_raises_without_installed_packages(self):
+        with self.assertRaisesRegex(FactProcessError, "No packages found"):
+            PacmanPackages().process(["__pyinfra_separator__"])
 
 
 class TestBuildPackageMap(TestCase):
