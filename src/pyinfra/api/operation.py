@@ -18,6 +18,7 @@ from typing_extensions import ParamSpec, override
 
 import pyinfra
 from pyinfra import context, logger
+from pyinfra.connectors.util import prepare_stdin_for_host
 from pyinfra.context import ctx_host, ctx_state
 
 from .arguments import EXECUTION_KWARG_KEYS, AllArguments, pop_global_arguments
@@ -318,6 +319,8 @@ def _wrap_operation(
         #
         # Get the meta kwargs (globals that apply to all hosts)
         global_arguments, global_argument_keys = pop_global_arguments(state, host, kwargs)
+        if global_arguments.get("_stdin") is not None:
+            global_arguments["_stdin"] = prepare_stdin_for_host(state, global_arguments["_stdin"])
 
         conditions = global_arguments.get("_if")
         for condition in conditions if isinstance(conditions, list) else (conditions,):

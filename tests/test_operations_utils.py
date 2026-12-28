@@ -3,6 +3,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from pyinfra.api import OperationTypeError, OperationValueError
 from pyinfra.context import ctx_host
 from pyinfra.facts.server import Hostname, LinuxName
 from pyinfra.facts.util.packages import PackageInfo, PackageStatus
@@ -13,6 +14,8 @@ from pyinfra.operations.util.files import (
     ensure_mode_int,
     generate_color_diff,
     generate_diff,
+    get_backup_extension,
+    sed_replace,
     unix_path_join,
 )
 from pyinfra.operations.util.packaging import ensure_packages
@@ -70,6 +73,29 @@ class TestGenerateColorDiff(TestCase):
         # Hunk header and context stay plain.
         assert "@@ -1,2 +1,2 @@" in lines
         assert "  a" in lines
+
+
+def test_get_backup_extension():
+    for val, expected in (
+        (False, None),
+        (None, None),
+        ("", None),
+        (0, None),
+        ("bak", "bak"),
+        ("..orig", "orig"),
+        (".2026", "2026"),
+    ):
+        assert get_backup_extension(val) == expected  # type: ignore[arg-type]
+    with patch("pyinfra.operations.util.files.get_timestamp", return_value="ts"):
+        for val in (True, 1, 2026):
+            assert get_backup_extension(val) == "ts"  # type: ignore[arg-type]
+        for val in ("", None):
+            assert (
+                str(sed_replace("f", "a", "b", backup=val)) == "sed -i.ts 's/a/b/' f && rm -f f.ts"
+            )
+    for bad in (".", "./bak", "/a/b", "bak\x00", "bak*", ["bak"], 1.5):
+        with pytest.raises(OperationValueError if isinstance(bad, str) else OperationTypeError):
+            get_backup_extension(bad)  # type: ignore[arg-type]
 
 
 class TestUnixPathJoin(TestCase):
