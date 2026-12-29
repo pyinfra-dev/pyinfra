@@ -68,7 +68,7 @@ def role(
     inherit: bool | None = None,
     createdb: bool | None = None,
     createrole: bool | None = None,
-    replication: bool = False,
+    replication: bool | None = None,
     connection_limit: int | None = None,
     # Details for speaking to PostgreSQL via `psql` CLI
     psql_user: str | None = None,
@@ -185,6 +185,7 @@ def role(
             ("INHERIT", inherit, "inherit"),
             ("CREATEDB", createdb, "createdb"),
             ("CREATEROLE", createrole, "createrole"),
+            ("REPLICATION", replication, "replication"),
         ):
             if value is not None and attribute in current_role and current_role[attribute] != value:
                 sql_bits.append(flag if value else f"NO{flag}")

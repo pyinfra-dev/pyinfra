@@ -6,7 +6,8 @@
         "inherit": false,
         "createdb": false,
         "createrole": false,
-        "connection_limit": 0
+        "connection_limit": 0,
+        "replication": false
     },
     "facts": {
         "postgres.PostgresRoles": {
@@ -17,13 +18,13 @@
                     "createrole": true,
                     "createdb": true,
                     "canlogin": true,
-                    "replication": false,
+                    "replication": true,
                     "connlimit": 5
                 }
             }
         }
     },
     "commands": [
-        "psql -Ac 'ALTER ROLE \"testuser\" NOLOGIN NOSUPERUSER NOINHERIT NOCREATEDB NOCREATEROLE CONNECTION LIMIT 0'"
+        "psql -Ac 'ALTER ROLE \"testuser\" NOLOGIN NOSUPERUSER NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 0'"
     ]
 }

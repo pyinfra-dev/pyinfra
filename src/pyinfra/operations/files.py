@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, UTC
 from fnmatch import fnmatch
 from io import StringIO
 from pathlib import Path, PurePosixPath
-from typing import IO, Any
+from typing import IO, Any, TypeGuard
 from collections.abc import Callable
 
 from jinja2 import (
@@ -660,6 +660,17 @@ def _path_in_excluded_dir(
     return False
 
 
+def _first_mode(*modes: str | int | None) -> str | int | None:
+    """The first mode given, keeping ``0``, which ``or`` would skip."""
+    return next((mode for mode in modes if mode is not None), None)
+
+
+def _mode_set(mode: object) -> TypeGuard[str | int]:
+    """Whether ``mode`` is a mode to apply: ``put`` takes ``True`` to copy the local file's
+    mode, so a boolean left after that step (``False``, or ``True`` with no local file) is not."""
+    return mode is not None and not isinstance(mode, bool)
+
+
 @operation()
 def sync(
     src: str,
@@ -794,7 +805,7 @@ def sync(
         path=dest_to_ensure,
         user=user,
         group=group,
-        mode=dir_mode or mode or get_path_permissions_mode(str(src_path)),
+        mode=_first_mode(dir_mode, mode, get_path_permissions_mode(str(src_path))),
     )
 
     # Ensure any remote dirnames
@@ -803,7 +814,7 @@ def sync(
             path=unix_path_join(dest, dir_path_curr),
             user=user,
             group=group,
-            mode=dir_mode or mode or dir_mode_curr,
+            mode=_first_mode(dir_mode, mode, dir_mode_curr),
         )
 
     # Create symlinks on remote (do this after directories but before files
@@ -825,7 +836,7 @@ def sync(
             dest=remote_filename,
             user=user,
             group=group,
-            mode=mode or get_path_permissions_mode(local_filename),
+            mode=_first_mode(mode, get_path_permissions_mode(local_filename)),
             add_deploy_dir=False,
             create_remote_dir=False,  # handled above
         )
@@ -1234,7 +1245,7 @@ def put(
         if user or group:
             yield file_utils.chown(dest, user, group)
 
-        if mode is not None:
+        if _mode_set(mode):
             yield file_utils.chmod(dest, mode)
 
         # do mtime before atime to ensure atime setting isn't undone by mtime setting
@@ -1283,7 +1294,7 @@ def put(
             if user or group:
                 yield file_utils.chown(dest, user, group)
 
-            if mode is not None:
+            if _mode_set(mode):
                 yield file_utils.chmod(dest, mode)
 
             if mtime:
@@ -1304,7 +1315,7 @@ def put(
             changed = False
 
             # Check mode
-            if mode is not None and remote_file["mode"] != mode:
+            if _mode_set(mode) and remote_file["mode"] != mode:
                 if state.config.DIFF:
                     logger.info("mode %s", format_text(str(remote_file["mode"]), "red"))
                     logger.info("mode %s", format_text(str(mode), "green"))
