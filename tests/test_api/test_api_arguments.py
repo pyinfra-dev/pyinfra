@@ -3,8 +3,17 @@ from typing import cast
 from unittest import TestCase
 
 from pyinfra.api import Config, Host, Inventory, State
-from pyinfra.api.arguments import AllArguments, pop_global_arguments
+from pyinfra.api.arguments import AllArguments, all_global_arguments, pop_global_arguments
 from pyinfra.api.exceptions import ArgumentTypeError
+
+
+class TestAllGlobalArguments(TestCase):
+    def test_changing_the_result_does_not_affect_later_calls(self):
+        arguments = all_global_arguments()
+        expected = list(arguments)
+        arguments.clear()
+        assert expected
+        assert all_global_arguments() == expected
 
 
 class TestOperationKwargs(TestCase):
