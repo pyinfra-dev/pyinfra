@@ -46,6 +46,35 @@ def new_s6_docker_container(helpers, request):
         # helpers.run(f"docker container rm {docker_container_id}")
 
 
+# present=True where a set did not exist previously
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_manage_set_create(helpers):
+    def check(host: testinfra.host.Host):
+        assert host.file("/var/lib/s6-rc/repository/sources/new_set").exists
+
+    helpers.run_container_test_host(
+        "pyinfra-test-alpine-s6-overlay",
+        "s6.manage_set the_set=new_set accept_frontend_warning=True",
+        check,
+    )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_manage_set_delete(helpers):
+    def check(host: testinfra.host.Host):
+        assert not host.file("/var/lib/s6-rc/repository/sources/current").exists
+
+    helpers.run_container_test_host(
+        "pyinfra-test-alpine-s6-overlay",
+        "s6.manage_set the_set=current present=False",
+        check,
+    )
+
+
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
@@ -61,6 +90,33 @@ def test_e2e_s6_set_copy(helpers):
         "s6.set_copy dest=copy_of_current source=current repodir=/var/lib/s6-rc/repository",
         check,
     )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_set_copy_idempotence(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
+    helpers.run_check_output(
+        f"pyinfra -y @docker/{new_s6_docker_container} "
+        + "s6.set_copy dest=copy_of_current source=current repodir=/var/lib/s6-rc/repository",
+        expected_lines=["docker build complete"]
+    )
+    stat_pre = {}
+    f = host.file("/var/lib/s6-rc/repository/sources/copy_of_current")
+    stat_pre["mtime"] = f.mtime
+    stat_pre["sha256sum"] = f.sha256sum
+    helpers.run_check_output(
+        f"pyinfra -y @docker/{new_s6_docker_container} "
+        + "s6.set_copy dest=copy_of_current source=current repodir=/var/lib/s6-rc/repository",
+        expected_lines=["docker build complete"]
+    )
+    stat_post = {}
+    f = host.file("/var/lib/s6-rc/repository/sources/copy_of_current")
+    stat_post["mtime"] = f.mtime
+    stat_post["sha256sum"] = f.sha256sum
+
+    assert stat_pre == stat_post
 
 
 @pytest.mark.end_to_end
@@ -132,39 +188,10 @@ def test_e2e_s6_manage_set_commit_install(helpers, new_s6_docker_container):
     } <= set(status_post.splitlines())
 
 
-# present=True where a set did not exist previously
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
-def test_e2e_s6_manage_set_create(helpers):
-    def check(host: testinfra.host.Host):
-        assert host.file("/var/lib/s6-rc/repository/sources/new_set").exists
-
-    helpers.run_container_test_host(
-        "pyinfra-test-alpine-s6-overlay",
-        "s6.manage_set the_set=new_set accept_frontend_warning=True",
-        check,
-    )
-
-
-@pytest.mark.end_to_end
-@pytest.mark.end_to_end_s6
-@pytest.mark.end_to_end_docker
-def test_e2e_s6_manage_set_delete(helpers):
-    def check(host: testinfra.host.Host):
-        assert not host.file("/var/lib/s6-rc/repository/sources/current").exists
-
-    helpers.run_container_test_host(
-        "pyinfra-test-alpine-s6-overlay",
-        "s6.manage_set the_set=current present=False",
-        check,
-    )
-
-
-@pytest.mark.end_to_end
-@pytest.mark.end_to_end_s6
-@pytest.mark.end_to_end_docker
-def test_e2e_s6_stop_services(helpers):
+def test_e2e_s6_service_stop_multi(helpers):
     def check(host: testinfra.host.Host):
         status = host.check_output("s6-rc -c list")
         # assert "dbus-srv/longrun/down/explicit" in status.splitlines()
@@ -187,7 +214,7 @@ def test_e2e_s6_stop_services(helpers):
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
-def test_e2e_s6_start_services_idempotence(helpers, new_s6_docker_container):
+def test_e2e_s6_service_start_multi_idempotence(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
 
     # test if it starts the services
@@ -219,7 +246,7 @@ def test_e2e_s6_start_services_idempotence(helpers, new_s6_docker_container):
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_enable_idempotence(helpers, new_s6_docker_container):
+def test_e2e_s6_service_enable_multi_idempotence(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
 
     # base test
@@ -251,7 +278,7 @@ def test_e2e_s6_service_enable_idempotence(helpers, new_s6_docker_container):
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_disable(helpers, new_s6_docker_container):
+def test_e2e_s6_service_disable_multi(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     status_pre = host.check_output("s6-rc-set-status current")
     helpers.run_check_output(
@@ -276,7 +303,7 @@ def test_e2e_s6_service_disable(helpers, new_s6_docker_container):
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_enable_always(helpers, new_s6_docker_container):
+def test_e2e_s6_service_enable_always_multi(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     status_pre = host.check_output("s6-rc-set-status current")
     helpers.run_check_output(
@@ -301,7 +328,7 @@ def test_e2e_s6_service_enable_always(helpers, new_s6_docker_container):
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_enable_masked(helpers, new_s6_docker_container):
+def test_e2e_s6_service_enable_masked_multi(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     status_pre = host.check_output("s6-rc-set-status current")
     helpers.run_check_output(
@@ -328,7 +355,7 @@ def test_e2e_s6_service_enable_masked(helpers, new_s6_docker_container):
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_enable_commit_install(helpers, new_s6_docker_container):
+def test_e2e_s6_service_enable_commit_install_multi(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     set_status_pre = host.check_output("s6-rc-set-status current")
     live_status_pre = host.check_output("s6-rc -c list")
