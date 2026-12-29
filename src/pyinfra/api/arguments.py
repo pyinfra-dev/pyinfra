@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import os
 from io import TextIOBase
 from typing import (
@@ -24,7 +25,6 @@ if TYPE_CHECKING:
     from pyinfra.api import Config, Host, State
 
 T = TypeVar("T")
-default_sentinel = object()
 
 EnvValue = str | HiddenValue
 
@@ -468,14 +468,17 @@ def pop_global_arguments(
     arguments: dict[str, Any] = {}
     found_keys: list[str] = []
 
+    # Merge the host data once: each `host.data.<key>` lookup goes through every data source
+    # again, and this runs for every argument of every operation and fact.
+    host_data = host.data.dict()
+
     for key, type_ in all_global_arguments():
         argument_meta = all_argument_meta[key]
         handler = argument_meta.handler
         default: Any = argument_meta.default(config)
 
-        host_default = getattr(host.data, key, default_sentinel)
-        if host_default is not default_sentinel:
-            default = host_default
+        if key in host_data:
+            default = copy.copy(host_data[key])
 
         if key in kwargs:
             found_keys.append(key)
