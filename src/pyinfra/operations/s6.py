@@ -213,7 +213,7 @@ def set_create(the_set: str, repodir: str | None = None, accept_frontend_warning
         )
     else:
         if accept_frontend_warning:
-            logger.warn(
+            logger.warning(
                 "s6-frontend does not have a command to create a new set in the configured frontend repository, so s6-rc's s6-rc-set-new will be used, which will use the compiled-in default repository, probably /var/lib/s6-rc/repository"
             )
             yield make_formatted_string_command("s6-rc-set-new {0}", QuoteString(the_set))
@@ -325,7 +325,7 @@ def live_install(repodir: str | None = None, the_set: str = "current", livedir: 
             "s6-rc-set-install -l {0} {1}", QuoteString(livedir), QuoteString(the_set)
         )
     else:
-        yield make_formatted_string_command("s6 live install -s {0}", QuoteString(the_set))
+        yield make_formatted_string_command("s6 live install {0}", QuoteString(the_set))
 
 
 @operation(
@@ -374,7 +374,7 @@ def manage_set(
         and repodir is None
         and host.get_fact(S6SetStatus, the_set, repodir, _success_exit_codes=[0, 3]) is None
     ):
-        logger.warn(
+        logger.warning(
             "s6-frontend does not have a command to create a new set so s6-rc's s6-rc-set-new will be used, which will use the compiled-in default repository, probably /var/lib/s6-rc/repository"
         )
 
@@ -446,6 +446,13 @@ def manage_set(
                 yield make_formatted_string_command("s6-rc-set-delete {0}", QuoteString(the_set))
         else:
             host.noop(f'the set "{the_set}" is already nonexistent')
+
+
+# TODO
+# atomic version of s6 set check && s6 set commit && s6 live install && s6 live reset
+# @operation()
+# def apply_set():
+#    pass
 
 
 @operation(

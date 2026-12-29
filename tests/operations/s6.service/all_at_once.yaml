@@ -39,4 +39,4 @@ commands:
   - s6 set enable -p -s webserver nftables php-fpm tipidee
   - s6 set check -F webserver
   - s6 set commit webserver
-  - s6 live install -s webserver
+  - s6 live install webserver

@@ -21,7 +21,7 @@ def s6_docker_image(helpers):
     yield
     # remove the image after test run completed
     # TODO does keeping the image have benefits?
-    #helpers.run("docker image rm pyinfra-test-alpine-s6-overlay")
+    # helpers.run("docker image rm pyinfra-test-alpine-s6-overlay")
 
 
 # create a new container from the image for each test and remove it after the test
@@ -43,7 +43,7 @@ def new_s6_docker_container(helpers, request):
         yield docker_container_id
     finally:
         helpers.run(f"docker container kill {docker_container_id}")
-        #helpers.run(f"docker container rm {docker_container_id}")
+        # helpers.run(f"docker container rm {docker_container_id}")
 
 
 @pytest.mark.end_to_end
@@ -98,41 +98,38 @@ def test_e2e_s6_manage_set_commit(helpers, new_s6_docker_container):
     assert not host.file("/var/lib/s6-rc/repository/compiled/current").exists
     helpers.run_check_output(
         f"pyinfra -y @docker/{new_s6_docker_container} "
-        + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true, "prescriptions":{"darkhttpd-srv": "active", "darkhttpd-log": "active"}}]\'',
+        + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true, "prescriptions": {"darkhttpd-srv": "active", "darkhttpd-log": "active"}}]\'',
         expected_lines=["docker build complete"],
     )
 
     assert host.file("/var/lib/s6-rc/repository/compiled/current").exists
 
 
-# no point to test idempotence, even if s6 set commit is idempotent, it is not considered
-# "pyinfra-idempotent", as commit_set ooption for manage_set always yields a command
-# @pytest.mark.end_to_end
-# @pytest.mark.end_to_end_s6
-# def test_e2e_s6_manage_set_commit_semi_idempotence(helpers, s6_docker_image):
-#    host = testinfra.get_host(f"docker://{s6_docker_image}")
-#    host.run_expect([0], "s6 set enable top")
-#    host.run_expect([0], "s6 set commit")
-#    old_mtime = host.file("/var/lib/s6-rc/repository/compiled/current").mtime
-#    helpers.run_check_output(
-#        f"pyinfra -y @docker/{s6_docker_image} " + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true}]\'',
-#        expected_lines=["docker build complete"],
-#    )
-#    new_mtime = host.file("/var/lib/s6-rc/repository/compiled/current").mtime
-#
-#    assert new_mtime == old_mtime
-
-
 @pytest.mark.end_to_end
-# @pytest.mark.end_to_end_docker
-def test_e2e_s6_manage_set_install(helpers):
-    pass
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_manage_set_commit_install(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
+    status_pre = host.check_output("s6-rc -c list")
+    # enable nix-daemon and live install it
+    # TODO why does s6 live install fail, thinking set is not up-to-date?
+    helpers.run_check_output(
+        f"pyinfra --debug -y @docker/{new_s6_docker_container} "
+        + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true, "do_install": true, "prescriptions": {"nix-daemon-srv": "active", "nix-daemon-log": "active"}}]\'',
+        expected_lines=["docker build complete"],
+    )
+    status_post = host.check_output("s6-rc -c list")
 
-
-@pytest.mark.end_to_end
-# @pytest.mark.end_to_end_docker
-def test_e2e_s6_manage_set_commit_install(helpers):
-    pass
+    # nix daemon is down before the operation
+    assert {
+        "nix-daemon-srv/longrun//down/",
+        "nix-daemon-log/longrun//down/",
+    } <= set(status_pre.splitlines())
+    # nix daemon is running after the operation
+    assert {
+        "nix-daemon-srv/longrun//up/",
+        "nix-daemon-log/longrun//up/",
+    } <= set(status_post.splitlines())
 
 
 # present=True where a set did not exist previously
@@ -170,7 +167,6 @@ def test_e2e_s6_manage_set_delete(helpers):
 def test_e2e_s6_stop_services(helpers):
     def check(host: testinfra.host.Host):
         status = host.check_output("s6-rc -c list")
-        print(status.splitlines())
         # assert "dbus-srv/longrun/down/explicit" in status.splitlines()
         assert {
             "nix-daemon-srv/longrun//down/",
@@ -253,24 +249,115 @@ def test_e2e_s6_service_enable_idempotence(helpers, new_s6_docker_container):
 
 
 @pytest.mark.end_to_end
-# @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_disable(helpers):
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_service_disable(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
+    status_pre = host.check_output("s6-rc-set-status current")
+    helpers.run_check_output(
+        f"pyinfra -y @docker/{new_s6_docker_container} "
+        + 's6.service \'[[["polkit-srv", "polkit-log"]], {"enabled": false}]\'',
+        expected_lines=["docker build complete"],
+    )
+    status_post = host.check_output("s6-rc-set-status current")
+
+    # before: polkit was enabled
+    assert {
+        "polkit-srv/active",
+        "polkit-log/active",
+    } <= set(status_pre.splitlines())
+    # after: polkit has been disabled
+    assert {
+        "polkit-srv/usable",
+        "polkit-log/usable",
+    } <= set(status_post.splitlines())
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_service_enable_always(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
+    status_pre = host.check_output("s6-rc-set-status current")
+    helpers.run_check_output(
+        f"pyinfra -y @docker/{new_s6_docker_container} "
+        + 's6.service \'[[["polkit-srv", "polkit-log"]], {"enabled": true, "enabled_rx": "always"}]\'',
+        expected_lines=["docker build complete"],
+    )
+    status_post = host.check_output("s6-rc-set-status current")
+
+    # before: polkit was enabled
+    assert {
+        "polkit-srv/active",
+        "polkit-log/active",
+    } <= set(status_pre.splitlines())
+    # after: polkit is enabled and marked essential
+    assert {
+        "polkit-srv/always",
+        "polkit-log/always",
+    } <= set(status_post.splitlines())
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_service_enable_masked(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
+    status_pre = host.check_output("s6-rc-set-status current")
+    helpers.run_check_output(
+        f"pyinfra -y @docker/{new_s6_docker_container} "
+        + 's6.service \'[[["polkit-srv", "polkit-log"]], {"enabled": false, "disabled_rx": "masked"}]\'',
+        expected_lines=["docker build complete"],
+    )
+    status_post = host.check_output("s6-rc-set-status current")
+
+    # before: polkit was enabled
+    assert {
+        "polkit-srv/active",
+        "polkit-log/active",
+    } <= set(status_pre.splitlines())
+    # after: polkit is masked
+    assert {
+        "polkit-srv/masked",
+        "polkit-log/masked",
+    } <= set(status_post.splitlines())
     pass
 
 
 @pytest.mark.end_to_end
-# @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_enable_always(helpers):
-    pass
+@pytest.mark.end_to_end_s6
+@pytest.mark.end_to_end_docker
+def test_e2e_s6_service_enable_commit_install(helpers, new_s6_docker_container):
+    host = testinfra.get_host(f"docker://{new_s6_docker_container}")
+    set_status_pre = host.check_output("s6-rc-set-status current")
+    live_status_pre = host.check_output("s6-rc -c list")
+    # enable nix-daemon and live install it
+    # TODO set commit is not up to date?
+    helpers.run_check_output(
+        f"pyinfra -y @docker/{new_s6_docker_container} "
+        + 's6.service \'[[["nix-daemon-srv", "nix-daemon-log"]], {"the_set": "current", "running": true, "enabled": true, "do_commit": true, "do_install": true}]\'',
+        expected_lines=["docker build complete"],
+    )
+    set_status_post = host.check_output("s6-rc-set-status current")
+    live_status_post = host.check_output("s6-rc -c list")
 
-
-@pytest.mark.end_to_end
-# @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_enable_masked(helpers):
-    pass
-
-
-@pytest.mark.end_to_end
-# @pytest.mark.end_to_end_docker
-def test_e2e_s6_service_enable_commit_install(helpers):
-    pass
+    # nix daemon is disabled before the operation
+    assert {
+        "nix-daemon-srv/usable",
+        "nix-daemon-log/usable",
+    } <= set(set_status_pre.splitlines())
+    # nix daemon is down before the operation
+    assert {
+        "nix-daemon-srv/longrun//down/",
+        "nix-daemon-log/longrun//down/",
+    } <= set(live_status_pre.splitlines())
+    # nix daemon is enabled after the operation
+    assert {
+        "nix-daemon-srv/active",
+        "nix-daemon-log/active",
+    } <= set(set_status_post.splitlines())
+    # nix daemon is running after the operation
+    assert {
+        "nix-daemon-srv/longrun//up/",
+        "nix-daemon-log/longrun//up/",
+    } <= set(live_status_post.splitlines())
