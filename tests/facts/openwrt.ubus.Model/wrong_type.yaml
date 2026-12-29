@@ -1,0 +1,23 @@
+command: ubus call system board
+requires_command: ubus
+output:
+  - '{'
+  - '        "kernel": "1.2.3",'
+  - '        "hostname": "OpenWrt",'
+  - '        "system": "ARMv8 Processor rev 0",'
+  - '        "model": ["Corpo", "Router", "Extreme"],'
+  - '        "board_name": "corpo_extreme",'
+  - '        "rootfs_type": "squashfs",'
+  - '        "release": {'
+  - '                "distribution": "OpenWrt",'
+  - '                "version": "4.5.6",'
+  - '                "firmware_url": "https://downloads.openwrt.org/",'
+  - '                "revision": "2",'
+  - '                "target": "abcdefg",'
+  - '                "description": "An OpenWrt build",'
+  - '                "builddate": "1234567890"'
+  - '        }'
+  - '}'
+exception:
+  name: FactProcessError
+  message: model should be a string, but it was not a string in the JSON response

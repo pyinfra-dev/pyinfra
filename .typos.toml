@@ -21,6 +21,8 @@ extend-ignore-re = [
     "\\[e\\]nabled", # Literal dnf module list hint legend
     "\\[i\\]nstalled", # Literal dnf module list hint legend
     "\\(@[\\w-]+\\)", # GitHub usernames credited in CHANGELOG.md
+    "TP-Link TL-WR1043N\\/ND v4", # openwrt ubus board fact example output
+    "ar71xx\\/generic", # openwrt ubus board fact example output
 ]
 
 [default.extend-words]
