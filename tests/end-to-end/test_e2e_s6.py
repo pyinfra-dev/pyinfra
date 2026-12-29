@@ -105,6 +105,7 @@ def test_e2e_s6_manage_set_commit(helpers, new_s6_docker_container):
     assert host.file("/var/lib/s6-rc/repository/compiled/current").exists
 
 
+# TODO tooling issue, "s6-rc-set-install: fatal: set current is not up-to-date; commit it first""
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
@@ -112,7 +113,6 @@ def test_e2e_s6_manage_set_commit_install(helpers, new_s6_docker_container):
     host = testinfra.get_host(f"docker://{new_s6_docker_container}")
     status_pre = host.check_output("s6-rc -c list")
     # enable nix-daemon and live install it
-    # TODO why does s6 live install fail, thinking set is not up-to-date?
     helpers.run_check_output(
         f"pyinfra --debug -y @docker/{new_s6_docker_container} "
         + 's6.manage_set \'[[], {"the_set": "current", "do_commit": true, "do_install": true, "prescriptions": {"nix-daemon-srv": "active", "nix-daemon-log": "active"}}]\'',
@@ -324,6 +324,7 @@ def test_e2e_s6_service_enable_masked(helpers, new_s6_docker_container):
     pass
 
 
+# TODO tooling issue, "s6-rc-set-install: fatal: set current is not up-to-date; commit it first""
 @pytest.mark.end_to_end
 @pytest.mark.end_to_end_s6
 @pytest.mark.end_to_end_docker
@@ -332,7 +333,6 @@ def test_e2e_s6_service_enable_commit_install(helpers, new_s6_docker_container):
     set_status_pre = host.check_output("s6-rc-set-status current")
     live_status_pre = host.check_output("s6-rc -c list")
     # enable nix-daemon and live install it
-    # TODO set commit is not up to date?
     helpers.run_check_output(
         f"pyinfra -y @docker/{new_s6_docker_container} "
         + 's6.service \'[[["nix-daemon-srv", "nix-daemon-log"]], {"the_set": "current", "running": true, "enabled": true, "do_commit": true, "do_install": true}]\'',
