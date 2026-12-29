@@ -1,0 +1,21 @@
+# TODO wait until s6-rc-set-new has an analogue in s6-frontend
+args:
+  - newset
+kwargs:
+  present: true
+  prescriptions:
+    nftables: active
+    mysqld: usable
+    tipidee: active
+  repodir: null
+facts:
+  s6.S6RepositoryList:
+    repodir=None:
+      - current
+  s6.S6SetStatus:
+    repodir=None, the_set=newset:
+      null
+
+exception:
+  name: NotImplementedError
+  message: s6-frontend does not have a command to create a new set in the configured frontend repository. If you want to use the compiled-in default repository (probably /var/lib/s6-rc/repository), pass accept_frontend_warning=True to the operation

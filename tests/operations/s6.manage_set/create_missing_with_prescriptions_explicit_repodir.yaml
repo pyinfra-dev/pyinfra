@@ -1,0 +1,21 @@
+args:
+  - newset
+kwargs:
+  present: true
+  prescriptions:
+    nftables: active
+    mysqld: usable
+    tipidee: active
+  repodir: /etc/s6/repo
+facts:
+  s6.S6RepositoryList:
+    repodir=/etc/s6/repo:
+      - current
+  s6.S6SetStatus:
+    repodir=/etc/s6/repo, the_set=newset:
+      null
+
+commands:
+  - s6-rc-set-new -r /etc/s6/repo newset
+  - s6-rc-set-change -r /etc/s6/repo -p newset active nftables tipidee
+  - s6-rc-set-change -r /etc/s6/repo -p newset usable mysqld
