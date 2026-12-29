@@ -24,6 +24,22 @@ from .util.docker import ContainerSpec, handle_docker, parse_image_reference
 DOCKER_HUB_SERVER = "https://index.docker.io/v1/"
 
 
+def _target_servers(server: str | None, docker_cmd: str) -> frozenset[str]:
+    """
+    Registry keys that count as an existing login to ``server``.
+
+    ``podman login`` with no registry argument stores the ``registries.conf``
+    search registry (``docker.io``) rather than Docker's URL form, and
+    ``prepareForEdit`` only rewrites the key back to the Docker form when
+    ``DOCKER_CONFIG`` pins a Docker-compatible file, so both spellings count.
+    """
+    if server is not None:
+        return frozenset({server})
+    if os.path.basename(docker_cmd).startswith("podman"):
+        return frozenset({"docker.io", DOCKER_HUB_SERVER})
+    return frozenset({DOCKER_HUB_SERVER})
+
+
 @operation()
 def container(
     container: str,
@@ -773,13 +789,15 @@ def login(
     + force: re-run the login command even if already authenticated
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
-    Idempotency is checked against the merged auths of every file the CLI
-    looks up: ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker, and
-    for Podman the ``${REGISTRY_AUTH_FILE}``, ``/run/containers/$(id -u)``,
+    Idempotency is checked against the auth files the CLI resolves:
+    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker, and for Podman
+    the single file pinned by ``${REGISTRY_AUTH_FILE}`` or ``${DOCKER_CONFIG}``,
+    otherwise the runtime auth file (``$XDG_RUNTIME_DIR/containers/auth.json``,
+    or ``/run/containers/$(id -u)/auth.json`` when unset),
     ``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json`` and
-    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` files. If the server is
-    already present, the operation is a no-op. Use
-    ``force=True`` to re-run the login command (e.g. after rotating credentials).
+    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``. If the server is already
+    present, the operation is a no-op. Use ``force=True`` to re-run the login
+    command (e.g. after rotating credentials).
 
     The password is piped to the `login --password-stdin` subcommand so it is not
     exposed on the command line, and is masked in pyinfra's command log.
@@ -814,7 +832,7 @@ def login(
 
     if not force:
         existing_auths = host.get_fact(DockerAuths, docker_cmd=docker_cmd)
-        if target_server in existing_auths:
+        if not _target_servers(server, docker_cmd).isdisjoint(existing_auths):
             host.noop(f"Already logged in to Docker registry {target_server}")
             return
 
@@ -843,10 +861,11 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
     No-ops when the server is not present in the file the logout command
-    edits: ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker, and the
-    Podman auth file
-    (``${REGISTRY_AUTH_FILE:-/run/containers/$(id -u)}/containers/auth.json``)
-    for Podman. Docker-config-only entries are not removed by
+    edits: ``${DOCKER_CONFIG:-$HOME/.docker}/config.json`` for Docker, and for
+    Podman the file pinned by ``${REGISTRY_AUTH_FILE}`` or ``${DOCKER_CONFIG}``,
+    or the runtime auth file (``$XDG_RUNTIME_DIR/containers/auth.json``, or
+    ``/run/containers/$(id -u)/auth.json`` when unset) when neither is set.
+    Entries in the other Podman auth files are not removed by
     ``podman logout`` and are therefore treated as logged out for Podman.
 
     **Examples:**
@@ -874,7 +893,7 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
         docker_cmd=docker_cmd,
         merged=not os.path.basename(docker_cmd).startswith("podman"),
     )
-    if target_server not in existing_auths:
+    if _target_servers(server, docker_cmd).isdisjoint(existing_auths):
         host.noop(f"Not logged in to Docker registry {target_server}")
         return
 

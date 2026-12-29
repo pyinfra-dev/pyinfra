@@ -6,8 +6,8 @@ These operations are thin proxies around the equivalent Docker operations,
 routing all commands through the ``podman`` CLI instead of ``docker``.
 
 ``podman`` does not provide a ``plugin`` command, so there is no
-``podman.plugin`` proxy. ``podman.network`` does not support the
-``--scope``, ``--ingress``, ``--attachable`` and ``--aux-address`` flags;
+``podman.plugin`` proxy. ``podman.network`` does not support the ``--scope``,
+``--ingress``, ``--attachable``, ``--aux-address`` and ``--ipam-opt`` flags;
 passing any of them raises :class:`~pyinfra.api.exceptions.OperationError`.
 """
 
@@ -244,8 +244,8 @@ def network(
     labels: list[str] | None = None,
     ingress: bool = False,
     attachable: bool = False,
-    internal: bool = False,
     present: bool = True,
+    internal: bool = False,
 ):
     """
     Manage Podman networks.
@@ -331,10 +331,12 @@ def login(username: str, password: str, server: str | None = None, force: bool =
     through ``podman login`` instead of ``docker login`` (``docker_cmd`` is
     fixed to ``podman``).
 
-    Idempotency is checked against the Podman auth file
-    (``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json``): if the
-    server is already present, the operation is a no-op. Use ``force=True``
-    to re-run the login command (e.g. after rotating credentials).
+    Idempotency is checked against the auth files Podman resolves: the single
+    file pinned by ``${REGISTRY_AUTH_FILE}`` or ``${DOCKER_CONFIG}``, or the
+    runtime auth file, the XDG config auth file and the Docker config when
+    neither is set. If the server is already present, the operation is a
+    no-op. Use ``force=True`` to re-run the login command (e.g. after rotating
+    credentials).
 
     + username: username to authenticate with
     + password: password to authenticate with
@@ -362,8 +364,10 @@ def logout(server: str | None = None):
     through ``podman logout`` instead of ``docker logout`` (``docker_cmd`` is
     fixed to ``podman``).
 
-    No-ops when the server is not present in the Podman auth file
-    (``${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/containers/auth.json``).
+    No-ops when the server is not present in the file ``podman logout`` edits:
+    the one pinned by ``${REGISTRY_AUTH_FILE}`` or ``${DOCKER_CONFIG}``, or the
+    runtime auth file (``$XDG_RUNTIME_DIR/containers/auth.json``, or
+    ``/run/containers/$(id -u)/auth.json`` when unset) when neither is set.
 
     + server: registry server to log out of (defaults to Docker Hub)
     """

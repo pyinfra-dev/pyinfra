@@ -411,47 +411,67 @@ class DockerAuths(FactBase[list[str]]):
 
     With ``docker_cmd="docker"`` the Docker config
     (``${DOCKER_CONFIG:-$HOME/.docker}/config.json``) is read.
-    With ``docker_cmd="podman"`` the auth files Podman checks are read and
-    their ``auths`` entries merged: ``${REGISTRY_AUTH_FILE}`` (if set),
-    then ``${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json``,
-    ``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json`` and finally
-    ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``. This matches the lookup
-    order ``podman login`` uses, so the fact reflects the registries Podman
-    considers the user logged in to.
+
+    With ``docker_cmd="podman"`` the auth files Podman itself resolves are
+    read. ``REGISTRY_AUTH_FILE`` and ``DOCKER_CONFIG`` each pin a single file,
+    and Podman uses only that file when either is set; otherwise Podman reads
+    the runtime auth file (``$XDG_RUNTIME_DIR/containers/auth.json``, or
+    ``/run/containers/$(id -u)/auth.json`` when that variable is unset), the
+    XDG config auth file
+    (``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json``) and the
+    Docker config (``${DOCKER_CONFIG:-$HOME/.docker}/config.json``).
 
     Returns an empty list if no config file exists or no auths are stored.
 
     Parameters:
-    + merged: when ``True`` (the default) the auths from every lookup file are
-      merged, which is what ``docker.login`` relies on for idempotency.
-      ``docker.logout`` passes ``False`` for Podman because ``podman logout``
-      only edits the Podman auth file and cannot remove Docker-config entries.
+    + merged: when ``True`` (the default) the auths from every file Podman
+      reads are merged, which is what ``docker.login`` relies on for
+      idempotency. ``docker.logout`` passes ``False`` for Podman because
+      ``podman logout`` only edits the pinned file, or the runtime auth file
+      when neither variable is set.
     """
 
     @override
     def command(self, docker_cmd: str = "docker", merged: bool = True) -> str:
-        if os.path.basename(docker_cmd).startswith("podman"):
-            if not merged:
-                # `podman logout` only edits the Podman auth file, so the
-                # no-op check looks only at that file.
-                return (
-                    'config="${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json}"; '
-                    '[ -r "$config" ] && cat "$config" || echo "{}"'
-                )
-            # Merge the auths Podman looks up across all files it checks, so
-            # `docker.login` idempotency matches what `podman login` sees.
-            sep = "__PYINFRA_DOCKERAUTS__"
-            return (
-                f'sep="{sep}"; '
-                'for f in "${REGISTRY_AUTH_FILE:-}" '
-                '"${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json" '
-                '"${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json" '
-                '"${DOCKER_CONFIG:-$HOME/.docker}/config.json"; do '
-                '[ -n "$f" ] && [ -r "$f" ] && { cat "$f"; printf "%s\\n" "$sep"; }; '
-                "done"
+        if not os.path.basename(docker_cmd).startswith("podman"):
+            auth_file = "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+            return f'config="{auth_file}"; [ -r "$config" ] && cat "$config" || echo "{{}}"'
+
+        # Mirror containers/image's auth-file resolution: `REGISTRY_AUTH_FILE`
+        # becomes `AuthFilePath` and `DOCKER_CONFIG` becomes
+        # `DockerCompatAuthFilePath`, and either one marks the path
+        # user-specified, so Podman uses that single file and skips the
+        # fallbacks. `merged=False` reads only the file `podman logout` edits:
+        # the pinned one, or the runtime auth file when neither is set.
+        #
+        # The runtime auth file is `$XDG_RUNTIME_DIR/containers/auth.json`, but
+        # the per-UID fallback is `/run/containers/<uid>/auth.json` - without
+        # the extra `containers` segment, which `defaultPerUIDPathFormat`
+        # already includes.
+        runtime_auth = (
+            'if [ -n "${XDG_RUNTIME_DIR:-}" ]; then '
+            'runtime="$XDG_RUNTIME_DIR/containers/auth.json"; else '
+            'runtime="/run/containers/$(id -u)/auth.json"; fi; '
+        )
+        fallbacks = (
+            ""
+            if not merged
+            else (
+                ' "${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json"'
+                ' "${DOCKER_CONFIG:-$HOME/.docker}/config.json"'
             )
-        auth_file = "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
-        return f'config="{auth_file}"; [ -r "$config" ] && cat "$config" || echo "{{}}"'
+        )
+
+        sep = "__PYINFRA_DOCKERAUTS__"
+        return (
+            'if [ -n "${REGISTRY_AUTH_FILE:-}" ]; then set -- "$REGISTRY_AUTH_FILE"; '
+            'elif [ -n "${DOCKER_CONFIG:-}" ]; then set -- "$DOCKER_CONFIG/config.json"; '
+            f'else {runtime_auth}set -- "$runtime"{fallbacks}; fi; '
+            f'sep="{sep}"; '
+            'for f in "$@"; do '
+            '[ -r "$f" ] && { cat "$f"; printf "%s\\n" "$sep"; }; '
+            "done; true"
+        )
 
     @override
     def process(self, output: list[str]) -> list[str]:

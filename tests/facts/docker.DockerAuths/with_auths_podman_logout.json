@@ -1,6 +1,6 @@
 {
     "arg": {"docker_cmd": "podman", "merged": false},
-    "command": "config=\"${REGISTRY_AUTH_FILE:-${XDG_RUNTIME_DIR:-/run/containers/$(id -u)}/containers/auth.json}\"; [ -r \"$config\" ] && cat \"$config\" || echo \"{}\"",
+    "command": "if [ -n \"${REGISTRY_AUTH_FILE:-}\" ]; then set -- \"$REGISTRY_AUTH_FILE\"; elif [ -n \"${DOCKER_CONFIG:-}\" ]; then set -- \"$DOCKER_CONFIG/config.json\"; else if [ -n \"${XDG_RUNTIME_DIR:-}\" ]; then runtime=\"$XDG_RUNTIME_DIR/containers/auth.json\"; else runtime=\"/run/containers/$(id -u)/auth.json\"; fi; set -- \"$runtime\"; fi; sep=\"__PYINFRA_DOCKERAUTS__\"; for f in \"$@\"; do [ -r \"$f\" ] && { cat \"$f\"; printf \"%s\\n\" \"$sep\"; }; done; true",
     "output": ["{\"auths\": {\"myregistry.io:5000\": {\"auth\": \"yyy\"}}}"],
     "fact": ["myregistry.io:5000"]
 }
