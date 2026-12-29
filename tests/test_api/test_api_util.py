@@ -2,13 +2,19 @@ import inspect
 import os
 import tempfile
 from io import BytesIO, StringIO
+from types import SimpleNamespace
+from typing import cast
 from unittest import TestCase
+from unittest.mock import patch
 
 from jinja2 import DictLoader, Undefined
 
+from pyinfra.api.state import State
 from pyinfra.api.util import (
+    PYINFRA_INSTALL_DIR,
     format_exception,
     get_caller_frameinfo,
+    get_operation_order_from_stack,
     get_file_io,
     get_template,
     try_int,
@@ -113,6 +119,33 @@ def test_template_cache_isolates_environment_options(tmp_path):
         == "custom"
     )
     assert get_template(filename).render(value="default") == "[[ value ]]\n"
+
+
+class TestGetOperationOrderFromStack(TestCase):
+    def _get_order(self, deploy_filename):
+        # user deploy (line 2) -> user helper (line 4) -> pyinfra internals -> function
+        namespace = {"get_order": get_operation_order_from_stack}
+        for filename, code in (
+            (f"{PYINFRA_INSTALL_DIR}/internal.py", "def internal(s):\n    return get_order(s)"),
+            ("/deploys/helper.py", "\n\ndef helper(s):\n    return internal(s)"),
+            ("/deploys/deploy.py", "def deploy(s):\n    return helper(s)"),
+        ):
+            exec(compile(code, filename, "exec"), namespace)
+
+        state = SimpleNamespace(current_deploy_filename=deploy_filename, current_op_file_number=7)
+        return namespace["deploy"](cast(State, state))
+
+    def test_lines_from_the_deploy_file_without_pyinfra_frames(self):
+        with patch("pyinfra.is_cli", True):
+            assert self._get_order("/deploys/deploy.py") == [7, 2, 4]
+
+    def test_no_file_number_outside_of_cli_mode(self):
+        with patch("pyinfra.is_cli", False):
+            assert self._get_order("/deploys/deploy.py") == [2, 4]
+
+    def test_deploy_file_not_in_stack(self):
+        with patch("pyinfra.is_cli", True):
+            assert self._get_order("/deploys/missing.py") == [7]
 
 
 class TestApiUtilFileIO(TestCase):
