@@ -2232,7 +2232,12 @@ def block(
         else ""
     )
     out_prep = StringCommand(
-        f'OUT="$(TMPDIR={tmp_dir} mktemp -t pyinfra.XXXXXX)" && ',
+        StringCommand(
+            'OUT="$(TMPDIR=',
+            QuoteString(tmp_dir),
+            ' mktemp -t pyinfra.XXXXXX)" && ',
+            _separator="",
+        ),
         *mode_get,
         *owner_get,
     )
@@ -2278,6 +2283,9 @@ def block(
             # a) no file or b) file but no markers and we're adding at start or end.
             # here = hex(random.randint(0, 2147483647)) # not used as not testable
             here = "PYINFRAHERE"
+            # a line equal to the delimiter would end the heredoc early
+            while here in block_with_markers.split("\n"):
+                here += "_"
             original = q_path if current is not None else QuoteString("/dev/null")
             cmd = StringCommand(
                 out_prep,
@@ -2293,17 +2301,23 @@ def block(
         elif current == []:  # markers not found and have a pattern to match (not start or end)
             if not isinstance(line, str):
                 raise OperationTypeError("'line' must be a regex or a string")
-            regex = adjust_regex(line, escape_regex_characters)
+            # escape each "/" that isn't already, as it would end the awk regex
+            regex = re.sub(
+                r"(\\.)|/",
+                lambda match: match[1] or r"\/",
+                adjust_regex(line, escape_regex_characters),
+            )
             print_before = "{ print }" if before else ""
             print_after = "{ print }" if after else ""
             prog = (
-                'awk \'BEGIN {x=ARGV[2]; ARGV[2]=""} '
+                'BEGIN {x=ARGV[2]; ARGV[2]=""} '
                 f"{print_after} f!=1 && /{regex}/ {{ print x; f=1}} "
-                f"END {{if (f==0) print x }} {print_before}'"
+                f"END {{if (f==0) print x }} {print_before}"
             )
             cmd = StringCommand(
                 out_prep,
-                prog,
+                "awk",
+                QuoteString(prog),
                 q_path,
                 QuoteString(block_with_markers),
                 '> "$OUT"',
@@ -2351,7 +2365,7 @@ def block(
                 q_path,
                 QuoteString(mark_1),
                 QuoteString(mark_2),
-                "> $OUT",
+                '> "$OUT"',
                 real_out,
             )
 
