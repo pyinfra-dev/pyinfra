@@ -1,0 +1,10 @@
+args:
+  - /opt/app
+kwargs:
+  filter: ["@app/core", "@app/web"]
+  frozen_lockfile: true
+  ignore_scripts: true
+  package_import_method: copy
+  force: true
+commands:
+  - cd /opt/app && pnpm --filter @app/core --filter @app/web install --frozen-lockfile --ignore-scripts --package-import-method copy --force

@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  filter: "@app/core"
+facts:
+  pnpm.PnpmModulesUpToDate:
+    directory=/opt/app: true
+commands:
+  - cd /opt/app && pnpm --filter @app/core install

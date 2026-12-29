@@ -1,0 +1,7 @@
+args:
+  - /opt/immich/server
+kwargs:
+  filter: ["@immich/sdk", "@immich/plugin-sdk", "@immich/plugin-core", "immich"]
+  frozen_lockfile: true
+commands:
+  - cd /opt/immich/server && pnpm --filter @immich/sdk --filter @immich/plugin-sdk --filter @immich/plugin-core --filter immich install --frozen-lockfile

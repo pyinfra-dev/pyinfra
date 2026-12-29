@@ -1,0 +1,7 @@
+args:
+  - build
+  - /opt/app
+kwargs:
+  filter: "@app/core"
+commands:
+  - cd /opt/app && pnpm --filter @app/core run build

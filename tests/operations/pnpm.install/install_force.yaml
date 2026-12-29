@@ -1,0 +1,6 @@
+args:
+  - /opt/app
+kwargs:
+  force: true
+commands:
+  - cd /opt/app && pnpm install --force

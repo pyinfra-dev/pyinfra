@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  filter: ["@app/core", ""]
+  force: true
+exception:
+  name: OperationError
+  message: "`filter` selectors cannot be empty"
+commands: []

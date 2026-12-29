@@ -1,0 +1,13 @@
+args:
+  - /opt/app
+kwargs:
+  filter:
+    - "@app/*"
+    - "@app/web..."
+    - "...^@app/core"
+    - "./packages/**"
+    - "{packages/web}..."
+    - "[origin/main]"
+    - "!@app/legacy"
+commands:
+  - "cd /opt/app && pnpm --filter '@app/*' --filter @app/web... --filter '...^@app/core' --filter './packages/**' --filter '{packages/web}...' --filter '[origin/main]' --filter '!@app/legacy' install"
