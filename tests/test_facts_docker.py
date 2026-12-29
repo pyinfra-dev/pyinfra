@@ -1,19 +1,21 @@
 """
-Shell-level checks for the Podman auth-file lookup in ``DockerAuths``.
+Shell-level checks for the commands ``pyinfra.facts.docker`` generates.
 
-The fixtures under ``tests/facts/docker.DockerAuths`` pin the command string
-and mock its output, so they cannot observe the command's exit status or how it
-resolves the auth files at runtime. These tests execute the generated command
-in a scratch environment instead.
+The fixtures under ``tests/facts`` pin the command string and mock its output,
+so they cannot observe a command's exit status or how it resolves paths at
+runtime. These tests execute the generated commands in a scratch environment
+instead, which is what pyinfra needs: it fails the host on any non-zero fact
+command.
 """
 
 import os
 import shutil
+import stat
 import subprocess
 
 import pytest
 
-from pyinfra.facts.docker import DockerAuths
+from pyinfra.facts.docker import DockerAuths, DockerNetworks
 
 pytestmark = pytest.mark.skipif(not shutil.which("sh"), reason="sh is not installed")
 
@@ -98,6 +100,54 @@ def test_registry_auth_file_selects_a_single_file(tmp_path, merged):
         "DOCKER_CONFIG": str(tmp_path / "docker"),
     }
     assert _auths(tmp_path, merged=merged, **env) == []
+
+
+def test_unreadable_auth_file_is_skipped(tmp_path):
+    # An auth file Podman is configured to read but cannot read is skipped
+    # rather than failing the host - the same treatment a missing file gets -
+    # and it must not stop the remaining files from being read.
+    unreadable = tmp_path / "unreadable.json"
+    unreadable.write_text('{"auths": {"regHidden.io": {"auth": "eA=="}}}')
+    unreadable.chmod(0o000)
+    readable = tmp_path / "runtime" / "containers" / "auth.json"
+    readable.parent.mkdir(parents=True)
+    _write(readable, "reg.io")
+    env = {**SCRATCH_ENV, "HOME": str(tmp_path), "REGISTRY_AUTH_FILE": str(unreadable)}
+    assert _run(DockerAuths().command(docker_cmd="podman"), env).returncode == 0
+
+
+def _stub_cli(tmp_path, name: str) -> dict[str, str]:
+    """A CLI that lists nothing, so inspecting it with no ids is an error."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    stub = bin_dir / name
+    stub.write_text(
+        "#!/bin/sh\n"
+        'case "$1 $2" in\n'
+        '  "network ls") exit 0 ;;\n'
+        '  "network inspect") echo "requires at least 1 argument" >&2; exit 1 ;;\n'
+        "esac\n"
+        "exit 0\n"
+    )
+    stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
+    return {**SCRATCH_ENV, "PATH": f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"}
+
+
+@pytest.mark.parametrize("docker_cmd", ["docker", "podman"])
+def test_empty_network_list_succeeds(tmp_path, docker_cmd):
+    # An empty `network ls -q` leaves the inspect with no ids, which both
+    # Docker and Podman reject; the fact must still report "no networks".
+    command = DockerNetworks().command(docker_cmd=docker_cmd)
+    result = subprocess.run(
+        ["sh", "-c", command],
+        env=_stub_cli(tmp_path, docker_cmd),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "[]"
+    assert DockerNetworks().process([result.stdout]) == []
 
 
 def test_unset_xdg_runtime_dir_resolves_the_per_uid_path(tmp_path):

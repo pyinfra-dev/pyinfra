@@ -117,7 +117,11 @@ class DockerNetworks(DockerFactBase):
     @override
     def command(self, *args, **kwargs) -> str:
         docker_cmd = _docker_cmd(kwargs)
-        return f"{docker_cmd} network inspect `{docker_cmd} network ls -q`"
+        return (
+            f"ids=$({docker_cmd} network ls -q) && "
+            f'if [ -n "$ids" ]; then {docker_cmd} network inspect $ids; '
+            f'else echo "[]"; fi'
+        )
 
 
 class DockerVolumes(DockerFactBase):
@@ -148,8 +152,11 @@ class DockerPlugins(DockerFactBase):
 
 class DockerSingleMixin(DockerFactBase):
     @override
-    def command(self, object_id, docker_cmd: str = "docker") -> str:
-        return f"{shlex.quote(docker_cmd)} {self.docker_type} inspect {object_id} 2>&- || true"
+    def command(self, object_id: str, docker_cmd: str = "docker") -> str:
+        return (
+            f"{shlex.quote(docker_cmd)} {self.docker_type} inspect "
+            f"{shlex.quote(object_id)} 2>&- || true"
+        )
 
 
 class DockerContainer(DockerSingleMixin):
@@ -342,8 +349,8 @@ class DockerContainerFsChanges(DockerFactBase):
     """
 
     @override
-    def command(self, container_id, docker_cmd: str = "docker") -> str:
-        return f"{shlex.quote(docker_cmd)} container diff {container_id} 2>&- || true"
+    def command(self, container_id: str, docker_cmd: str = "docker") -> str:
+        return f"{shlex.quote(docker_cmd)} container diff {shlex.quote(container_id)} 2>&- || true"
 
     @override
     def process(self, output):
@@ -364,8 +371,8 @@ class DockerContainerProcesses(DockerFactBase):
     """
 
     @override
-    def command(self, container_id, docker_cmd: str = "docker") -> str:
-        return f"{shlex.quote(docker_cmd)} container top {container_id} 2>&- || true"
+    def command(self, container_id: str, docker_cmd: str = "docker") -> str:
+        return f"{shlex.quote(docker_cmd)} container top {shlex.quote(container_id)} 2>&- || true"
 
     @override
     def process(self, output):
@@ -400,8 +407,11 @@ class DockerImageHistory(_DockerJsonLinesFactBase):
     """
 
     @override
-    def command(self, image_id, docker_cmd: str = "docker") -> str:
-        return f"{shlex.quote(docker_cmd)} image history --no-trunc --format '{{{{json .}}}}' {image_id} 2>&- || true"
+    def command(self, image_id: str, docker_cmd: str = "docker") -> str:
+        return (
+            f"{shlex.quote(docker_cmd)} image history --no-trunc --format '{{{{json .}}}}' "
+            f"{shlex.quote(image_id)} 2>&- || true"
+        )
 
 
 class DockerAuths(FactBase[list[str]]):
@@ -421,9 +431,12 @@ class DockerAuths(FactBase[list[str]]):
     (``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json``) and the
     Docker config (``${DOCKER_CONFIG:-$HOME/.docker}/config.json``).
 
-    Returns an empty list if no config file exists or no auths are stored.
+    Returns an empty list if no config file exists or no auths are stored, or
+    when the credentials are held by a credential helper: entries under
+    ``credHelpers`` are resolved by an external binary that this command cannot
+    invoke, so such a registry is not reported.
 
-    Parameters:
+    + docker_cmd: Docker-compatible CLI to substitute for ``docker``
     + merged: when ``True`` (the default) the auths from every file Podman
       reads are merged, which is what ``docker.login`` relies on for
       idempotency. ``docker.logout`` passes ``False`` for Podman because
@@ -469,8 +482,9 @@ class DockerAuths(FactBase[list[str]]):
             f'else {runtime_auth}set -- "$runtime"{fallbacks}; fi; '
             f'sep="{sep}"; '
             'for f in "$@"; do '
-            '[ -r "$f" ] && { cat "$f"; printf "%s\\n" "$sep"; }; '
-            "done; true"
+            '[ -r "$f" ] || continue; '
+            'cat "$f"; printf "%s\\n" "$sep"; '
+            "done"
         )
 
     @override

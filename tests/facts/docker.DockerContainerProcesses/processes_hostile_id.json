@@ -1,0 +1,21 @@
+{
+    "arg": {"container_id": "web; rm -rf /", "docker_cmd": "docker"},
+    "command": "docker container top 'web; rm -rf /' 2>&- || true",
+    "requires_command": "docker",
+    "output": [
+        "UID   PID   PPID  C STIME TTY   TIME     CMD",
+        "root  1234  1222  0 12:00 pts/0 00:00:00 nginx: master process"
+    ],
+    "fact": [
+        {
+            "UID": "root",
+            "PID": "1234",
+            "PPID": "1222",
+            "C": "0",
+            "STIME": "12:00",
+            "TTY": "pts/0",
+            "TIME": "00:00:00",
+            "CMD": "nginx: master process"
+        }
+    ]
+}

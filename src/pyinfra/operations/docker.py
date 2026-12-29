@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import os
 import shlex
+from urllib.parse import urlparse
+
 from pyinfra import host
 from pyinfra.api import HiddenValue, OperationError, QuoteString, StringCommand, operation
 from pyinfra.facts.docker import (
@@ -32,10 +34,17 @@ def _target_servers(server: str | None, docker_cmd: str) -> frozenset[str]:
     search registry (``docker.io``) rather than Docker's URL form, and
     ``prepareForEdit`` only rewrites the key back to the Docker form when
     ``DOCKER_CONFIG`` pins a Docker-compatible file, so both spellings count.
+
+    A URL ``server`` is reduced to its ``host[:port]`` for Podman, which is the
+    key ``parseCredentialsKey`` stores; Docker stores the argument verbatim.
     """
+    is_podman = os.path.basename(docker_cmd).startswith("podman")
     if server is not None:
+        if is_podman and "://" in server:
+            # replaceURLByHostPort: podman keys a URL argument by its host.
+            server = urlparse(server).netloc
         return frozenset({server})
-    if os.path.basename(docker_cmd).startswith("podman"):
+    if is_podman:
         return frozenset({"docker.io", DOCKER_HUB_SERVER})
     return frozenset({DOCKER_HUB_SERVER})
 
@@ -867,6 +876,9 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
     ``/run/containers/$(id -u)/auth.json`` when unset) when neither is set.
     Entries in the other Podman auth files are not removed by
     ``podman logout`` and are therefore treated as logged out for Podman.
+    A registry whose credentials are held by a credential helper
+    (``credHelpers``) is likewise treated as logged out, since
+    ``DockerAuths`` cannot query the helper.
 
     **Examples:**
 

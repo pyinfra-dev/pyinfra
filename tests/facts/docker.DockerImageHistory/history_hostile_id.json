@@ -1,0 +1,7 @@
+{
+    "arg": {"image_id": "nginx; rm -rf /", "docker_cmd": "docker"},
+    "command": "docker image history --no-trunc --format '{{json .}}' 'nginx; rm -rf /' 2>&- || true",
+    "requires_command": "docker",
+    "output": ["{\"hello\": \"world\"}"],
+    "fact": [{"hello": "world"}]
+}
