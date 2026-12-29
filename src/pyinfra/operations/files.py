@@ -296,7 +296,7 @@ def download(
         if user or group:
             yield file_utils.chown(dest, user, group)
 
-        if mode:
+        if mode is not None:
             yield file_utils.chmod(dest, mode)
     else:
         # No re-download needed, but still reconcile ownership + mode against the
@@ -309,7 +309,7 @@ def download(
             yield file_utils.chown(dest, user, group)
             changed = True
 
-        if mode and info["mode"] != mode:
+        if mode is not None and info["mode"] != mode:
             yield file_utils.chmod(dest, mode)
             changed = True
 
@@ -1234,7 +1234,7 @@ def put(
         if user or group:
             yield file_utils.chown(dest, user, group)
 
-        if mode:
+        if mode is not None:
             yield file_utils.chmod(dest, mode)
 
         # do mtime before atime to ensure atime setting isn't undone by mtime setting
@@ -1283,7 +1283,7 @@ def put(
             if user or group:
                 yield file_utils.chown(dest, user, group)
 
-            if mode:
+            if mode is not None:
                 yield file_utils.chmod(dest, mode)
 
             if mtime:
@@ -1304,7 +1304,7 @@ def put(
             changed = False
 
             # Check mode
-            if mode and remote_file["mode"] != mode:
+            if mode is not None and remote_file["mode"] != mode:
                 if state.config.DIFF:
                     logger.info("mode %s", format_text(str(remote_file["mode"]), "red"))
                     logger.info("mode %s", format_text(str(mode), "green"))
@@ -1889,7 +1889,7 @@ def file(
 
         yield StringCommand("touch", QuoteString(path))
 
-        if mode:
+        if mode is not None:
             yield file_utils.chmod(path, mode)
         if user or group:
             yield file_utils.chown(path, user, group)
@@ -1902,7 +1902,7 @@ def file(
             yield StringCommand("touch", QuoteString(path))
 
         # Check mode
-        if mode and (not info or info["mode"] != mode):
+        if mode is not None and (not info or info["mode"] != mode):
             yield file_utils.chmod(path, mode)
             changed = True
 
@@ -2021,7 +2021,7 @@ def directory(
 
     if info is None:  # create
         yield StringCommand("mkdir", "-p", QuoteString(path))
-        if mode:
+        if mode is not None:
             yield file_utils.chmod(path, mode, recursive=recursive)
         if user or group:
             yield file_utils.chown(path, user, group, recursive=recursive)
@@ -2041,7 +2041,7 @@ def directory(
 
         changed = False
 
-        if mode and (not info or info["mode"] != mode):
+        if mode is not None and (not info or info["mode"] != mode):
             yield file_utils.chmod(
                 path,
                 _directory_chmod_mode(info["mode"], mode),

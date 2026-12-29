@@ -1,0 +1,16 @@
+{
+    "args": ["testdir"],
+    "kwargs": {
+        "mode": 0
+    },
+    "facts": {
+        "files.Directory": {
+            "path=testdir": {
+                "mode": 755
+            }
+        }
+    },
+    "commands": [
+        "chmod 0 testdir"
+    ]
+}
