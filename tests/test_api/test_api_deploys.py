@@ -199,3 +199,26 @@ class TestDeploysApi(PatchSSHTestCase):
         with host.arguments(_if=outer):
             with host.when(inner):
                 assert host.current_deploy_kwargs["_if"] == [outer, inner]
+
+    def test_blocks_inherit_enclosing_arguments_and_data(self):
+        inventory = make_inventory()
+        State(inventory, Config())
+        host = inventory.get_host("somehost")
+
+        def condition():
+            return True
+
+        with host.deploy("outer", {"_sudo": True, "_chdir": "/a"}, {"key": "value"}):
+            with host.when(condition):
+                assert host.current_deploy_kwargs == {
+                    "_sudo": True,
+                    "_chdir": "/a",
+                    "_if": [condition],
+                }
+                assert host.data.key == "value"
+
+            with host.arguments(_chdir="/b"):
+                assert host.current_deploy_kwargs == {"_sudo": True, "_chdir": "/b"}
+                assert host.data.key == "value"
+
+            assert host.current_deploy_kwargs == {"_sudo": True, "_chdir": "/a"}
