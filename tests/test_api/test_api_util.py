@@ -122,14 +122,16 @@ def test_template_cache_isolates_environment_options(tmp_path):
 
 
 class TestGetOperationOrderFromStack(TestCase):
-    def _get_order(self, deploy_filename):
-        # user deploy (line 2) -> user helper (line 4) -> pyinfra internals -> function
+    # user deploy (line 2) -> user helper (line 4) -> pyinfra internals -> function
+    default_files = (
+        (f"{PYINFRA_INSTALL_DIR}/internal.py", "def internal(s):\n    return get_order(s)"),
+        ("/deploys/helper.py", "\n\ndef helper(s):\n    return internal(s)"),
+        ("/deploys/deploy.py", "def deploy(s):\n    return helper(s)"),
+    )
+
+    def _get_order(self, deploy_filename, files=default_files):
         namespace = {"get_order": get_operation_order_from_stack}
-        for filename, code in (
-            (f"{PYINFRA_INSTALL_DIR}/internal.py", "def internal(s):\n    return get_order(s)"),
-            ("/deploys/helper.py", "\n\ndef helper(s):\n    return internal(s)"),
-            ("/deploys/deploy.py", "def deploy(s):\n    return helper(s)"),
-        ):
+        for filename, code in files:
             exec(compile(code, filename, "exec"), namespace)
 
         state = SimpleNamespace(current_deploy_filename=deploy_filename, current_op_file_number=7)
@@ -146,6 +148,56 @@ class TestGetOperationOrderFromStack(TestCase):
     def test_deploy_file_not_in_stack(self):
         with patch("pyinfra.is_cli", True):
             assert self._get_order("/deploys/missing.py") == [7]
+
+    def test_multi_line_call_uses_its_first_line(self):
+        code = "def deploy(s):\n    return get_order(\n        s,\n    )"
+        with patch("pyinfra.is_cli", True):
+            order = self._get_order("/deploys/deploy.py", [("/deploys/deploy.py", code)])
+        assert order == [7, 2]
+
+    def test_deploy_file_twice_in_stack_uses_the_outer_one(self):
+        files = [
+            ("/deploys/helper.py", "\n\n\ndef helper(s):\n    return inner(s)"),
+            (
+                "/deploys/deploy.py",
+                "def inner(s):\n    return get_order(s)\n\ndef deploy(s):\n    return helper(s)",
+            ),
+        ]
+        with patch("pyinfra.is_cli", True):
+            assert self._get_order("/deploys/deploy.py", files) == [7, 5, 5, 2]
+
+    def test_recursion_adds_a_line_for_each_level(self):
+        code = (
+            "def deploy(s, depth=2):\n"
+            "    if depth:\n"
+            "        return deploy(s, depth - 1)\n"
+            "    return get_order(s)"
+        )
+        with patch("pyinfra.is_cli", True):
+            order = self._get_order("/deploys/deploy.py", [("/deploys/deploy.py", code)])
+        assert order == [7, 3, 3, 4]
+
+    def test_no_deploy_file_keeps_all_user_lines(self):
+        with patch("pyinfra.is_cli", True):
+            order = self._get_order(None)
+
+        # The lines of the test runner come first, as nothing marks the start of the deploy
+        assert order[0] == 7
+        assert len(order) > 3
+        assert order[-2:] == [2, 4]
+
+    def test_source_files_are_not_looked_up(self):
+        # Source lookups for every frame made this most of the prepare time
+        error = AssertionError("source lookup")
+        with (
+            patch("pyinfra.is_cli", True),
+            patch("inspect.getsourcefile", side_effect=error),
+            patch("inspect.findsource", side_effect=error),
+            patch("linecache.getlines", side_effect=error),
+        ):
+            order = self._get_order("/deploys/deploy.py")
+
+        assert order == [7, 2, 4]
 
 
 class TestApiUtilFileIO(TestCase):
