@@ -777,7 +777,7 @@ class TestOperationsApi(PatchSSHTestCase):
         fake_run_local_process.assert_called_with(
             (
                 "rsync -ax --delete --rsh "
-                '"ssh -o BatchMode=yes -o \\"StrictHostKeyChecking=accept-new\\""'
+                '"ssh -o BatchMode=yes"'
                 " --rsync-path 'sudo -H -n -u root rsync' src vagrant@somehost:dest"
             ),
             print_output=False,
@@ -821,7 +821,7 @@ class TestOperationsApi(PatchSSHTestCase):
         fake_run_local_process.assert_called_with(
             (
                 "rsync -ax --delete --rsh "
-                '"ssh -o BatchMode=yes -o \\"StrictHostKeyChecking=accept-new\\""'
+                '"ssh -o BatchMode=yes"'
                 " --rsync-path 'env SUDO_ASKPASS=/tmp/pyinfra-sudo-askpass "
                 "PYINFRA_SUDO_PASSWORD=PASSWORD sudo -H -A -k -u root rsync' "
                 "src vagrant@somehost:dest"
@@ -864,12 +864,12 @@ class TestOperationsApi(PatchSSHTestCase):
 
         assert fake_run_local_process.call_args_list[0].args[0] == (
             "rsync -ax --delete --rsh "
-            '"ssh -o BatchMode=yes -o \\"StrictHostKeyChecking=accept-new\\""'
+            '"ssh -o BatchMode=yes"'
             " --rsync-path 'sudo -H -n -u root rsync' src vagrant@somehost:dest"
         )
         assert fake_run_local_process.call_args_list[1].args[0] == (
             "rsync -ax --delete --rsh "
-            '"ssh -o BatchMode=yes -o \\"StrictHostKeyChecking=accept-new\\""'
+            '"ssh -o BatchMode=yes"'
             " --rsync-path 'env SUDO_ASKPASS=/tmp/pyinfra-sudo-askpass "
             "PYINFRA_SUDO_PASSWORD=PASSWORD sudo -H -A -k -u root rsync' "
             "src vagrant@somehost:dest"
@@ -956,7 +956,7 @@ class TestOperationsApi(PatchSSHTestCase):
         fake_run_local_process.assert_called_with(
             (
                 "rsync -ax --delete --rsh "
-                '"ssh -o BatchMode=yes -o \\"StrictHostKeyChecking=accept-new\\" '
+                '"ssh -o BatchMode=yes '
                 "-F '/home/me/ssh_test_config && echo hi'\""
                 " --rsync-path 'sudo -H -n -u root rsync' src vagrant@somehost:dest"
             ),
