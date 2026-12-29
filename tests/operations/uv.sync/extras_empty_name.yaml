@@ -1,0 +1,8 @@
+args:
+  - /opt/app
+kwargs:
+  extras: ""
+exception:
+  name: OperationError
+  message: "`extras` names cannot be empty"
+commands: []

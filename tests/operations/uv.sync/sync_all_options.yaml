@@ -1,0 +1,17 @@
+args:
+  - /opt/app
+kwargs:
+  extras: [cpu, postgres]
+  groups: docs
+  no_dev: true
+  locked: true
+  python: "3.13"
+  no_editable: true
+  link_mode: copy
+  compile_bytecode: true
+  extra_args: ["--no-install-project"]
+facts:
+  uv.UvProjectInSync:
+    "args=['--extra', 'cpu', '--extra', 'postgres', '--group', 'docs', '--no-dev', '--locked', '--python', '3.13', '--no-editable', '--link-mode', 'copy', '--compile-bytecode', '--no-install-project'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --extra cpu --extra postgres --group docs --no-dev --locked --python 3.13 --no-editable --link-mode copy --compile-bytecode --no-install-project

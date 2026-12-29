@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  link_mode: hardlink
+facts:
+  uv.UvProjectInSync:
+    "args=['--link-mode', 'hardlink', '--locked'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --link-mode hardlink

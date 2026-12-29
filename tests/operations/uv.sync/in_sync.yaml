@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  extras: cpu
+facts:
+  uv.UvProjectInSync:
+    "args=['--extra', 'cpu', '--locked'], directory=/opt/app": true
+commands: []
+noop_description: "project in /opt/app is in sync"

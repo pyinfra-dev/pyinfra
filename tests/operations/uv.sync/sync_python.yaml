@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  python: "3.13"
+facts:
+  uv.UvProjectInSync:
+    "args=['--python', '3.13', '--locked'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --python 3.13
