@@ -1,0 +1,18 @@
+{
+    "command": "xbps-query -l",
+    "requires_command": "xbps-query",
+    "output": [
+        "ii ca-certificates-20240203+3.98_1            Common CA certificates",
+        "ii gcc-13.2.1+20240210_1                      GNU Compiler Collection",
+        "ii glibc-2.39+r52_1                           GNU C library",
+        "ii openjdk17-17.0.10+7_1                      OpenJDK Java Development Kit",
+        "ii example-1.0RC1_1                           Uppercase prerelease tag"
+    ],
+    "fact": {
+        "ca-certificates": ["20240203+3.98_1"],
+        "gcc": ["13.2.1+20240210_1"],
+        "glibc": ["2.39+r52_1"],
+        "openjdk17": ["17.0.10+7_1"],
+        "example": ["1.0RC1_1"]
+    }
+}
