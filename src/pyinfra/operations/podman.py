@@ -162,8 +162,11 @@ def build(
     + target: ``--target`` stage for multi-stage Dockerfiles
     + platform: ``--platform`` (e.g. ``linux/amd64``)
     + network: ``--network`` (e.g. ``host``)
-    + cache_from: not supported by Podman; raises ``OperationError``
-    + cache_to: not supported by Podman; raises ``OperationError``
+    + cache_from: not supported; ``podman build`` expects a plain cache
+      repository, not the BuildKit backend specs this operation accepts —
+      raises ``OperationError``
+    + cache_to: not supported, for the same reason as ``cache_from`` —
+      raises ``OperationError``
     + secrets: list of raw ``--secret`` specs
     + pull: pass ``--pull`` to always fetch newer base images
     + no_cache: pass ``--no-cache``
@@ -175,7 +178,9 @@ def build(
     if builder is not None or cache_from is not None or cache_to is not None:
         raise OperationError(
             "podman.build does not support --builder, --cache-from or --cache-to: "
-            "podman build ignores cache flags without --layers and has no builder option",
+            "podman build has no --builder option, and its --cache-from/--cache-to "
+            "take a plain cache repository rather than the BuildKit backend specs "
+            "(e.g. ``type=registry,ref=...``) that docker.build accepts",
         )
 
     yield from docker.build._inner(

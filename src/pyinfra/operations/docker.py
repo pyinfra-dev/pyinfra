@@ -30,13 +30,17 @@ def _target_servers(server: str | None, docker_cmd: str) -> frozenset[str]:
     """
     Registry keys that count as an existing login to ``server``.
 
-    ``podman login`` with no registry argument stores the ``registries.conf``
-    search registry (``docker.io``) rather than Docker's URL form, and
-    ``prepareForEdit`` only rewrites the key back to the Docker form when
-    ``DOCKER_CONFIG`` pins a Docker-compatible file, so both spellings count.
-    A host whose ``registries.conf`` lists a mirror ahead of ``docker.io`` in
-    ``unqualified-search-registries`` stores that mirror instead, so the
-    no-argument Podman login is treated as absent and re-runs.
+    ``podman login`` with no registry argument stores the first
+    ``unqualified-search-registries`` entry from ``registries.conf`` rather
+    than Docker's URL form, and ``prepareForEdit`` only rewrites the key back
+    to the Docker form when ``DOCKER_CONFIG`` pins a Docker-compatible file,
+    so both spellings of Docker Hub count.
+
+    The first search registry is not necessarily Docker Hub: Fedora and RHEL
+    ship ``registry.fedoraproject.org`` first. On such a host a no-argument
+    Podman login is treated as absent and re-runs, and a no-argument logout
+    reports "Not logged in" and skips the command, leaving the credentials in
+    place. Pass ``server`` explicitly to check a specific registry.
 
     A URL ``server`` is reduced to its ``host[:port]`` for Podman, which is the
     key ``parseCredentialsKey`` stores; Docker stores the argument verbatim.
@@ -801,7 +805,8 @@ def login(
 
     + username: username to authenticate with
     + password: password to authenticate with
-    + server: registry server to log in to (defaults to Docker Hub)
+    + server: registry server to log in to (defaults to Docker Hub for Docker,
+      and to Podman's first ``unqualified-search-registries`` entry)
     + force: re-run the login command even if already authenticated
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
@@ -875,7 +880,8 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
     """
     Log out of a Docker registry.
 
-    + server: registry server to log out of (defaults to Docker Hub)
+    + server: registry server to log out of (defaults to Docker Hub for Docker,
+      and to Podman's first ``unqualified-search-registries`` entry)
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
     No-ops when the server is not present in the file the logout command

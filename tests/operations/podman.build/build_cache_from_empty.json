@@ -6,6 +6,6 @@
     },
     "exception": {
         "name": "OperationError",
-        "message": "podman.build does not support --builder, --cache-from or --cache-to: podman build ignores cache flags without --layers and has no builder option"
+        "message": "podman.build does not support --builder, --cache-from or --cache-to: podman build has no --builder option, and its --cache-from/--cache-to take a plain cache repository rather than the BuildKit backend specs (e.g. ``type=registry,ref=...``) that docker.build accepts"
     }
 }
