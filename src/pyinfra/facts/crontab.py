@@ -179,7 +179,11 @@ class Crontab(FactBase[CrontabFile]):
                 continue
 
             if line.startswith("@"):
-                special_time, command = line.split(None, 1)
+                parts = line.split(None, 1)
+                if len(parts) < 2:
+                    current_comments = []
+                    continue
+                special_time, command = parts
                 item = CrontabDict(
                     command=command,
                     special_time=special_time,
@@ -195,7 +199,11 @@ class Crontab(FactBase[CrontabFile]):
                 )
                 crons.add_item(item)
             else:
-                minute, hour, day_of_month, month, day_of_week, command = line.split(None, 5)
+                parts = line.split(None, 5)
+                if len(parts) < 6:
+                    current_comments = []
+                    continue
+                minute, hour, day_of_month, month, day_of_week, command = parts
                 item = CrontabDict(
                     command=command,
                     minute=try_int(minute),
