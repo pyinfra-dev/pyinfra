@@ -1,0 +1,9 @@
+args:
+- /root/make.conf
+kwargs:
+  line: ^SRCS=.*\\$
+facts:
+  files.FindInFile:
+    extended_regex=False, interpolate_variables=False, path=/root/make.conf, pattern=^SRCS=.*\\$: []
+commands:
+- echo 'SRCS=.*\\' >> /root/make.conf
