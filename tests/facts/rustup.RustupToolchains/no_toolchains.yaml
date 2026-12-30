@@ -1,0 +1,5 @@
+command: rustup toolchain list
+requires_command: rustup
+output: |
+  no installed toolchains
+fact: {}

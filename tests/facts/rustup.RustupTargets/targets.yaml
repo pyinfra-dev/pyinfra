@@ -1,0 +1,8 @@
+command: rustup target list --installed
+requires_command: rustup
+output: |
+  wasm32-unknown-unknown
+  x86_64-unknown-linux-gnu
+fact:
+  - wasm32-unknown-unknown
+  - x86_64-unknown-linux-gnu

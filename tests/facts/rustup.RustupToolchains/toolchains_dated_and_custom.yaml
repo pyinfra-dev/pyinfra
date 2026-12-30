@@ -1,0 +1,28 @@
+command: rustup toolchain list
+requires_command: rustup
+output: |
+  nightly-2026-01-01-x86_64-unknown-linux-gnu
+  beta-2026-01-01-aarch64-apple-darwin
+  1.99.0-beta.2-x86_64-pc-windows-msvc
+  my-toolchain (active, default)
+fact:
+  nightly-2026-01-01-x86_64-unknown-linux-gnu:
+    channel: nightly
+    date: "2026-01-01"
+    host: x86_64-unknown-linux-gnu
+    default: false
+  beta-2026-01-01-aarch64-apple-darwin:
+    channel: beta
+    date: "2026-01-01"
+    host: aarch64-apple-darwin
+    default: false
+  1.99.0-beta.2-x86_64-pc-windows-msvc:
+    channel: 1.99.0-beta.2
+    date: null
+    host: x86_64-pc-windows-msvc
+    default: false
+  my-toolchain:
+    channel: my-toolchain
+    date: null
+    host: null
+    default: true
