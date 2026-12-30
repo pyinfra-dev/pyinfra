@@ -10,7 +10,13 @@ from pyinfra.api import FactBase, ShortFactBase
 def _process_zfs_props_table(output):
     datasets: dict = {}
     for line in output:
-        dataset, property, value, source = tuple(line.split("\t"))
+        if not line.strip():
+            continue
+        parts = line.split("\t")
+        if len(parts) < 4:
+            continue
+        dataset, property = parts[0], parts[1]
+        value = "\t".join(parts[2:-1])
         if dataset not in datasets:
             datasets[dataset] = {}
         datasets[dataset][property] = value
