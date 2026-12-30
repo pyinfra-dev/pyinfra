@@ -3,17 +3,16 @@ Facts for information available through ``ubus`` queries on OpenWrt.
 """
 
 from json import loads, JSONDecodeError
-from typing_extensions import override, TypeVar
+from typing_extensions import override
 from typing import TypeAlias, Literal, TypedDict
 from pyinfra.api import FactBase, ShortFactBase, FactProcessError
 from pyinfra.api.command import QuoteString, StringCommand
 
 JSON: TypeAlias = dict[str, "JSON"] | list["JSON"] | str | int | float | bool | None
-T = TypeVar("T")
 DEFAULT_RESPONSE_CHARLIMIT = 5000
 
 
-class UbusFact(FactBase[T]):
+class UbusFact(FactBase[JSON]):
     """
     Returns a response to calling a ubus object.
 
@@ -22,6 +21,7 @@ class UbusFact(FactBase[T]):
     """
 
     default = dict
+
     _charlimit = DEFAULT_RESPONSE_CHARLIMIT
 
     @override
@@ -59,7 +59,7 @@ class UbusFact(FactBase[T]):
         return StringCommand(*bits)
 
     @override
-    def process(self, output: list[str]) -> T:
+    def process(self, output: list[str]) -> JSON:
         json_response_string = "\n".join(output)
         if len(json_response_string) > self._charlimit:
             raise FactProcessError(
@@ -94,7 +94,7 @@ class BoardResponse(TypedDict):
     release: BoardResponseRelease
 
 
-class Board(UbusFact[BoardResponse]):
+class Board(UbusFact):
     r"""
     Returns the output of ``ubus call system board`` as a python dictionary:
 
@@ -119,7 +119,7 @@ class Board(UbusFact[BoardResponse]):
     """
 
     @override
-    def command(self, set_response_charlimit: int | None = None) -> StringCommand:
+    def command(self, *args, set_response_charlimit: int | None = None, **kwargs) -> StringCommand:
         return super().command(
             path="system",
             procedure="board",
