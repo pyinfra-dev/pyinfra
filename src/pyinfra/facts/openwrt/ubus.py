@@ -2,15 +2,15 @@
 Facts for information available through ``ubus`` queries on OpenWrt.
 """
 
-import json
+from json import loads, JSONDecodeError
 from typing_extensions import override, TypeVar
-from typing import Literal, TypedDict
+from typing import TypeAlias, Literal, TypedDict
 from pyinfra.api import FactBase, ShortFactBase, FactProcessError
 from pyinfra.api.command import QuoteString, StringCommand
 
+JSON: TypeAlias = dict[str, "JSON"] | list["JSON"] | str | int | float | bool | None
 T = TypeVar("T")
 DEFAULT_RESPONSE_CHARLIMIT = 5000
-
 
 class UbusFactBase(FactBase[T]):
     """
@@ -21,6 +21,7 @@ class UbusFactBase(FactBase[T]):
     """
 
     abstract = True
+    default = dict
 
     @override
     def requires_command(self, *args, **kwargs) -> Literal["ubus"]:
@@ -62,7 +63,12 @@ class UbusFactBase(FactBase[T]):
                 "JSON response exceeded character limit, try increasing response_charlimit"
             )
 
-        return json.loads(json_response_string)
+        try:
+            fact = loads(json_response_string)
+        except JSONDecodeError as exc:
+            raise FactProcessError("failed to decode JSON response") from exc
+
+        return fact
 
 
 class BoardResponseRelease(TypedDict):
