@@ -1,0 +1,14 @@
+{
+    "command": "git config --global -l || true",
+    "requires_command": "git",
+    "output": [
+        "",
+        "   ",
+        "user.email=nick@gmail.com",
+        "commit.gpgsign"
+    ],
+    "fact": {
+        "user.email": ["nick@gmail.com"],
+        "commit.gpgsign": ["true"]
+    }
+}

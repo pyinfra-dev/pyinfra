@@ -59,6 +59,8 @@ class GitConfig(GitFactBase):
         items: dict[str, list[str]] = {}
 
         for line in output:
+            if not line.strip():
+                continue
             if "=" in line:
                 key, value = line.split("=", 1)
             else:
