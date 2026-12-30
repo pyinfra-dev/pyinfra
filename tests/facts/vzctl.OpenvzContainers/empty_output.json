@@ -1,0 +1,6 @@
+{
+    "command": "vzlist -a -j",
+    "requires_command": "vzlist",
+    "output": [],
+    "fact": {}
+}

@@ -34,7 +34,10 @@ class OpenvzContainers(FactBase):
 
     @override
     def process(self, output):
-        combined_json = "".join(output)
+        combined_json = "".join(output).strip()
+        if not combined_json:
+            return {}
+
         vz_data = json.loads(combined_json)
 
         return {int(vz.pop("ctid")): vz for vz in vz_data}
