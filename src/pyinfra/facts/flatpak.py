@@ -4,7 +4,7 @@ import re
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase
+from pyinfra.api import FactBase, QuoteString, StringCommand
 
 
 class FlatpakBaseFact(FactBase):
@@ -37,7 +37,7 @@ class FlatpakPackage(FlatpakBaseFact):
 
     @override
     def command(self, package):
-        return f"flatpak info {package}"
+        return StringCommand("flatpak info", QuoteString(package))
 
     @override
     def process(self, output):

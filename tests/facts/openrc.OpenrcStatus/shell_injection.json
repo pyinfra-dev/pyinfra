@@ -1,0 +1,9 @@
+{
+    "arg": [
+        "$(touch /tmp/pwned)"
+    ],
+    "command": "rc-status '$(touch /tmp/pwned)'",
+    "requires_command": "rc-status",
+    "output": [],
+    "fact": {}
+}

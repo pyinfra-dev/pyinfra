@@ -1,0 +1,7 @@
+{
+    "arg": "$(touch /tmp/pwned)",
+    "command": "snap info '$(touch /tmp/pwned)'",
+    "requires_command": "snap",
+    "output": [],
+    "fact": {}
+}

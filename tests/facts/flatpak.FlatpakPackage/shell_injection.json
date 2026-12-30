@@ -1,0 +1,7 @@
+{
+    "arg": "$(touch /tmp/pwned)",
+    "command": "flatpak info '$(touch /tmp/pwned)'",
+    "requires_command": "flatpak",
+    "output": [],
+    "fact": {}
+}

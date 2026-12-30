@@ -4,7 +4,7 @@ import re
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase
+from pyinfra.api import FactBase, QuoteString, StringCommand
 
 
 class OpenrcStatus(FactBase):
@@ -28,7 +28,7 @@ class OpenrcStatus(FactBase):
 
     @override
     def command(self, runlevel="default"):
-        return f"rc-status {runlevel}"
+        return StringCommand("rc-status", QuoteString(runlevel))
 
     @override
     def process(self, output):
