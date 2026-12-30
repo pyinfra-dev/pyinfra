@@ -95,7 +95,7 @@ def ensure_path():
     pipx_env = host.get_fact(PipxEnvironment)
 
     # If the pipx bin dir is already in the user's PATH, we're done
-    if "PIPX_BIN_DIR" in pipx_env and pipx_env["PIPX_BIN_DIR"] in path.split(":"):
+    if path and "PIPX_BIN_DIR" in pipx_env and pipx_env["PIPX_BIN_DIR"] in path.split(":"):
         host.noop("pipx bin dir is already in the PATH")
     else:
         yield "pipx ensurepath"

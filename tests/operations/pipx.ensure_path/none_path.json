@@ -1,0 +1,13 @@
+{
+    "args": [],
+    "facts": {
+        "pipx.PipxEnvironment": {
+            "PIPX_HOME": "/home/bob/.local/pipx",
+            "PIPX_BIN_DIR": "/home/bob/.local/bin"
+        },
+        "server.Path": null
+    },
+    "commands": [
+        "pipx ensurepath"
+    ]
+}
