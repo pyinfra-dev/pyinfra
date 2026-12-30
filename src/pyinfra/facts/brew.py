@@ -67,7 +67,8 @@ class BrewVersion(FactBase[Sequence[int]]):
     def process(self, output: list[str]) -> BrewVersionType:
         if (len(output) > 0) and ((m := VERSION_MATCHER.match(output[0])) is not None):
             return [int(m.group(key)) for key in ["major", "minor", "patch"]]
-        logger.warning(f"could not parse version string from brew: '{output[0]}'")
+        first_line = output[0] if output else ""
+        logger.warning(f"could not parse version string from brew: '{first_line}'")
         return self.default()
 
 
@@ -241,7 +242,11 @@ class BrewTrusted(FactBase[BrewTrustMapping]):
         except (json.JSONDecodeError, TypeError, RecursionError):
             error = True
 
-        if error or not all(kind.value in result for kind in BrewItemKind.__members__.values()):
+        if (
+            error
+            or not isinstance(result, dict)
+            or not all(kind.value in result for kind in BrewItemKind.__members__.values())
+        ):
             logger.warning(f"unexpected output from brew trust: '{body}'")
             result = self.default()
 

@@ -1,0 +1,7 @@
+command: brew --version
+requires_command: brew
+output: []
+fact:
+  - 0
+  - 0
+  - 0
