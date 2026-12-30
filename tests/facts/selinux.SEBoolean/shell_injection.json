@@ -1,0 +1,9 @@
+{
+    "arg": "httpd_can_network_connect; touch /tmp/pwned",
+    "requires_command": "getsebool",
+    "command": "getsebool 'httpd_can_network_connect; touch /tmp/pwned'",
+    "output": [
+        "httpd_can_network_connect --> off"
+    ],
+    "fact": "off"
+}

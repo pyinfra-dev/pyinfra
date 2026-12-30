@@ -1,0 +1,7 @@
+{
+    "arg": ["tcp; touch /tmp/pwned", "22; touch /tmp/pwned2"],
+    "requires_command": "sepolicy",
+    "command": "(sepolicy network -p '22; touch /tmp/pwned2' 2>/dev/null || true) | grep 'tcp; touch /tmp/pwned'",
+    "output": [],
+    "fact": ""
+}

@@ -5,7 +5,7 @@ from collections import defaultdict
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase
+from pyinfra.api import FactBase, QuoteString, StringCommand
 
 FIELDS = ["user", "role", "type", "level"]  # order is significant, do not change
 
@@ -23,8 +23,8 @@ class SEBoolean(FactBase):
     default = str
 
     @override
-    def command(self, boolean):
-        return f"getsebool {boolean}"
+    def command(self, boolean) -> StringCommand:
+        return StringCommand("getsebool", QuoteString(boolean))
 
     @override
     def process(self, output):
@@ -48,8 +48,8 @@ class FileContext(FactBase):
     """
 
     @override
-    def command(self, path):
-        return f"stat -c %C {path} || exit 0"
+    def command(self, path) -> StringCommand:
+        return StringCommand("stat -c %C", QuoteString(path), "|| exit 0")
 
     @override
     def process(self, output):
@@ -79,8 +79,12 @@ class FileContextMapping(FactBase):
         return "semanage"
 
     @override
-    def command(self, target):
-        return f"set -o pipefail && semanage fcontext -n -l | (grep '^{target}' || true)"
+    def command(self, target) -> StringCommand:
+        return StringCommand(
+            "set -o pipefail && semanage fcontext -n -l | (grep",
+            QuoteString(f"^{target}"),
+            "|| true)",
+        )
 
     @override
     def process(self, output):
@@ -152,8 +156,13 @@ class SEPort(FactBase):
         return "sepolicy"
 
     @override
-    def command(self, protocol, port):
-        return f"(sepolicy network -p {port} 2>/dev/null || true) | grep {protocol}"
+    def command(self, protocol, port) -> StringCommand:
+        return StringCommand(
+            "(sepolicy network -p",
+            QuoteString(str(port)),
+            "2>/dev/null || true) | grep",
+            QuoteString(protocol),
+        )
 
     @override
     def process(self, output):

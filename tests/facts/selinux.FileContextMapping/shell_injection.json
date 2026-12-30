@@ -1,0 +1,7 @@
+{
+    "arg": "'; touch /tmp/pwned #",
+    "requires_command": "semanage",
+    "command": "set -o pipefail && semanage fcontext -n -l | (grep '^'\"'\"'; touch /tmp/pwned #' || true)",
+    "output": [],
+    "fact": {}
+}

@@ -1,0 +1,8 @@
+{
+    "arg": "/etc/hosts; touch /tmp/pwned",
+    "command": "stat -c %C '/etc/hosts; touch /tmp/pwned' || exit 0",
+    "output": [
+        "?"
+    ],
+    "fact": null
+}
