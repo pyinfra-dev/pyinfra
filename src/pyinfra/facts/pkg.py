@@ -35,7 +35,9 @@ class PkgPackages(FactBase[dict[str, PackageInfo]]):
         }
     """
 
-    regex = r"^([a-zA-Z0-9_\-\+]+)\-([0-9a-z\.]+)"
+    # `pkg_info` line: the last hyphen before a digit starts the version, which an
+    # OpenBSD flavor can follow, eg `vim-9.1.1265-gtk3`
+    regex = r"^(\S+)-([0-9][^\s-]*)(?:-\S+)?\s"
     default = dict
 
     @override
