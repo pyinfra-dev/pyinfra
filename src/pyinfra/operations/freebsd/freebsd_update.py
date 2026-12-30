@@ -61,6 +61,9 @@ def update(
     if key is not None:
         args.extend(["-k", QuoteString(key)])
 
+    if currently_running is not None:
+        args.extend(["--currently-running", QuoteString(currently_running)])
+
     if server is not None:
         args.extend(["-s", QuoteString(server)])
 
