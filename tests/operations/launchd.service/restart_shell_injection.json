@@ -1,0 +1,19 @@
+{
+    "args": [
+        "com.example.app; id"
+    ],
+    "kwargs": {
+        "restarted": true
+    },
+    "facts": {
+        "launchd.LaunchdStatus": {
+            "com.example.app; id": true
+        }
+    },
+    "commands": [
+        "launchctl stop 'com.example.app; id'",
+        "launchctl start 'com.example.app; id'"
+    ],
+    "idempotent": false,
+    "disable_idempotent_warning_reason": "service restarts are always executed"
+}

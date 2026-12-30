@@ -5,7 +5,8 @@ Manage launchd services.
 from __future__ import annotations
 
 from pyinfra import host
-from pyinfra.api import operation
+from pyinfra.api import QuoteString, operation
+from pyinfra.api.command import make_formatted_string_command
 from pyinfra.facts.launchd import LaunchdStatus
 
 from .util.service import handle_service_control
@@ -41,5 +42,5 @@ def service(
 
     # No restart command, so just stop/start
     if restarted and was_running:
-        yield f"launchctl stop {service}"
-        yield f"launchctl start {service}"
+        yield make_formatted_string_command("launchctl stop {0}", QuoteString(service))
+        yield make_formatted_string_command("launchctl start {0}", QuoteString(service))
