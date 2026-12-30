@@ -227,9 +227,11 @@ def rule(
         "extras": sorted(extras_list),
     }
 
+    default_mask = "/128" if version == 6 else "/32"
+
     definition = {
         key: (
-            f"{value}/32"
+            f"{value}{default_mask}"
             if (
                 key in ("source", "not_source", "destination", "not_destination")
                 and "/" not in value
