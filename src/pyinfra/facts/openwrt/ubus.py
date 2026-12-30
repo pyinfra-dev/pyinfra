@@ -12,7 +12,7 @@ JSON: TypeAlias = dict[str, "JSON"] | list["JSON"] | str | int | float | bool | 
 T = TypeVar("T")
 DEFAULT_RESPONSE_CHARLIMIT = 5000
 
-class UbusFactBase(FactBase[T]):
+class UbusFact(FactBase[T]):
     """
     Returns a response to calling a ubus object.
 
@@ -20,7 +20,6 @@ class UbusFactBase(FactBase[T]):
     using the standard library json module.
     """
 
-    abstract = True
     default = dict
     _charlimit = DEFAULT_RESPONSE_CHARLIMIT
 
@@ -94,7 +93,7 @@ class BoardResponse(TypedDict):
     release: BoardResponseRelease
 
 
-class Board(UbusFactBase[BoardResponse]):
+class Board(UbusFact[BoardResponse]):
     """
     Returns the output of ``ubus call system board`` as a python dictionary:
 
