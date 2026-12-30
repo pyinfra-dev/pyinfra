@@ -1211,6 +1211,9 @@ def put(
     temp_dir = None
     if host.current_op_global_arguments:
         temp_dir = host.current_op_global_arguments.get("_temp_dir")
+    remote_temp_filename = (
+        host.get_temp_filename(dest, temp_directory=temp_dir) if temp_dir is not None else None
+    )
 
     # No remote file, always upload and user/group/mode if supplied
     if not remote_file or force:
@@ -1228,11 +1231,7 @@ def put(
         yield FileUploadCommand(
             local_file,
             dest,
-            remote_temp_filename=(
-                host.get_temp_filename(dest, temp_directory=temp_dir)
-                if temp_dir is not None
-                else None
-            ),
+            remote_temp_filename=remote_temp_filename,
         )
 
         if user or group:
@@ -1281,11 +1280,7 @@ def put(
             yield FileUploadCommand(
                 local_file,
                 dest,
-                remote_temp_filename=(
-                    host.get_temp_filename(dest, temp_directory=temp_dir)
-                    if temp_dir is not None
-                    else None
-                ),
+                remote_temp_filename=remote_temp_filename,
             )
 
             if user or group:

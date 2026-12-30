@@ -253,10 +253,10 @@ class ChainedConnector(BaseConnector):
         segments: list[tuple[str, str | None]] = self.host.host_data["chain_segments"]
 
         try:
-            for i, (connector_name, arg_string) in enumerate(segments[1:], start=1):
+            for i, (_, arg_string) in enumerate(segments[1:], start=1):
                 connector = self._connectors[i]
                 # Each connector self-reports its own runtime identifier via get_runtime_id().
-                runtime_id = self._runtime_id_for(connector, arg_string)
+                runtime_id = self._runtime_id_for(connector)
                 self._container_ids[i] = runtime_id
 
             if len(self._connectors) > 1:
@@ -282,7 +282,7 @@ class ChainedConnector(BaseConnector):
                 pass
             raise
 
-    def _runtime_id_for(self, connector: BaseConnector, arg_string: str | None) -> str:
+    def _runtime_id_for(self, connector: BaseConnector) -> str:
         """
         Return the runtime identifier for an *inner* connector layer.
 
@@ -317,16 +317,7 @@ class ChainedConnector(BaseConnector):
         **arguments: Unpack[ConnectorArguments],
     ) -> tuple[bool, CommandOutput]:
         local_arguments = extract_control_arguments(arguments)
-
-        # Apply sudo/env/chdir wrapping once, for the innermost context.
-        wrapped = make_unix_command_for_host(self.state, self.host, command, **arguments)
-
-        # Walk inner layers from innermost to second-outermost, wrapping the
-        # command at each level.
-        for i in range(len(self._connectors) - 1, 0, -1):
-            connector = self._connectors[i]
-            container_id = self._container_ids[i]
-            wrapped = connector.wrap_exec_command(wrapped, container_id)
+        wrapped = self._wrap_inner_command(command, arguments)
 
         # Execute the final wrapped command via the outermost connector.
         return self._connectors[0].run_shell_command(
@@ -359,24 +350,41 @@ class ChainedConnector(BaseConnector):
         return self._wrap_for_layer(wrapped, len(self._connectors) - 1)
 
     @staticmethod
-    def _preserve_metadata_command(temp_file: str, destination: str) -> StringCommand:
-        """Shell fragment applying an existing destination's mode/owner to ``temp_file``.
+    def _quote_shell(value: str) -> str:
+        return StringCommand(QuoteString(value)).get_raw_value()
 
-        Uses the same GNU/BSD/BusyBox ``stat`` fallbacks as ``files.block``: ``stat -c``
-        works on GNU and BusyBox, ``stat -f`` is the BSD/macOS fallback. Numeric IDs and
-        plain ``chown``/``chmod`` avoid GNU-only ``--reference`` options.
-        """
-        dest = StringCommand(QuoteString(destination)).get_raw_value()
-        temp = StringCommand(QuoteString(temp_file)).get_raw_value()
+    @classmethod
+    def _commit_file_command(cls, temp_file: str, destination: str) -> StringCommand:
+        """Atomically rename ``temp_file`` over ``destination``, preserving existing metadata."""
+        dest = cls._quote_shell(destination)
+        temp = cls._quote_shell(temp_file)
+        error = cls._quote_shell(f"@chain: destination is a directory: {destination}")
         return StringCommand(
-            f"""if [ -e {dest} ]; then
+            f"""if [ -d {dest} ]; then
+    echo {error} >&2
+    exit 1
+fi
+if [ -e {dest} ]; then
     MODE="$(stat -c %a {dest} 2>/dev/null || stat -f %Lp {dest} 2>/dev/null)" &&
     OWNER="$(stat -c "%u:%g" {dest} 2>/dev/null || stat -f "%u:%g" {dest} 2>/dev/null || echo $(id -un):$(id -gn))" &&
     chown "$OWNER" {temp} &&
     chmod "$MODE" {temp} ||
     exit 1
-fi;"""
+fi
+mv -f {temp} {dest}"""
         )
+
+    @staticmethod
+    def _split_transfer_arguments(
+        arguments: ConnectorArguments,
+    ) -> tuple[ConnectorArguments, ConnectorArguments]:
+        """Split connector command options from stream control options."""
+        command_arguments = arguments.copy()
+        control_arguments = extract_control_arguments(command_arguments)
+        # File transfers manage their own stdin/stdout streams.
+        control_arguments.pop("_stdin", None)
+        control_arguments.pop("_stdout", None)
+        return command_arguments, control_arguments
 
     def _check_no_pty(self, arguments: ConnectorArguments) -> None:
         """
@@ -450,12 +458,7 @@ fi;"""
         the innermost target, like :meth:`run_shell_command`.
         """
         self._check_no_pty(arguments)
-
-        command_arguments = arguments.copy()
-        control_arguments = extract_control_arguments(command_arguments)
-        # The transfer controls its own stdin/stdout streams.
-        control_arguments.pop("_stdin", None)
-        control_arguments.pop("_stdout", None)
+        command_arguments, control_arguments = self._split_transfer_arguments(arguments)
 
         destination_dir = dirname(remote_filename) or "."
         temp_file = remote_temp_filename or self.host.get_temp_filename(
@@ -467,71 +470,35 @@ fi;"""
             StringCommand("cat", ">", QuoteString(temp_file)),
             command_arguments,
         )
-        # Same-directory rename is an atomic replacement. Copy the existing destination's
-        # owner and mode onto the temporary file first because rename replaces the inode.
         commit_command = self._wrap_inner_command(
-            StringCommand(
-                "if",
-                "[",
-                "-d",
-                QuoteString(remote_filename),
-                "];",
-                "then",
-                "echo",
-                QuoteString(f"@chain: destination is a directory: {remote_filename}"),
-                ">&2;",
-                "exit",
-                "1;",
-                "fi;",
-                self._preserve_metadata_command(temp_file, remote_filename),
-                "mv",
-                "-f",
-                QuoteString(temp_file),
-                QuoteString(remote_filename),
-            ),
+            self._commit_file_command(temp_file, remote_filename),
             command_arguments,
         )
 
         # `IOBase` (the base connector signature) and `IO` (what get_file_io takes) do not
         # overlap for mypy, though every real file object satisfies both.
-        with get_file_io(cast("str | IO[Any]", filename_or_io)) as file_io:
-            # The payload *is* stdin here, overriding anything the caller passed.
-            transfer_arguments = control_arguments.copy()
-            transfer_arguments["_stdin"] = file_io
-            try:
+        try:
+            with get_file_io(cast("str | IO[Any]", filename_or_io)) as file_io:
+                # The payload *is* stdin here, overriding anything the caller passed.
+                transfer_arguments = control_arguments.copy()
+                transfer_arguments["_stdin"] = file_io
                 status, output = self._connectors[0].run_shell_command(
                     write_command,
                     print_output=print_output,
                     print_input=print_input,
                     **transfer_arguments,
                 )
-            except BaseException:
-                self._remove_temp_file(
-                    temp_file,
-                    command_arguments,
-                    control_arguments,
-                    print_output,
-                    print_input,
-                )
-                raise
+            if not status:
+                raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
 
-        if not status:
-            self._remove_temp_file(
-                temp_file,
-                command_arguments,
-                control_arguments,
-                print_output,
-                print_input,
-            )
-            raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
-
-        try:
             status, output = self._connectors[0].run_shell_command(
                 commit_command,
                 print_output=print_output,
                 print_input=print_input,
                 **control_arguments,
             )
+            if not status:
+                raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
         except BaseException:
             self._remove_temp_file(
                 temp_file,
@@ -541,16 +508,6 @@ fi;"""
                 print_input,
             )
             raise
-
-        if not status:
-            self._remove_temp_file(
-                temp_file,
-                command_arguments,
-                control_arguments,
-                print_output,
-                print_input,
-            )
-            raise OSError(f"@chain: failed to upload {remote_filename}: {output.stderr}")
 
         if print_output:
             echo(f"{self.host.print_prefix}file uploaded: {remote_filename}", err=True)
@@ -575,11 +532,7 @@ fi;"""
         so a failed transfer leaves an existing file or ``StringIO`` untouched.
         """
         self._check_no_pty(arguments)
-
-        command_arguments = arguments.copy()
-        control_arguments = extract_control_arguments(command_arguments)
-        control_arguments.pop("_stdin", None)
-        control_arguments.pop("_stdout", None)
+        command_arguments, control_arguments = self._split_transfer_arguments(arguments)
 
         read_command = self._wrap_inner_command(
             StringCommand("cat", QuoteString(remote_filename)),

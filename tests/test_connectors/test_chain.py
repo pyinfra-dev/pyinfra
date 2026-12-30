@@ -209,7 +209,7 @@ class TestChainFileTransfer(TestCase):
         temp_file = match.group(1)
 
         commit_command = outer.run_shell_command.call_args_list[1].args[0].get_raw_value()
-        assert commit_command.startswith("sh -c 'if [ -d /etc/thing.conf ]; then ")
+        assert commit_command.startswith("sh -c 'if [ -d /etc/thing.conf ]; then")
         assert "--reference" not in commit_command
         assert (
             'MODE="$(stat -c %a /etc/thing.conf 2>/dev/null || '
@@ -678,7 +678,7 @@ class TestRuntimeIdFor(TestCase):
         connector.get_runtime_id.return_value = "runtime-42"
 
         chain = ChainedConnector.__new__(ChainedConnector)
-        result = chain._runtime_id_for(connector, "fallback")
+        result = chain._runtime_id_for(connector)
         assert result == "runtime-42"
         connector.get_runtime_id.assert_called_once()
 
@@ -689,5 +689,5 @@ class TestRuntimeIdFor(TestCase):
 
         chain = ChainedConnector.__new__(ChainedConnector)
         with self.assertRaises(ConnectError) as context:
-            chain._runtime_id_for(connector, "fallback-id")
+            chain._runtime_id_for(connector)
         assert "not chain-compatible" in str(context.exception)
