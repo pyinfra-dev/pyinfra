@@ -88,8 +88,9 @@ class EFIBootMgr(FactBase[EFIBootMgrInfoDict | None]):
 
         # 4. `show_order`
         if line and line.startswith("BootOrder: "):
-            entries = line[len("BootOrder: ") :]
-            info["BootOrder"] = list(map(lambda x: int(x, 16), entries.split(",")))
+            entries = line[len("BootOrder: ") :].strip()
+            if entries:
+                info["BootOrder"] = [int(x, 16) for x in entries.split(",") if x.strip()]
             line = next(output, None)
 
         # 5. `show_vars`: The actual boot entries

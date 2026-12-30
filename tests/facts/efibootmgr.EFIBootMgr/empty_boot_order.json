@@ -1,0 +1,18 @@
+{
+    "command": "efibootmgr || true",
+    "requires_command": "efibootmgr",
+    "output": [
+        "BootCurrent: 0000",
+        "BootOrder: ",
+        "Boot0000* debian"
+    ],
+    "fact": {
+        "BootNext": null,
+        "BootCurrent": 0,
+        "Timeout": null,
+        "BootOrder": [],
+        "Entries": {
+            "0": [true, "debian"]
+        }
+    }
+}
