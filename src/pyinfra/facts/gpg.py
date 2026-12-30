@@ -52,6 +52,8 @@ class GpgFactBase(FactBase):
                     current_key = key_details
                     current_subkey = None
                 elif current_key:
+                    if current_subkey:
+                        current_key["subkeys"].append(current_subkey)
                     current_subkey = key_details
 
             elif current_subkey or current_key:
