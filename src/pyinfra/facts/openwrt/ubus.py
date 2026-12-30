@@ -110,12 +110,12 @@ class Board(UbusFactBase[BoardResponse]):
     """
 
     @override
-    def command(self, *args, **kwargs):
+    def command(self, response_charlimit: int = DEFAULT_RESPONSE_CHARLIMIT):
         return super().command(
             path="system",
             procedure="board",
             json_argument=None,
-            response_charlimit=DEFAULT_RESPONSE_CHARLIMIT,
+            response_charlimit=response_charlimit,
         )
 
 
@@ -123,6 +123,7 @@ class Model(ShortFactBase[str]):
     """Returns the model name of the hardware running OpenWrt.
 
     The model is taken from the "model" key of the JSON returned by ``ubus call system board``.
+    The JSON response character limit can be changed by specifying ``response_charlimit``.
     """
 
     fact = Board
@@ -142,7 +143,10 @@ class Model(ShortFactBase[str]):
 
 
 class OpenWrtVersion(ShortFactBase[str]):
-    """Returns the running version of OpenWrt."""
+    """
+    Returns the running version of OpenWrt.
+    The JSON response character limit can be changed by specifying ``response_charlimit``.
+    """
 
     fact = Board
 
