@@ -1,0 +1,14 @@
+arg: google-chrome-stable
+command: test -f google-chrome-stable && case google-chrome-stable in *.deb) dpkg -I google-chrome-stable ;; *) dpkg -s google-chrome-stable 2>/dev/null || true ;; esac || dpkg -s google-chrome-stable 2>/dev/null || true
+requires_command: dpkg
+output: |
+  Package: google-chrome-stable
+  Status: deinstall ok config-files
+  Priority: optional
+  Section: web
+  Maintainer: Chrome Linux Team <chromium-dev@chromium.org>
+  Architecture: amd64
+  Version: 159.0.8154.112-1
+  Config-Files:
+   /etc/cron.daily/google-chrome 1234567890abcdef1234567890abcdef
+fact: null
