@@ -366,8 +366,9 @@ def build(
     + force: rebuild even if all provided tags already exist locally
     + builder: optional name passed via ``--builder`` to select a buildx
       builder instance (BuildKit only)
-    + build_cmd: command used to invoke the build, defaults to ``f"{docker_cmd} build"``;
-      set to ``"docker buildx build"`` to force BuildKit
+    + build_cmd: command used to invoke the build, defaults to ``docker build``
+      with ``docker_cmd`` substituted and shell-quoted; set to
+      ``"docker buildx build"`` to force BuildKit
     + docker_cmd: Docker-compatible CLI to substitute for ``docker`` (e.g. ``podman``)
 
     Idempotency is tag-based: when ``tags`` is provided and ``force`` is false, the
@@ -808,7 +809,7 @@ def login(
     present, the operation is a no-op. Use ``force=True`` to re-run the login
     command (e.g. after rotating credentials).
 
-    The password is piped to the `login --password-stdin` subcommand so it is not
+    The password is piped to the ``login --password-stdin`` subcommand so it is not
     exposed on the command line, and is masked in pyinfra's command log.
 
     **Examples:**
@@ -845,7 +846,7 @@ def login(
             host.noop(f"Already logged in to Docker registry {target_server}")
             return
 
-    command_bits: list = [
+    command_bits: list[str | QuoteString] = [
         "printf '%s'",
         QuoteString(HiddenValue(password)),
         "|",
@@ -909,7 +910,7 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
         host.noop(f"Not logged in to Docker registry {target_server}")
         return
 
-    command_bits: list = [QuoteString(docker_cmd), "logout"]
+    command_bits: list[str | QuoteString] = [QuoteString(docker_cmd), "logout"]
     if server:
         command_bits.append(QuoteString(server))
 

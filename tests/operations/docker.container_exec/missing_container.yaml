@@ -1,0 +1,6 @@
+args:
+  - ""
+  - ls
+exception:
+  name: OperationError
+  message: docker.container_exec requires a container
