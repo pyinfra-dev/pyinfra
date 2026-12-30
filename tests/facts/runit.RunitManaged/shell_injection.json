@@ -1,0 +1,9 @@
+{
+    "arg": {
+        "service": "$(touch /tmp/pwned)",
+        "svdir": "/opt/$(id)"
+    },
+    "command": "cd '/opt/$(id)' && test -h '$(touch /tmp/pwned)' && echo '$(touch /tmp/pwned)' || true",
+    "output": [],
+    "fact": []
+}

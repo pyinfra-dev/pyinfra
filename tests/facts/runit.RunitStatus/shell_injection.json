@@ -1,0 +1,10 @@
+{
+    "arg": {
+        "service": "$(touch /tmp/pwned)",
+        "svdir": "/opt/$(id)"
+    },
+    "command": "SVDIR='/opt/$(id)' sv status '$(touch /tmp/pwned)'",
+    "requires_command": "sv",
+    "output": [],
+    "fact": {}
+}

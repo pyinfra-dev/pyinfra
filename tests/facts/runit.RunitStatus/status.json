@@ -1,6 +1,6 @@
 {
     "arg": [null, "/var/service"],
-    "command": "export SVDIR=\"/var/service\" && cd \"$SVDIR\" && find * -maxdepth 0 -exec sv status {} + 2>/dev/null",
+    "command": "export SVDIR=/var/service && cd \"$SVDIR\" && find * -maxdepth 0 -exec sv status {} + 2>/dev/null",
     "requires_command": "sv",
     "output": [
         "run: agetty-tty1: (pid 1160) 1214497s",
