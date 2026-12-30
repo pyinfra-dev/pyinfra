@@ -335,7 +335,7 @@ def _get_fact(
             "if",
             "command",
             "-v",
-            requires_command,
+            QuoteString(requires_command),
             ">/dev/null",
             "2>&1;",
             "then",

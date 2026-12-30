@@ -31,7 +31,7 @@ class PipPackages(FactBase):
     @override
     def command(self, pip=None):
         pip = pip or self.pip_command
-        return f"{pip} freeze --all"
+        return StringCommand(QuoteString(pip), "freeze --all")
 
     @override
     def process(self, output):

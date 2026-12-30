@@ -1,0 +1,7 @@
+{
+    "arg": "$(touch /tmp/pwned)",
+    "command": "'$(touch /tmp/pwned)' freeze --all",
+    "requires_command": "$(touch /tmp/pwned)",
+    "output": [],
+    "fact": {}
+}
