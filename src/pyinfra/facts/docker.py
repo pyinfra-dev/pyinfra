@@ -498,5 +498,12 @@ class DockerAuths(FactBase[list[str]]):
                 data = json.loads(chunk)
             except json.JSONDecodeError:
                 continue
-            auths.update(data.get("auths", {}) or {})
+            # A truncated or partial write can leave valid JSON that is not an
+            # object, or an ``auths`` key that is not a mapping; skip those
+            # rather than failing the host.
+            if not isinstance(data, dict):
+                continue
+            auths_section = data.get("auths")
+            if isinstance(auths_section, dict):
+                auths.update(auths_section)
         return list(auths.keys())

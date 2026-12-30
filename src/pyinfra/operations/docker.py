@@ -34,6 +34,9 @@ def _target_servers(server: str | None, docker_cmd: str) -> frozenset[str]:
     search registry (``docker.io``) rather than Docker's URL form, and
     ``prepareForEdit`` only rewrites the key back to the Docker form when
     ``DOCKER_CONFIG`` pins a Docker-compatible file, so both spellings count.
+    A host whose ``registries.conf`` lists a mirror ahead of ``docker.io`` in
+    ``unqualified-search-registries`` stores that mirror instead, so the
+    no-argument Podman login is treated as absent and re-runs.
 
     A URL ``server`` is reduced to its ``host[:port]`` for Podman, which is the
     key ``parseCredentialsKey`` stores; Docker stores the argument verbatim.
@@ -810,7 +813,9 @@ def login(
     ``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json`` and
     ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``. If the server is already
     present, the operation is a no-op. Use ``force=True`` to re-run the login
-    command (e.g. after rotating credentials).
+    command (e.g. after rotating credentials). A registry whose credentials come
+    from a ``credHelpers`` helper rather than the auth file is not seen, so it
+    re-runs the login on every deploy.
 
     The password is piped to the ``login --password-stdin`` subcommand so it is not
     exposed on the command line, and is masked in pyinfra's command log.
