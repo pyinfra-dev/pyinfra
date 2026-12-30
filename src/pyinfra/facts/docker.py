@@ -461,6 +461,14 @@ class DockerAuths(FactBase[list[str]]):
         # the per-UID fallback is `/run/containers/<uid>/auth.json` - without
         # the extra `containers` segment, which `defaultPerUIDPathFormat`
         # already includes.
+        #
+        # Sources:
+        # - getAuthFilePaths, where `userSpecifiedPath` skips the fallbacks:
+        #   https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L143-L172
+        # - getPathToAuthWithOS, the per-UID and XDG forms:
+        #   https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L550-L588
+        # - GetDefaultAuthFile, REGISTRY_AUTH_FILE over DOCKER_CONFIG:
+        #   https://github.com/containers/common/blob/a5ccdae846b629b5ceaefa6ffd5c6511409c3487/pkg/auth/auth.go#L52-L65
         runtime_auth = (
             'if [ -n "${XDG_RUNTIME_DIR:-}" ]; then '
             'runtime="$XDG_RUNTIME_DIR/containers/auth.json"; else '

@@ -36,15 +36,27 @@ def _target_servers(server: str | None, docker_cmd: str) -> frozenset[str]:
     to the Docker form when ``DOCKER_CONFIG`` pins a Docker-compatible file,
     so both spellings of Docker Hub count.
 
-    The first search registry is not necessarily Docker Hub: Fedora and RHEL
-    ship ``registry.fedoraproject.org`` first. On such a host a no-argument
-    Podman login is treated as absent and re-runs, and a no-argument logout
-    reports "Not logged in" and skips the command, leaving the credentials in
-    place. Pass ``server`` explicitly to check a specific registry.
+    The first search registry is not necessarily Docker Hub: Fedora puts
+    ``registry.fedoraproject.org`` first and RHEL ``registry.access.redhat.com``,
+    with ``docker.io`` third on both. On such a host a no-argument Podman login
+    is treated as absent and re-runs, and a no-argument logout reports
+    "Not logged in" and skips the command, leaving the credentials in place.
+    Pass ``server`` explicitly to check a specific registry.
 
     A URL ``server`` is reduced to its ``host[:port]`` for Podman, which is the
     key ``parseCredentialsKey`` stores; Docker stores the argument verbatim.
     """
+    # Sources for the resolution rules above:
+    # - defaultRegistryWhenUnspecified (login and logout share it):
+    #   https://github.com/containers/common/blob/a5ccdae846b629b5ceaefa6ffd5c6511409c3487/pkg/auth/auth.go#L392-L402
+    # - prepareForEdit rewrites docker.io only under DockerCompatAuthFilePath:
+    #   https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L501-L525
+    # - replaceURLByHostPort:
+    #   https://github.com/containers/common/blob/a5ccdae846b629b5ceaefa6ffd5c6511409c3487/pkg/auth/auth.go#L267-L280
+    # - the shipped vendor search lists:
+    #   https://github.com/podman-container-tools/container-libs/blob/common/v0.70.0/common/rpm/00-fedora-registries.conf
+    #   https://github.com/podman-container-tools/container-libs/blob/common/v0.70.0/common/rpm/00-rhel-registries.conf
+    #
     # ``login``/``logout`` treat an empty ``server`` as "unspecified" (they fall
     # back to ``DOCKER_HUB_SERVER`` for the message and omit the registry
     # argument), so match that here rather than searching for an empty key.
