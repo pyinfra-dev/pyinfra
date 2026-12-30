@@ -152,7 +152,9 @@ def build(
 
     Proxy around :func:`pyinfra.operations.docker.build`; the build runs
     through ``podman build`` instead of ``docker build`` (``docker_cmd`` is
-    fixed to ``podman``).
+    fixed to ``podman``). Passing ``build_cmd`` overrides the command the
+    build is invoked with, including the binary, so it can run a different
+    engine.
 
     + path: build context (local directory or git/http URL)
     + tags: tag or list of tags to apply to the built image (maps to ``-t``)
