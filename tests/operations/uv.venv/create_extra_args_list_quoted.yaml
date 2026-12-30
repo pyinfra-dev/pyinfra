@@ -1,0 +1,11 @@
+args:
+  - /tmp/v2
+kwargs:
+  extra_args:
+    - --prompt
+    - my demo
+facts:
+  files.File:
+    path=/tmp/v2/bin/activate: null
+commands:
+  - uv venv --prompt 'my demo' /tmp/v2
