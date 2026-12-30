@@ -1,0 +1,49 @@
+require_platform:
+  - Darwin
+  - Linux
+args:
+  - /somedir/
+  - /home/somedir
+kwargs:
+  delete: true
+  exclude_dir: node_modules
+local_files:
+  files: {}
+  dirs:
+    somedir:
+      files:
+        keep.txt: null
+      dirs: {}
+      links: {}
+facts:
+  files.File:
+    path=/home/somedir/keep.txt: null
+  files.Directory:
+    path=/home/somedir/keep.txt: null
+    path=/home/somedir: null
+  files.FindFiles:
+    args=None, fname=None, iname=None, max_size=None, maxdepth=None, min_size=None, path=/home/somedir, path_match=None, quote_path=True, regex=None, size=None: []
+  files.FindLinks:
+    args=None, fname=None, iname=None, max_size=None, maxdepth=None, min_size=None, path=/home/somedir, path_match=None, quote_path=True, regex=None, size=None:
+      - /home/somedir/node_modules
+      - /home/somedir/extra_link
+  files.Link:
+    path=/home/somedir: false
+    path=/home/somedir/node_modules:
+      link_target: ../shared/node_modules
+      user: root
+      group: root
+      mode: 777
+    path=/home/somedir/extra_link:
+      link_target: /old/target
+      user: root
+      group: root
+      mode: 777
+commands:
+  - mkdir -p /home/somedir
+  - chmod 755 /home/somedir
+  - - upload
+    - /somedir/keep.txt
+    - /home/somedir/keep.txt
+  - chmod 644 /home/somedir/keep.txt
+  - rm -f /home/somedir/extra_link
