@@ -1,0 +1,79 @@
+command: pkgin list
+requires_command: pkgin
+output: |
+  CRF++-0.58           Yet Another CRF toolkit
+  bmake-20200524nb1    Portable (autoconf) version of NetBSD 'make' utility
+  bootstrap-mk-files-20180901 *.mk files for the bootstrap bmake utility
+  bzip2-1.0.8          Block-sorting file compressor
+  cwrappers-20220403   pkgsrc compiler wrappers
+  db4-4.8.30nb1        Berkeley DB version 4 from Oracle
+  dcdflib.c-1.1nb1     Library of C Routines for Cumulative Distribution Functions
+  gmp-6.3.0            Library for arbitrary precision arithmetic
+  gramofile-1.6P       Tool for ripping audio from vinyl
+  hint.serial-98.06.12 Scalable benchmark for testing CPU and memory performance
+  libarchive-3.4.3     Library to read/create different archive formats
+  libltdl-2.4.7        Generic shared library support (libltdl abstraction library)
+  mozilla-rootcerts-1.0.20220614 Root CA certificates from the Mozilla Project
+  ncurses-6.5          CRT screen handling and optimization package
+  opensource-cobol-1.5.1J UTF-8 version of opensource COBOL, OpenCOBOL with Japanese extensions
+  openssl-1.1.1q       Secure Socket Layer and cryptographic library
+  pkg_alternatives-1.7 Generic wrappers for programs with similar interfaces
+  pkg_install-20211115 Package management and administration tools for pkgsrc
+  pkgin-21.12.0nb2     Apt / yum like tool for managing pkgsrc binary packages
+  pkgsrc-gnupg-keys-20201014 GnuPG keys for pkgsrc infrastructure
+  readline-8.2nb2      GNU library that can recall and edit previous input
+  sqlite3-3.46.0nb1    SQL Database Engine in a C Library
+  tcl-8.6.14nb1        Tool Command Language, a dynamic language
+  xz-5.2.5nb1          General-purpose data compression software
+  zlib-1.3.1           General purpose data compression library
+fact:
+  CRF++:
+    - '0.58'
+  bmake:
+    - 20200524nb1
+  bootstrap-mk-files:
+    - '20180901'
+  bzip2:
+    - 1.0.8
+  cwrappers:
+    - '20220403'
+  db4:
+    - 4.8.30nb1
+  dcdflib.c:
+    - 1.1nb1
+  gmp:
+    - 6.3.0
+  gramofile:
+    - 1.6P
+  hint.serial:
+    - 98.06.12
+  libarchive:
+    - 3.4.3
+  libltdl:
+    - 2.4.7
+  mozilla-rootcerts:
+    - 1.0.20220614
+  ncurses:
+    - '6.5'
+  opensource-cobol:
+    - 1.5.1J
+  openssl:
+    - 1.1.1q
+  pkg_alternatives:
+    - '1.7'
+  pkg_install:
+    - '20211115'
+  pkgin:
+    - 21.12.0nb2
+  pkgsrc-gnupg-keys:
+    - '20201014'
+  readline:
+    - 8.2nb2
+  sqlite3:
+    - 3.46.0nb1
+  tcl:
+    - 8.6.14nb1
+  xz:
+    - 5.2.5nb1
+  zlib:
+    - 1.3.1
