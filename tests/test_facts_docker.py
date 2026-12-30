@@ -102,6 +102,10 @@ def test_registry_auth_file_selects_a_single_file(tmp_path, merged):
     assert _auths(tmp_path, merged=merged, **env) == []
 
 
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="chmod does not prevent reading on Windows, so the test would pass for the wrong reason",
+)
 def test_unreadable_auth_file_is_skipped(tmp_path):
     # An auth file Podman is configured to read but cannot read is skipped
     # rather than failing the host - the same treatment a missing file gets -
