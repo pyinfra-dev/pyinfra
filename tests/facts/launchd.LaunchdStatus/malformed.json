@@ -1,0 +1,16 @@
+{
+    "command": "launchctl list",
+    "requires_command": "launchctl",
+    "output": [
+        "PID Status Label",
+        "",
+        "malformed-line",
+        "123    0",
+        "411    0   com.google.android.mtpagent.21640",
+        "-    0   com.apple.Spotlight"
+    ],
+    "fact": {
+        "com.google.android.mtpagent.21640": true,
+        "com.apple.Spotlight": false
+    }
+}

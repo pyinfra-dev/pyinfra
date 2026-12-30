@@ -27,7 +27,7 @@ class LaunchdStatus(FactBase):
         for line in output:
             bits = line.split()
 
-            if not bits or bits[0] == "PID":
+            if len(bits) < 3 or bits[0] == "PID":
                 continue
 
             name = bits[2]
