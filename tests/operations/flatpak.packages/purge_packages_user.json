@@ -7,7 +7,7 @@
     },
     "facts": {
         "flatpak.FlatpakPackages": {
-            "app=False, user=True": ["org.videolan.VLC"]
+            "app=False, system=False, user=True": ["org.videolan.VLC"]
         }
     },
     "commands": [

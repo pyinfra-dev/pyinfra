@@ -6,7 +6,7 @@ kwargs:
 facts:
   flatpak.FlatpakPackage: {}
   flatpak.FlatpakPackages:
-    app=False, user=True:
+    app=False, system=False, user=True:
       - org.videolan.VLC
 commands:
   - flatpak uninstall --noninteractive --user org.videolan.VLC
