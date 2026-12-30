@@ -63,7 +63,8 @@ def container(
     + pull_always: always pull the image before creating the container
     + present: whether the container should exist
     + force: force removal and recreation of an existing container
-    + start: start the container after creation
+    + start: start the container after creation, or stop it when ``False`` and
+      the container is running
     + restart_policy: restart policy for the container
     + auto_remove: automatically remove the container when it exits
     + mounts: list of mount specifications

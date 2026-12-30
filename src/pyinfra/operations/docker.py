@@ -38,8 +38,11 @@ def _target_servers(server: str | None, docker_cmd: str) -> frozenset[str]:
     A URL ``server`` is reduced to its ``host[:port]`` for Podman, which is the
     key ``parseCredentialsKey`` stores; Docker stores the argument verbatim.
     """
+    # ``login``/``logout`` treat an empty ``server`` as "unspecified" (they fall
+    # back to ``DOCKER_HUB_SERVER`` for the message and omit the registry
+    # argument), so match that here rather than searching for an empty key.
     is_podman = os.path.basename(docker_cmd).startswith("podman")
-    if server is not None:
+    if server:
         if is_podman and "://" in server:
             # replaceURLByHostPort: podman keys a URL argument by its host.
             server = urlparse(server).netloc

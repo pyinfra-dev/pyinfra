@@ -1,0 +1,11 @@
+{
+    "kwargs": {
+        "server": ""
+    },
+    "facts": {
+        "docker.DockerAuths": {"docker_cmd=docker, merged=True": ["https://index.docker.io/v1/"]}
+    },
+    "commands": [
+        "docker logout"
+    ]
+}
