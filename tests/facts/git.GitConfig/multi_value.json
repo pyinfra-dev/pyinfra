@@ -1,9 +1,10 @@
 {
-    "command": "git config --global -l || true",
+    "command": "git --no-pager config --global -l -z || true",
     "requires_command": "git",
     "output": [
-        "safe.directory=/a/safe/repo",
-        "safe.directory=/another/safe/repo"
+        "safe.directory",
+        "/a/safe/repo\u0000safe.directory",
+        "/another/safe/repo\u0000"
     ],
     "fact": {
         "safe.directory": [

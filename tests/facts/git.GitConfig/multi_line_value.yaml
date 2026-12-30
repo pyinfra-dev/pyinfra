@@ -1,0 +1,20 @@
+command: git --no-pager config --global -l -z || true
+requires_command: git
+output:
+  - alias.x
+  - "!echo a"
+  - ""
+  - "   "
+  - echo b
+  - "foo=bar\0core.pager"
+  - "\0commit.gpgsign\0user.email"
+  - "nick@gmail.com\0"
+fact:
+  alias.x:
+    - "!echo a\n\n   \necho b\nfoo=bar"
+  core.pager:
+    - ""
+  commit.gpgsign:
+    - "true"
+  user.email:
+    - nick@gmail.com

@@ -1,12 +1,11 @@
 arg:
   repo: /srv/repo
-command: "! test -d /srv/repo || (cd /srv/repo && git config --local -l)"
+command: "! test -d /srv/repo || (cd /srv/repo && git --no-pager config --local -l -z)"
 requires_command: git
-output: |
-  core.repositoryformatversion=0
-  core.bare=false
-  commit.gpgsign
-  fetch.prune
+output:
+  - core.repositoryformatversion
+  - "0\0core.bare"
+  - "false\0commit.gpgsign\0fetch.prune\0"
 fact:
   core.repositoryformatversion:
     - "0"

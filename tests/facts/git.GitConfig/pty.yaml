@@ -1,0 +1,10 @@
+command: git --no-pager config --global -l -z || true
+requires_command: git
+output:
+  - "remote.origin.url\r"
+  - "git@example.com:a/b\0commit.gpgsign\0"
+fact:
+  remote.origin.url:
+    - git@example.com:a/b
+  commit.gpgsign:
+    - "true"
