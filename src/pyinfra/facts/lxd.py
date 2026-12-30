@@ -24,6 +24,7 @@ class LxdContainers(FactBase):
 
     @override
     def process(self, output):
-        output = list(output)
-        assert len(output) == 1
-        return json.loads(output[0])
+        raw = "\n".join(output).strip()
+        if not raw:
+            return []
+        return json.loads(raw)

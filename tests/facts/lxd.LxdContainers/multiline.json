@@ -1,0 +1,19 @@
+{
+    "command": "lxc list --format json --fast",
+    "requires_command": "lxc",
+    "output": [
+        "[",
+        "  {\"name\": \"container1\", \"status\": \"Running\"},",
+        "  {\"name\": \"container2\"}",
+        "]"
+    ],
+    "fact": [
+        {
+            "name": "container1",
+            "status": "Running"
+        },
+        {
+            "name": "container2"
+        }
+    ]
+}
