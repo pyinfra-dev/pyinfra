@@ -398,7 +398,8 @@ def compose(
 
     + project_directory: project directory on the target (maps to
       ``--project-directory``). Compose discovers ``compose.yaml`` /
-      ``compose.yml`` inside this directory by default.
+      ``compose.yml`` / ``docker-compose.yaml`` / ``docker-compose.yml`` inside
+      this directory by default, as :func:`docker.compose` does.
     + files: optional path or list of paths to specific compose file(s)
     + project_name: compose project name (maps to ``--project-name``)
     + present: ``True`` runs ``up -d``, ``False`` runs ``down``
