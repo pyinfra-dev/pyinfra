@@ -1,0 +1,18 @@
+{
+    "command": "initctl list",
+    "requires_command": "initctl",
+    "output": [
+        "tty1 start/running, process 1234",
+        "apache2 start/running, process 5678",
+        "my_service stop/waiting",
+        "php8.2-fpm start/running, process 9012",
+        "plymouth-shutdown stop/waiting"
+    ],
+    "fact": {
+        "tty1": true,
+        "apache2": true,
+        "my_service": false,
+        "php8.2-fpm": true,
+        "plymouth-shutdown": false
+    }
+}

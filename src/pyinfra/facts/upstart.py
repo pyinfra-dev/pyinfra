@@ -16,7 +16,7 @@ class UpstartStatus(FactBase):
     def requires_command(self) -> str:
         return "initctl"
 
-    regex = r"^([a-z\-]+) [a-z]+\/([a-z]+)"
+    regex = r"^([a-zA-Z0-9_\-.]+) [a-z]+\/([a-z]+)"
     default = dict
 
     @override
