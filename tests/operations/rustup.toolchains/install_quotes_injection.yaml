@@ -1,0 +1,8 @@
+args:
+  - x; reboot
+kwargs:
+  profile: minimal; reboot
+facts:
+  rustup.RustupToolchains: {}
+commands:
+  - "rustup toolchain install --no-self-update --profile 'minimal; reboot' 'x; reboot'"

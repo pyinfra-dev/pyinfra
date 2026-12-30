@@ -1,0 +1,4 @@
+kwargs:
+  toolchains: "1.100"
+commands:
+  - rustup update --no-self-update 1.100

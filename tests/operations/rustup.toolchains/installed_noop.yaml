@@ -1,0 +1,16 @@
+args:
+  - [stable, nightly-2026-01-01, stable-x86_64-unknown-linux-gnu]
+facts:
+  rustup.RustupToolchains:
+    stable-x86_64-unknown-linux-gnu:
+      channel: stable
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: true
+    nightly-2026-01-01-x86_64-unknown-linux-gnu:
+      channel: nightly
+      date: "2026-01-01"
+      host: x86_64-unknown-linux-gnu
+      default: false
+commands: []
+noop_description: toolchain stable-x86_64-unknown-linux-gnu is installed

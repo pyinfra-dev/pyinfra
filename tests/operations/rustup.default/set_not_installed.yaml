@@ -1,0 +1,6 @@
+args:
+  - "1.100"
+facts:
+  rustup.RustupToolchains: {}
+commands:
+  - rustup default 1.100

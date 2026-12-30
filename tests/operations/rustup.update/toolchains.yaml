@@ -1,0 +1,4 @@
+kwargs:
+  toolchains: [stable, x; reboot]
+commands:
+  - "rustup update --no-self-update stable 'x; reboot'"
