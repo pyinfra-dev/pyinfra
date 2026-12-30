@@ -1,0 +1,27 @@
+{
+    "command": "efibootmgr || true",
+    "requires_command": "efibootmgr",
+    "output": [
+        "BootCurrent: 0001",
+        "Timeout: 1 seconds",
+        "No BootOrder is set; firmware will attempt recovery",
+        "Boot0001* debian\t",
+        "Boot0002  net\t"
+    ],
+    "fact": {
+        "BootNext": null,
+        "BootCurrent": 1,
+        "Timeout": 1,
+        "BootOrder": [],
+        "Entries": {
+            "1": [
+                true,
+                "debian\t"
+            ],
+            "2": [
+                false,
+                "net\t"
+            ]
+        }
+    }
+}
