@@ -35,7 +35,7 @@ class PkgPackages(FactBase[dict[str, PackageInfo]]):
         }
     """
 
-    regex = r"^([a-zA-Z0-9_\-\+]+)\-([0-9a-z\.]+)"
+    regex = r"^([a-zA-Z0-9_\-\+]+)\-([0-9a-zA-Z\._,+]+)"
     default = dict
 
     @override
