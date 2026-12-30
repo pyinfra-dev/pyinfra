@@ -252,26 +252,35 @@ class ChainedConnector(BaseConnector):
         # We store the runtime identifier for each inner layer instead.
         segments: list[tuple[str, str | None]] = self.host.host_data["chain_segments"]
 
-        for i, (connector_name, arg_string) in enumerate(segments[1:], start=1):
-            connector = self._connectors[i]
-            # Each connector self-reports its own runtime identifier via get_runtime_id().
-            runtime_id = self._runtime_id_for(connector, arg_string)
-            self._container_ids[i] = runtime_id
+        try:
+            for i, (connector_name, arg_string) in enumerate(segments[1:], start=1):
+                connector = self._connectors[i]
+                # Each connector self-reports its own runtime identifier via get_runtime_id().
+                runtime_id = self._runtime_id_for(connector, arg_string)
+                self._container_ids[i] = runtime_id
 
-        if len(self._connectors) > 1:
-            # Validate that every inner layer is reachable and has the chain hooks.
-            # This catches e.g. an inner @docker/<image> naming an image instead of a
-            # running container at connect time, with a clear error.
+            if len(self._connectors) > 1:
+                # Validate that every inner layer is reachable and has the chain hooks.
+                # This catches e.g. an inner @docker/<image> naming an image instead of a
+                # running container at connect time, with a clear error.
+                try:
+                    status, output = self.run_shell_command(StringCommand("true"))
+                except NotImplementedError as e:
+                    raise ConnectError(
+                        f"@chain: inner connector is not chain-compatible: {e}"
+                    ) from e
+                if not status:
+                    raise ConnectError(
+                        f"@chain: inner target is not reachable: {output.stderr.strip()}"
+                    )
+        except BaseException:
+            # Any failure while setting up or validating inner layers must close the
+            # already-connected outer connector, or a retry leaks the live connection.
             try:
-                status, output = self.run_shell_command(StringCommand("true"))
-            except NotImplementedError as e:
                 self._connectors[0].disconnect()
-                raise ConnectError(f"@chain: inner connector is not chain-compatible: {e}") from e
-            if not status:
-                self._connectors[0].disconnect()
-                raise ConnectError(
-                    f"@chain: inner target is not reachable: {output.stderr.strip()}"
-                )
+            except Exception:
+                pass
+            raise
 
     def _runtime_id_for(self, connector: BaseConnector, arg_string: str | None) -> str:
         """

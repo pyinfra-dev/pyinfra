@@ -483,6 +483,82 @@ class TestChainConnect(TestCase):
             status, _ = chain.run_shell_command(StringCommand("true"))
             assert status is True
 
+    def test_connect_disconnects_outer_when_runtime_id_fails(self):
+        from pyinfra.api import Config, State
+
+        inventory = make_inventory(hosts=("@ssh/outer/@docker/inner",))
+        state = State(inventory, Config())
+        host = inventory.get_host("@ssh/outer/@docker/inner")
+
+        outer_cls = MagicMock()
+        outer = outer_cls.return_value
+        inner_cls = MagicMock()
+        inner = inner_cls.return_value
+        inner.get_runtime_id.side_effect = NotImplementedError()
+
+        with patch(
+            "pyinfra.api.connectors.get_all_connectors",
+            return_value={"ssh": outer_cls, "docker": inner_cls},
+        ):
+            chain = ChainedConnector(state, host)
+            with self.assertRaises(ConnectError):
+                chain.connect()
+
+        outer.connect.assert_called_once()
+        outer.disconnect.assert_called_once()
+
+    def test_connect_disconnects_outer_when_probe_raises(self):
+        from pyinfra.api import Config, State
+
+        inventory = make_inventory(hosts=("@ssh/outer/@docker/inner",))
+        state = State(inventory, Config())
+        host = inventory.get_host("@ssh/outer/@docker/inner")
+
+        outer_cls = MagicMock()
+        outer = outer_cls.return_value
+        outer.run_shell_command.side_effect = PyinfraError("probe failed")
+        inner_cls = MagicMock()
+        inner = inner_cls.return_value
+        inner.get_runtime_id.return_value = "inner-id"
+        inner.wrap_exec_command.side_effect = lambda command, _: command
+
+        with patch(
+            "pyinfra.api.connectors.get_all_connectors",
+            return_value={"ssh": outer_cls, "docker": inner_cls},
+        ):
+            chain = ChainedConnector(state, host)
+            with self.assertRaises(PyinfraError):
+                chain.connect()
+
+        outer.connect.assert_called_once()
+        outer.disconnect.assert_called_once()
+
+    def test_connect_disconnects_outer_when_probe_fails(self):
+        from pyinfra.api import Config, State
+
+        inventory = make_inventory(hosts=("@ssh/outer/@docker/inner",))
+        state = State(inventory, Config())
+        host = inventory.get_host("@ssh/outer/@docker/inner")
+
+        outer_cls = MagicMock()
+        outer = outer_cls.return_value
+        outer.run_shell_command.return_value = (False, MagicMock(stderr="No such container"))
+        inner_cls = MagicMock()
+        inner = inner_cls.return_value
+        inner.get_runtime_id.return_value = "inner-id"
+        inner.wrap_exec_command.side_effect = lambda command, _: command
+
+        with patch(
+            "pyinfra.api.connectors.get_all_connectors",
+            return_value={"ssh": outer_cls, "docker": inner_cls},
+        ):
+            chain = ChainedConnector(state, host)
+            with self.assertRaises(ConnectError):
+                chain.connect()
+
+        outer.connect.assert_called_once()
+        outer.disconnect.assert_called_once()
+
 
 class TestChainWrapMethods(TestCase):
     """Unit tests for the wrap_* methods on inner connectors."""
