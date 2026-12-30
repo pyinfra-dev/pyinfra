@@ -210,8 +210,18 @@ class TestChainFileTransfer(TestCase):
 
         commit_command = outer.run_shell_command.call_args_list[1].args[0].get_raw_value()
         assert commit_command.startswith("sh -c 'if [ -d /etc/thing.conf ]; then ")
-        assert f"chown --reference=/etc/thing.conf {temp_file}" in commit_command
-        assert f"chmod --reference=/etc/thing.conf {temp_file}" in commit_command
+        assert "--reference" not in commit_command
+        assert (
+            'MODE="$(stat -c %a /etc/thing.conf 2>/dev/null || '
+            'stat -f %Lp /etc/thing.conf 2>/dev/null)"'
+        ) in commit_command
+        assert (
+            'OWNER="$(stat -c "%u:%g" /etc/thing.conf 2>/dev/null || '
+            'stat -f "%u:%g" /etc/thing.conf 2>/dev/null || '
+            'echo $(id -un):$(id -gn))"'
+        ) in commit_command
+        assert f'chown "$OWNER" {temp_file}' in commit_command
+        assert f'chmod "$MODE" {temp_file}' in commit_command
         assert f"mv -f {temp_file} /etc/thing.conf" in commit_command
 
     def test_put_file_uses_the_given_temp_filename(self):

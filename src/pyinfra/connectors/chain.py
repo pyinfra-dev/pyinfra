@@ -349,6 +349,26 @@ class ChainedConnector(BaseConnector):
         wrapped = make_unix_command_for_host(self.state, self.host, command, **arguments)
         return self._wrap_for_layer(wrapped, len(self._connectors) - 1)
 
+    @staticmethod
+    def _preserve_metadata_command(temp_file: str, destination: str) -> StringCommand:
+        """Shell fragment applying an existing destination's mode/owner to ``temp_file``.
+
+        Uses the same GNU/BSD/BusyBox ``stat`` fallbacks as ``files.block``: ``stat -c``
+        works on GNU and BusyBox, ``stat -f`` is the BSD/macOS fallback. Numeric IDs and
+        plain ``chown``/``chmod`` avoid GNU-only ``--reference`` options.
+        """
+        dest = StringCommand(QuoteString(destination)).get_raw_value()
+        temp = StringCommand(QuoteString(temp_file)).get_raw_value()
+        return StringCommand(
+            f"""if [ -e {dest} ]; then
+    MODE="$(stat -c %a {dest} 2>/dev/null || stat -f %Lp {dest} 2>/dev/null)" &&
+    OWNER="$(stat -c "%u:%g" {dest} 2>/dev/null || stat -f "%u:%g" {dest} 2>/dev/null || echo $(id -un):$(id -gn))" &&
+    chown "$OWNER" {temp} &&
+    chmod "$MODE" {temp} ||
+    exit 1
+fi;"""
+        )
+
     def _check_no_pty(self, arguments: ConnectorArguments) -> None:
         """
         Refuse ``_get_pty`` on a file transfer.
@@ -454,23 +474,7 @@ class ChainedConnector(BaseConnector):
                 "exit",
                 "1;",
                 "fi;",
-                "if",
-                "[",
-                "-e",
-                QuoteString(remote_filename),
-                "];",
-                "then",
-                "chown",
-                QuoteString(f"--reference={remote_filename}"),
-                QuoteString(temp_file),
-                "&&",
-                "chmod",
-                QuoteString(f"--reference={remote_filename}"),
-                QuoteString(temp_file),
-                "||",
-                "exit",
-                "1;",
-                "fi;",
+                self._preserve_metadata_command(temp_file, remote_filename),
                 "mv",
                 "-f",
                 QuoteString(temp_file),
