@@ -1,0 +1,24 @@
+command: 'for f in /etc/zypp/repos.d/*.repo; do [ -f "$f" ] && { printf "#pyinfra-filename: %s\n" "$f"; cat "$f"; }; done || true'
+requires_command: zypper
+output: |
+  #pyinfra-filename: /etc/zypp/repos.d/test.repo
+  [myrepo] # comment
+  name=My Repo
+  baseurl=http://example.com/r
+  enabled=1
+
+  [repo=v1]
+  name=Other
+  baseurl=http://example.com/o
+  enabled=0
+fact:
+  - repoid: myrepo
+    name: My Repo
+    filename: /etc/zypp/repos.d/test.repo
+    baseurl: http://example.com/r
+    enabled: '1'
+  - repoid: repo=v1
+    name: Other
+    filename: /etc/zypp/repos.d/test.repo
+    baseurl: http://example.com/o
+    enabled: '0'

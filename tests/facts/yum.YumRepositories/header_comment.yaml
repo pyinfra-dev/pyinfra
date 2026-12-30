@@ -1,0 +1,39 @@
+command: 'for f in /etc/yum.conf /etc/yum.repos.d/*.repo; do [ -f "$f" ] && { printf "#pyinfra-filename: %s\n" "$f"; cat "$f"; }; done || true'
+requires_command: yum
+output: |
+  #pyinfra-filename: /etc/yum.conf
+  [main]
+  gpgcheck=1
+  installonly_limit=3
+  clean_requirements_on_remove=True
+  best=True
+  skip_if_unavailable=False
+  #pyinfra-filename: /etc/yum.repos.d/test.repo
+  [myrepo] # comment
+  name=My Repo
+  baseurl=http://example.com/r
+  enabled=1
+
+  [other]
+  name=Other
+  baseurl=http://example.com/o
+  enabled=0
+fact:
+  - repoid: main
+    name: main
+    filename: /etc/yum.conf
+    gpgcheck: '1'
+    installonly_limit: '3'
+    clean_requirements_on_remove: 'True'
+    best: 'True'
+    skip_if_unavailable: 'False'
+  - repoid: myrepo
+    name: My Repo
+    filename: /etc/yum.repos.d/test.repo
+    baseurl: http://example.com/r
+    enabled: '1'
+  - repoid: other
+    name: Other
+    filename: /etc/yum.repos.d/test.repo
+    baseurl: http://example.com/o
+    enabled: '0'

@@ -48,12 +48,13 @@ def _parse_yum_or_zypper_repositories(output):
                 repos.append(current_repo)
                 current_repo = {}
 
-            current_repo["repoid"] = line[1:-1]
-            current_repo["name"] = line[1:-1]
+            repoid = line[1:].split("]", 1)[0]
+            current_repo["repoid"] = repoid
+            current_repo["name"] = repoid
             if current_file is not None:
                 current_repo["filename"] = current_file
 
-        if current_repo and "=" in line:
+        elif current_repo and "=" in line:
             key, value = re.split(r"\s*=\s*", line, maxsplit=1)
             current_repo[key] = value
 

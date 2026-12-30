@@ -1,0 +1,24 @@
+command: 'for f in /etc/dnf.conf /etc/dnf.repos.d/*.repo /etc/yum.repos.d/*.repo; do [ -f "$f" ] && { printf "#pyinfra-filename: %s\n" "$f"; cat "$f"; }; done || true'
+requires_command: dnf
+output: |
+  #pyinfra-filename: /etc/yum.repos.d/test.repo
+  [myrepo] # comment
+  name=My Repo
+  baseurl=http://example.com/r
+  enabled=1
+
+  [other]
+  name=Other
+  baseurl=http://example.com/o
+  enabled=0
+fact:
+  - repoid: myrepo
+    name: My Repo
+    filename: /etc/yum.repos.d/test.repo
+    baseurl: http://example.com/r
+    enabled: '1'
+  - repoid: other
+    name: Other
+    filename: /etc/yum.repos.d/test.repo
+    baseurl: http://example.com/o
+    enabled: '0'
