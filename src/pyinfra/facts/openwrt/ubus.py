@@ -118,7 +118,7 @@ class Board(UbusFact[BoardResponse]):
     """
 
     @override
-    def command(self, set_response_charlimit: int | None = None):
+    def command(self, set_response_charlimit: int | None = None) -> StringCommand:
         return super().command(
             path="system",
             procedure="board",
@@ -159,7 +159,7 @@ class OpenWrtVersion(ShortFactBase[str]):
     fact = Board
 
     @override
-    def process_data(self, data: BoardResponse):
+    def process_data(self, data: BoardResponse) -> str:
         try:
             version = data["release"]["version"]
         except KeyError as exc:
