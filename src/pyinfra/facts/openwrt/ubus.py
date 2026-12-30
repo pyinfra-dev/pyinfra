@@ -39,7 +39,7 @@ class UbusFactBase(FactBase[T]):
         """
         + path: path to the ubus object to call, e.g. "network.interface.lan"
         + procedure: name of the procedure to call on the object, e.g. "status"
-        + json_argument: arguments to the called procedure as a JSON string, e.g. "{'name': 'eth0'}" (optional)
+        + json_argument: arguments to the called procedure as a JSON string, e.g. ``{"name": "eth0"}`` (optional)
         + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
         """
         if set_response_charlimit is not None:
