@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import shlex
-from urllib.parse import urlparse
 
 from pyinfra import host
 from pyinfra.api import HiddenValue, OperationError, QuoteString, StringCommand, operation
@@ -25,50 +24,67 @@ from .util.docker import ContainerSpec, handle_docker, parse_image_reference
 
 DOCKER_HUB_SERVER = "https://index.docker.io/v1/"
 
+# The keys containers/image can store for Docker Hub, all of which it collapses
+# to ``docker.io`` when it enumerates stored logins.
+_DOCKER_HUB_KEYS = frozenset({"docker.io", "index.docker.io", "registry-1.docker.io"})
 
-def _target_servers(server: str | None, docker_cmd: str) -> frozenset[str]:
+
+def _normalize_registry_key(key: str) -> str:
     """
-    Registry keys that count as an existing login to ``server``.
+    Reduce an auth-file key to the key containers/image matches it against.
+
+    Mirrors ``normalizeAuthFileKey`` and ``normalizeRegistry`` in containers/image,
+    plus the ``index.docker.io`` -> ``docker.io`` remap that ``GetAllCredentials``
+    applies while listing logins. A key carrying an ``http{s}://`` prefix loses
+    the prefix and everything after the first ``/``, so
+    ``https://index.docker.io/v1/`` and ``docker.io`` name the same registry;
+    a bare key is returned unchanged.
+    """
+    for prefix in ("http://", "https://"):
+        if key.startswith(prefix):
+            key = key[len(prefix) :].partition("/")[0]
+            break
+    return "docker.io" if key in _DOCKER_HUB_KEYS else key
+
+
+def _target_servers(server: str | None) -> frozenset[str]:
+    """
+    Normalised registry keys that count as an existing login to ``server``.
+
+    Keys are compared after ``_normalize_registry_key`` because neither CLI
+    stores Docker Hub under one spelling: Docker writes the URL form,
+    ``podman login`` writes the key it was given, and ``prepareForEdit`` only
+    rewrites ``docker.io`` to the URL form when ``DOCKER_CONFIG`` pins a
+    Docker-compatible file.
 
     ``podman login`` with no registry argument stores the first
-    ``unqualified-search-registries`` entry from ``registries.conf`` rather
-    than Docker's URL form, and ``prepareForEdit`` only rewrites the key back
-    to the Docker form when ``DOCKER_CONFIG`` pins a Docker-compatible file,
-    so both spellings of Docker Hub count.
-
-    The first search registry is not necessarily Docker Hub: Fedora puts
+    ``unqualified-search-registries`` entry from ``registries.conf`` rather than
+    Docker Hub, and ``podman logout`` resolves the default the same way. That
+    entry is not necessarily Docker Hub: Fedora puts
     ``registry.fedoraproject.org`` first and RHEL ``registry.access.redhat.com``,
     with ``docker.io`` third on both. On such a host a no-argument Podman login
     is treated as absent and re-runs, and a no-argument logout reports
     "Not logged in" and skips the command, leaving the credentials in place.
     Pass ``server`` explicitly to check a specific registry.
 
-    A URL ``server`` is reduced to its ``host[:port]`` for Podman, which is the
-    key ``parseCredentialsKey`` stores; Docker stores the argument verbatim.
+    Sources for the rules above:
+    - ``defaultRegistryWhenUnspecified``, shared by login and logout:
+      https://github.com/containers/common/blob/a5ccdae846b629b5ceaefa6ffd5c6511409c3487/pkg/auth/auth.go#L392-L402
+    - ``GetAllCredentials``, which normalises every stored key:
+      https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L70-L103
+    - ``prepareForEdit``, which rewrites ``docker.io`` only under
+      ``DockerCompatAuthFilePath``:
+      https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L501-L525
+    - the shipped vendor search lists:
+      https://github.com/podman-container-tools/container-libs/blob/common/v0.70.0/common/rpm/00-fedora-registries.conf
+      https://github.com/podman-container-tools/container-libs/blob/common/v0.70.0/common/rpm/00-rhel-registries.conf
     """
-    # Sources for the resolution rules above:
-    # - defaultRegistryWhenUnspecified (login and logout share it):
-    #   https://github.com/containers/common/blob/a5ccdae846b629b5ceaefa6ffd5c6511409c3487/pkg/auth/auth.go#L392-L402
-    # - prepareForEdit rewrites docker.io only under DockerCompatAuthFilePath:
-    #   https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L501-L525
-    # - replaceURLByHostPort:
-    #   https://github.com/containers/common/blob/a5ccdae846b629b5ceaefa6ffd5c6511409c3487/pkg/auth/auth.go#L267-L280
-    # - the shipped vendor search lists:
-    #   https://github.com/podman-container-tools/container-libs/blob/common/v0.70.0/common/rpm/00-fedora-registries.conf
-    #   https://github.com/podman-container-tools/container-libs/blob/common/v0.70.0/common/rpm/00-rhel-registries.conf
-    #
     # ``login``/``logout`` treat an empty ``server`` as "unspecified" (they fall
     # back to ``DOCKER_HUB_SERVER`` for the message and omit the registry
     # argument), so match that here rather than searching for an empty key.
-    is_podman = os.path.basename(docker_cmd).startswith("podman")
     if server:
-        if is_podman and "://" in server:
-            # replaceURLByHostPort: podman keys a URL argument by its host.
-            server = urlparse(server).netloc
-        return frozenset({server})
-    if is_podman:
-        return frozenset({"docker.io", DOCKER_HUB_SERVER})
-    return frozenset({DOCKER_HUB_SERVER})
+        return frozenset({_normalize_registry_key(server)})
+    return frozenset({"docker.io"})
 
 
 @operation()
@@ -867,7 +883,7 @@ def login(
 
     if not force:
         existing_auths = host.get_fact(DockerAuths, docker_cmd=docker_cmd)
-        if not _target_servers(server, docker_cmd).isdisjoint(existing_auths):
+        if not _target_servers(server).isdisjoint(map(_normalize_registry_key, existing_auths)):
             host.noop(f"Already logged in to Docker registry {target_server}")
             return
 
@@ -932,7 +948,7 @@ def logout(server: str | None = None, docker_cmd: str = "docker"):
         docker_cmd=docker_cmd,
         merged=not os.path.basename(docker_cmd).startswith("podman"),
     )
-    if _target_servers(server, docker_cmd).isdisjoint(existing_auths):
+    if _target_servers(server).isdisjoint(map(_normalize_registry_key, existing_auths)):
         host.noop(f"Not logged in to Docker registry {target_server}")
         return
 
