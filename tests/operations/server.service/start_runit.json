@@ -5,7 +5,6 @@
             "command=sv": true,
             "command=systemctl": false,
             "command=rc-service": false,
-            "command=initctl": false,
             "command=service": false
         },
         "runit.RunitManaged": {

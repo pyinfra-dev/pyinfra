@@ -365,18 +365,6 @@ path = "src/pyinfra/facts/sysvinit.py"
 type = "fact"
 tags = ["service-management", "system"]
 
-[pyinfra.plugins."upstart-ops"]
-name = "upstart"
-path = "src/pyinfra/operations/upstart.py"
-type = "operation"
-tags = ["service-management"]
-
-[pyinfra.plugins."upstart-facts"]
-name = "upstart"
-path = "src/pyinfra/facts/upstart.py"
-type = "fact"
-tags = ["service-management", "system"]
-
 [pyinfra.plugins."bsdinit-ops"]
 name = "bsdinit"
 path = "src/pyinfra/operations/bsdinit.py"

@@ -3,7 +3,6 @@
     "facts": {
         "server.Which": {
             "command=systemctl": false,
-            "command=initctl": false,
             "command=rc-service": false,
             "command=sv": false,
             "command=service": false
@@ -19,6 +18,6 @@
     },
     "exception": {
         "name": "OperationError",
-        "message": "No init system found (no systemctl, initctl, /etc/init.d or /etc/rc.d found)"
+        "message": "No init system found (no systemctl, /etc/init.d or /etc/rc.d found)"
     }
 }
