@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, mock, skipUnless
 
 import paramiko
+import pytest
 from paramiko import AuthenticationException, PasswordRequiredException, SSHException
 from paramiko.auth_handler import AuthHandler
 
@@ -24,6 +25,8 @@ from pyinfra.connectors.sshuserclient.client import (
     HostKeyAliasPolicy,
     _add_cert_authority,
     _copy_new_host_keys,
+    get_host_keys,
+    get_ssh_config,
 )
 from pyinfra.context import ctx_state
 
@@ -393,7 +396,7 @@ class TestSSHConnector(TestCase):
                 _pyinfra_ssh_forward_agent=False,
                 _pyinfra_ssh_config_file=None,
                 _pyinfra_ssh_known_hosts_file=None,
-                _pyinfra_ssh_strict_host_key_checking="accept-new",
+                _pyinfra_ssh_strict_host_key_checking=None,
                 _pyinfra_ssh_paramiko_connect_kwargs=None,
             )
 
@@ -2220,3 +2223,109 @@ def test_host_certificate_wrong_principal_rejected_with_alias_ca(ssh_ca_keypair)
         assert "No host key for rhost-alias" in str(e)
     else:
         raise AssertionError("certificate without the alias principal was accepted")
+
+
+def connect_with_ssh_config_file(client, config_file, connect_name, server_key):
+    with mock.patch("paramiko.client.SSHClient._auth", return_value=None):
+        client.connect(
+            connect_name,
+            _pyinfra_ssh_config_file=str(config_file),
+            sock=FakeSocketWithKey(server_key),
+            transport_factory=FakeTransport,
+        )
+
+
+def test_reconnect_rejects_changed_key_after_accept_new(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking accept-new\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+    first_key = paramiko.RSAKey.generate(1024)
+    changed_key = paramiko.RSAKey.generate(1024)
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", first_key)
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", first_key)
+
+    with pytest.raises(paramiko.BadHostKeyException):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", changed_key)
+
+    assert known_hosts.read_text().splitlines() == [f"10.0.0.2 ssh-rsa {first_key.get_base64()}"]
+
+
+def test_connect_uses_system_known_hosts_from_ssh_config(tmp_path):
+    user_known_hosts = tmp_path / "user_known_hosts"
+    global_known_hosts = tmp_path / "ssh_known_hosts"
+    key = paramiko.RSAKey.generate(1024)
+    global_known_hosts.write_text(f"10.0.0.2 ssh-rsa {key.get_base64()}\n")
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {user_known_hosts.as_posix()}\n"
+        f"  GlobalKnownHostsFile {global_known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking yes\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
+
+    assert not user_known_hosts.exists()
+
+
+def test_connect_rejects_revoked_known_host_key(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    key = paramiko.RSAKey.generate(1024)
+    known_hosts.write_text(
+        f"10.0.0.2 ssh-rsa {key.get_base64()}\n@revoked * ssh-rsa {key.get_base64()}\n"
+    )
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking yes\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+
+    with pytest.raises(SSHException, match="revoked"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
+
+
+def test_connect_rejects_revoked_known_host_key_with_alias(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    key = paramiko.RSAKey.generate(1024)
+    known_hosts.write_text(f"@revoked rhost-alias ssh-rsa {key.get_base64()}\n")
+    get_host_keys.cache = {}
+    host_keys = get_host_keys((str(known_hosts),))
+    config_text = (
+        "Host rhost\n  HostName 10.0.0.2\n  HostKeyAlias rhost-alias\n  StrictHostKeyChecking yes\n"
+    )
+
+    with pytest.raises(SSHException, match="revoked"):
+        connect_with_ssh_config(config_text, "rhost", host_keys, key)
+
+
+def test_connect_fails_closed_on_unreadable_known_hosts(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.mkdir()
+    key = paramiko.RSAKey.generate(1024)
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking accept-new\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+
+    with pytest.raises(SSHException, match="Failed to read known hosts file"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
