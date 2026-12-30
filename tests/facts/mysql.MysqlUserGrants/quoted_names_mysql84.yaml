@@ -1,0 +1,30 @@
+arg:
+  user: someuser
+command: mysql -Be 'SHOW GRANTS FOR "someuser"@"localhost"' || true
+requires_command: mysql
+output: |
+  Grants for someuser@localhost
+  GRANT USAGE ON *.* TO `someuser`@`localhost`
+  GRANT ALL PRIVILEGES ON `MyApp-DB`.* TO `someuser`@`localhost` WITH GRANT OPTION
+  GRANT SELECT ON `plain`.* TO `someuser`@`localhost`
+  GRANT SELECT ON `shop$eu`.* TO `someuser`@`localhost`
+  GRANT SELECT ON `app\\_db2`.* TO `someuser`@`localhost`
+  GRANT SELECT ON `app_db2`.* TO `someuser`@`localhost`
+  GRANT INSERT, UPDATE ON `MyApp-DB`.`Users2` TO `someuser`@`localhost`
+fact:
+  '*.*':
+    - USAGE
+  '`MyApp-DB`.*':
+    - ALL PRIVILEGES
+    - GRANT OPTION
+  '`plain`.*':
+    - SELECT
+  '`shop$eu`.*':
+    - SELECT
+  '`app\_db2`.*':
+    - SELECT
+  '`app_db2`.*':
+    - SELECT
+  '`MyApp-DB`.`Users2`':
+    - INSERT
+    - UPDATE

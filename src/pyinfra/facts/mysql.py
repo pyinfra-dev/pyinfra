@@ -171,9 +171,12 @@ class MysqlUsers(MysqlFactBase):
         return users
 
 
+# A quoted name can hold any character, a backtick is written twice
+_QUOTED_NAME = r"`(?:[^`]|``)+`"
+
 MYSQL_GRANT_REGEX = (
-    r"^GRANT ([A-Z,\s]+) ON ((?:\*|`[a-z_\\]+`)\.(?:\*|`[a-z_]+`)) "
-    r"TO `[A-Z0-9a-z_\-]+`@`(?:%|[A-Z0-9a-z_\.\-]+)`(.*)"
+    rf"^GRANT ([A-Z,\s]+) ON ((?:\*|{_QUOTED_NAME})\.(?:\*|{_QUOTED_NAME})) "
+    rf"TO {_QUOTED_NAME}@{_QUOTED_NAME}(.*)"
 )
 
 

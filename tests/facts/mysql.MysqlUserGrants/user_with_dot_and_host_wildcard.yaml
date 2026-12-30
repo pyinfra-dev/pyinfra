@@ -1,0 +1,14 @@
+arg:
+  user: app.user
+  hostname: 10.0.%
+command: mysql -Be 'SHOW GRANTS FOR "app.user"@"10.0.%"' || true
+requires_command: mysql
+output: |
+  Grants for app.user@10.0.%
+  GRANT USAGE ON *.* TO `app.user`@`10.0.%`
+  GRANT SELECT ON `plain`.* TO `app.user`@`10.0.%`
+fact:
+  '*.*':
+    - USAGE
+  '`plain`.*':
+    - SELECT
