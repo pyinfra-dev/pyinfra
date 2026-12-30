@@ -1,0 +1,7 @@
+arg:
+  protocol: tcp
+  port: 22; touch /tmp/pwned
+command: (sepolicy network -p '22; touch /tmp/pwned' 2>/dev/null || true) | grep tcp
+requires_command: sepolicy
+output: []
+fact: ''

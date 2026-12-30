@@ -1,0 +1,6 @@
+arg:
+  target: /etc' | touch /tmp/pwned; echo '
+command: set -o pipefail && semanage fcontext -n -l | (grep '^/etc'"'"' | touch /tmp/pwned; echo '"'"'' || true)
+requires_command: semanage
+output: []
+fact: {}
