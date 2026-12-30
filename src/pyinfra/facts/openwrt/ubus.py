@@ -12,6 +12,7 @@ JSON: TypeAlias = dict[str, "JSON"] | list["JSON"] | str | int | float | bool | 
 T = TypeVar("T")
 DEFAULT_RESPONSE_CHARLIMIT = 5000
 
+
 class UbusFact(FactBase[T]):
     """
     Returns a response to calling a ubus object.
@@ -160,7 +161,27 @@ class OpenWrtVersion(ShortFactBase[str]):
 
     @override
     def process_data(self, data: BoardResponse) -> str:
+        # TypeError: TypedDict does not support instance and class checks
+        # :(
+        # if not isinstance(data, BoardResponse):
+        #    raise FactProcessError(f"JSON response does not match schema in {__name__}.BoardResponse")
+
+        if not isinstance(data, dict):
+            raise FactProcessError("JSON response is not a JSON object")
         try:
+            if not isinstance(data.get("release"), dict):
+                raise FactProcessError('"release" key in JSON response is not a JSON object')
+        except KeyError as exc:
+            raise FactProcessError('"release" key missing from JSON response') from exc
+        try:
+            if not isinstance(version := data["release"]["version"], str):
+                raise FactProcessError(
+                    '"version" key in "release" JSON response object is not a JSON string'
+                )
+        except KeyError as exc:
+            raise FactProcessError(
+                '"version" key in key missing from JSON response object "release"'
+            ) from exc
             version = data["release"]["version"]
         except KeyError as exc:
             raise FactProcessError("version is missing from JSON response") from exc
