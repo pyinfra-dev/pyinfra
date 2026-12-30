@@ -1,0 +1,14 @@
+args:
+  - systemd-tmpfiles-clean.timer
+kwargs:
+  restarted: true
+  user_mode: true
+  user_name: pc$
+facts:
+  systemd.SystemdStatus:
+    machine=None, services=['systemd-tmpfiles-clean.timer'], user_mode=True, user_name=pc$:
+      systemd-tmpfiles-clean.timer: true
+commands:
+  - systemctl --user '--machine=pc$@.host' restart systemd-tmpfiles-clean.timer
+idempotent: false
+disable_idempotent_warning_reason: service restarts are always executed

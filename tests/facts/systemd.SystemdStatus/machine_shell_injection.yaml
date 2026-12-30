@@ -1,0 +1,6 @@
+arg:
+  machine: .host; touch /tmp/pwned
+command: systemctl '--machine=.host; touch /tmp/pwned' show --all --property Id --property SubState '*'
+requires_command: systemctl
+output: []
+fact: {}
