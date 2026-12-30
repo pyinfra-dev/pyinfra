@@ -1249,7 +1249,7 @@ def test_get_host_keys_unreadable_file_raises(tmp_path):
 def test_get_host_keys_accepts_non_utf8_comment(tmp_path):
     key = RSAKey.generate(1024)
     known_hosts = tmp_path / "known_hosts"
-    known_hosts.write_bytes(f"example.com ssh-rsa {key.get_base64()} caf".encode() + b"\xe9\n")
+    known_hosts.write_bytes(f"example.com ssh-rsa {key.get_base64()} comment ".encode() + b"\xe9\n")
 
     get_host_keys.cache = {}
     assert get_host_keys((str(known_hosts),)).check("example.com", key)
