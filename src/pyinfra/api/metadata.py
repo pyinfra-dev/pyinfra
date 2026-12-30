@@ -65,6 +65,6 @@ class Plugin(BaseModel):
 def parse_plugins(metadata_text: str) -> list[Plugin]:
     """Given the contents of a pyinfra-metadata.toml parse out the plugins."""
     pyinfra_metadata = tomllib.loads(metadata_text).get("pyinfra", None)
-    if not pyinfra_metadata:
+    if not isinstance(pyinfra_metadata, dict) or "plugins" not in pyinfra_metadata:
         raise ValueError("Missing [pyinfra.plugins] section in pyinfra-metadata.toml")
     return TypeAdapter(list[Plugin]).validate_python(pyinfra_metadata["plugins"].values())
