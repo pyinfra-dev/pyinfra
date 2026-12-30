@@ -396,7 +396,9 @@ def sync(
     Note:
         The sync is skipped when ``uv sync --check``, given the same arguments, finds the
         environment and ``uv.lock`` up to date - with ``frozen``, the environment alone.
-        uv gained ``--check`` in 0.6.10; older versions sync every time.
+        Pass ``frozen`` rather than setting ``UV_FROZEN``: the check does not honour the
+        variable, so an outdated ``uv.lock`` would make the sync run every time. uv gained
+        ``--check`` in 0.6.10; older versions sync every time.
 
     Environment:
         uv syncs exactly: it creates ``.venv`` in the project when missing, and removes
