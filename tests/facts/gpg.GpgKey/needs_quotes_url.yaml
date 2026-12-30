@@ -1,0 +1,6 @@
+arg:
+  - "https://example.com/key?a=1&b=$(id)"
+command: "(wget -O - 'https://example.com/key?a=1&b=$(id)' || curl -sSLf 'https://example.com/key?a=1&b=$(id)') | gpg --with-colons"
+requires_command: gpg
+output: []
+fact: {}

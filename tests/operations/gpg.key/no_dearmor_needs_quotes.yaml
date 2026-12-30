@@ -1,0 +1,14 @@
+kwargs:
+  src: "/tmp/local $(id).gpg"
+  dest: "/etc/apt/keyrings/test; id.gpg"
+  dearmor: false
+facts:
+  files.Directory:
+    path=/etc/apt/keyrings:
+      mode: 755
+  files.File:
+    "path=/etc/apt/keyrings/test; id.gpg": null
+commands:
+  - "cp '/tmp/local $(id).gpg' '/etc/apt/keyrings/test; id.gpg'"
+  - "touch '/etc/apt/keyrings/test; id.gpg'"
+  - "chmod 644 '/etc/apt/keyrings/test; id.gpg'"

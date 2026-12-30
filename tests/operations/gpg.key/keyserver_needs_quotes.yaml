@@ -1,0 +1,18 @@
+kwargs:
+  keyserver: "hkps://keyserver.example; id"
+  keyid: "0xD88E42B4$(id)"
+  dest: "/etc/apt/keyrings/vendor $(id).gpg"
+facts:
+  files.Directory:
+    path=/etc/apt/keyrings:
+      mode: 755
+    path=_tempfile_: null
+  files.File:
+    "path=/etc/apt/keyrings/vendor $(id).gpg": null
+commands:
+  - mkdir -p _tempfile_
+  - chmod 700 _tempfile_
+  - "export GNUPGHOME=_tempfile_ && gpg --batch --keyserver 'hkps://keyserver.example; id' --recv-keys '0xD88E42B4$(id)'"
+  - "export GNUPGHOME=_tempfile_ && gpg --batch --export '0xD88E42B4$(id)' > '/etc/apt/keyrings/vendor $(id).gpg'"
+  - "touch '/etc/apt/keyrings/vendor $(id).gpg'"
+  - "chmod 644 '/etc/apt/keyrings/vendor $(id).gpg'"

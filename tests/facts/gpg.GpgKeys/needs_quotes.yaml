@@ -1,0 +1,6 @@
+arg:
+  - "/etc/apt/keyrings/vendor $(id).gpg"
+command: "gpg --list-keys --with-colons --keyring '/etc/apt/keyrings/vendor $(id).gpg' --no-default-keyring"
+requires_command: gpg
+output: []
+fact: {}
