@@ -1,0 +1,27 @@
+{
+    "command": "cat /etc/opkg/distfeeds.conf; echo CUSTOM; cat /etc/opkg/customfeeds.conf",
+    "requires_command": "opkg",
+    "output": [
+        "src/gz openwrt_kmods https://downloads.openwrt.org/releases/23.05.2/targets/mediatek/filogic/kmods/5.15.137-1-abcdef",
+        "CUSTOM",
+        "src/gz my-custom-feed https://my-repo.example.com/openwrt-feed/packages?arch=x86_64 # custom",
+        "src/gz feed.local http://10.0.0.1:8080/feeds/my%20repo"
+    ],
+    "fact": {
+        "openwrt_kmods": [
+            "https://downloads.openwrt.org/releases/23.05.2/targets/mediatek/filogic/kmods/5.15.137-1-abcdef",
+            "src/gz",
+            "distribution"
+        ],
+        "my-custom-feed": [
+            "https://my-repo.example.com/openwrt-feed/packages?arch=x86_64",
+            "src/gz",
+            "custom"
+        ],
+        "feed.local": [
+            "http://10.0.0.1:8080/feeds/my%20repo",
+            "src/gz",
+            "custom"
+        ]
+    }
+}
