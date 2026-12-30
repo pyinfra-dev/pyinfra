@@ -311,11 +311,20 @@ class Host:
         old_deploy_data = self.current_deploy_data
         self.in_deploy = in_deploy
 
-        # Combine any old _ifs with the new ones
-        if old_deploy_kwargs and kwargs:
-            old_ifs = _condition_list(old_deploy_kwargs.get("_if"))
-            if old_ifs:
-                kwargs["_if"] = old_ifs + _condition_list(kwargs.get("_if"))
+        # Inherit the enclosing block's arguments, the new ones take precedence
+        if old_deploy_kwargs:
+            conditions = _condition_list(old_deploy_kwargs.get("_if"))
+            merged = dict(old_deploy_kwargs)
+            if kwargs:
+                conditions += _condition_list(kwargs.get("_if"))
+                merged.update(kwargs)
+            kwargs = cast("AllArguments", merged)
+            if conditions:
+                kwargs["_if"] = conditions
+
+        # `host.when` / `host.arguments` blocks bring no data of their own, keep the current
+        if not in_deploy and not data:
+            data = old_deploy_data
 
         # Set the new values
         self.current_deploy_name = name
