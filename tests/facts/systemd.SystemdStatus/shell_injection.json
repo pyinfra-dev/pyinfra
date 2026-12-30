@@ -1,0 +1,11 @@
+{
+    "arg": [
+        false,
+        "testmachine; touch /tmp/pwned",
+        "$(id)"
+    ],
+    "command": "systemctl '--machine=$(id)@testmachine; touch /tmp/pwned' show --all --property Id --property SubState '*'",
+    "requires_command": "systemctl",
+    "output": [],
+    "fact": {}
+}

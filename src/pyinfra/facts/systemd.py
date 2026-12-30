@@ -27,19 +27,19 @@ SYSTEMD_UNIT_NAME_REGEX = (
 )
 
 
-def _make_systemctl_cmd(user_mode=False, machine=None, user_name=None):
+def _make_systemctl_cmd(user_mode=False, machine=None, user_name=None) -> StringCommand:
     # base command for normal and user mode
-    systemctl_cmd = ["systemctl --user"] if user_mode else ["systemctl"]
+    systemctl_cmd: list[str | QuoteString] = ["systemctl --user"] if user_mode else ["systemctl"]
 
     # add user and machine flag if given in args
     if machine is not None:
         if user_name is not None:
-            systemctl_cmd.append(f"--machine={user_name}@{machine}")
+            systemctl_cmd.append(QuoteString(f"--machine={user_name}@{machine}"))
         else:
-            systemctl_cmd.append(f"--machine={machine}")
+            systemctl_cmd.append(QuoteString(f"--machine={machine}"))
     elif user_name is not None:
         # If only the user is given, assume that the connection should be made to the local machine
-        systemctl_cmd.append(f"--machine={user_name}@.host")
+        systemctl_cmd.append(QuoteString(f"--machine={user_name}@.host"))
 
     return StringCommand(*systemctl_cmd)
 
