@@ -59,7 +59,7 @@ class ConnectorData(TypedDict):
 
     ssh_config_file: str
     ssh_known_hosts_file: str
-    ssh_strict_host_key_checking: str | None
+    ssh_strict_host_key_checking: str
 
     ssh_paramiko_connect_kwargs: dict
 
@@ -91,7 +91,8 @@ connector_data_meta: dict[str, DataMeta] = {
     "ssh_config_file": DataMeta("SSH config filename"),
     "ssh_known_hosts_file": DataMeta("SSH known_hosts filename"),
     "ssh_strict_host_key_checking": DataMeta(
-        "SSH strict host key checking (overrides StrictHostKeyChecking from ssh_config)",
+        "SSH strict host key checking",
+        "accept-new",
     ),
     "ssh_paramiko_connect_kwargs": DataMeta(
         "Override keyword arguments passed into Paramiko's ``SSHClient.connect``"
