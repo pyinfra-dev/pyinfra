@@ -296,6 +296,13 @@ def touch(
     return StringCommand(" ".join(args), QuoteString(target))
 
 
+def _has_trailing_anchor(line: str) -> bool:
+    if not line.endswith("$"):
+        return False
+    backslashes = len(line) - 1 - len(line[:-1].rstrip("\\"))
+    return backslashes % 2 == 0
+
+
 def adjust_regex(line: str, escape_regex_characters: bool) -> str:
     """
     Ensure the regex starts with '^' and ends with '$' and escape regex characters if requested
@@ -309,7 +316,7 @@ def adjust_regex(line: str, escape_regex_characters: bool) -> str:
     # put any matches on either side.
     if not match_line.startswith("^"):
         match_line = f"^.*{match_line}"
-    if not match_line.endswith("$"):
+    if not _has_trailing_anchor(match_line):
         match_line = f"{match_line}.*$"
 
     return match_line
@@ -326,7 +333,7 @@ def strip_regex_anchors(line: str) -> str:
     """
     if line.startswith("^"):
         line = line[1:]
-    if line.endswith("$") and not line.endswith("\\$"):
+    if _has_trailing_anchor(line):
         line = line[:-1]
     return line
 
