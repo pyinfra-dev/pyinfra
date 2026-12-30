@@ -17,8 +17,8 @@ units = {
 
 
 def parse_human_readable_size(size: str) -> int:
-    size = size.upper()
-    if not re.match(r" ", size):
+    size = size.strip().upper()
+    if " " not in size:
         size = re.sub(r"([KMGT]?I?[B])", r" \1", size)
     bits = size.split()
     if len(bits) == 1:

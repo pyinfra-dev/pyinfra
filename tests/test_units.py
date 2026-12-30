@@ -34,3 +34,10 @@ def test_parse_human_readable_size_without_unit():
     # A bare number is a number of bytes, not a parse error.
     assert parse_human_readable_size("1024") == 1024
     assert parse_human_readable_size("0") == 0
+
+
+def test_parse_human_readable_size_with_surrounding_whitespace():
+    assert parse_human_readable_size(" 10GB") == 10**10
+    assert parse_human_readable_size(" 512MiB ") == 512 * 2**20
+    assert parse_human_readable_size(" 42 KB ") == 42 * 10**3
+    assert parse_human_readable_size(" 1024 ") == 1024
