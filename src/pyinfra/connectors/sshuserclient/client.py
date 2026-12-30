@@ -292,12 +292,27 @@ def _get_cert_authorities(host_keys: HostKeys) -> list[CertAuthority]:
     return getattr(host_keys, "_pyinfra_cert_authorities", [])
 
 
+def _validate_host_patterns(host_patterns: str) -> tuple[str, ...]:
+    patterns = tuple(host_patterns.split(","))
+    for pattern in patterns:
+        hashed_pattern = pattern.removeprefix("!")
+        if not hashed_pattern.startswith("|1|"):
+            continue
+        try:
+            # Paramiko does not validate hashed patterns when loading known_hosts,
+            # so a bad salt would only raise later during a hostname lookup.
+            HostKeys.hash_host("example.com", hashed_pattern)
+        except (BinasciiError, ValueError, AssertionError) as e:
+            raise ValueError(f"invalid hashed host pattern {hashed_pattern!r}") from e
+    return patterns
+
+
 def _add_cert_authority(
     host_keys: HostKeys, host_patterns: str, key_type: str, key_data: str
 ) -> None:
     key = PKey.from_type_string(key_type, b64decode(key_data))
     cert_authorities = _get_cert_authorities(host_keys)
-    cert_authorities.append((tuple(host_patterns.split(",")), key))
+    cert_authorities.append((_validate_host_patterns(host_patterns), key))
     setattr(host_keys, "_pyinfra_cert_authorities", cert_authorities)
 
 
@@ -308,7 +323,7 @@ def _get_revoked_keys(host_keys: HostKeys) -> list[RevokedKey]:
 def _add_revoked_key(host_keys: HostKeys, host_patterns: str, key_type: str, key_data: str) -> None:
     key = PKey.from_type_string(key_type, b64decode(key_data))
     revoked_keys = _get_revoked_keys(host_keys)
-    revoked_keys.append((tuple(host_patterns.split(",")), key))
+    revoked_keys.append((_validate_host_patterns(host_patterns), key))
     setattr(host_keys, "_pyinfra_revoked_keys", revoked_keys)
 
 

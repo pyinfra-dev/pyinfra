@@ -1,3 +1,4 @@
+import logging
 import os
 import socket
 import sys
@@ -1177,6 +1178,36 @@ def test_revoked_key_matches_hashed_hostname(tmp_path):
 
     with pytest.raises(SSHException, match="revoked"):
         StrictPolicy().missing_host_key(client, "revoked.example.com", revoked_key)
+
+
+@pytest.mark.parametrize(
+    ("marker", "bad_pattern"),
+    [
+        ("@revoked", "|1|not-valid-base64!|hash"),
+        ("@revoked", "|1|AAAA|BBBB"),
+        ("@revoked", "!|1|AAAA|BBBB"),
+        ("@cert-authority", "|1|AAAA|BBBB"),
+    ],
+)
+def test_malformed_hashed_pattern_on_marker_line_is_skipped(tmp_path, caplog, marker, bad_pattern):
+    revoked_key = RSAKey.generate(1024)
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.write_text(
+        f"{marker} {bad_pattern} ssh-rsa {revoked_key.get_base64()}\n"
+        f"@revoked bad.example.com ssh-rsa {revoked_key.get_base64()}\n"
+    )
+
+    get_host_keys.cache = {}
+    with caplog.at_level(logging.WARNING, logger="pyinfra"):
+        host_keys = get_host_keys((str(known_hosts),))
+
+    assert "Skipping bad host keys line" in caplog.text
+    assert "invalid hashed host pattern" in caplog.text
+
+    client = SSHClient()
+    client._host_keys = host_keys
+    with pytest.raises(SSHException, match="revoked"):
+        StrictPolicy().missing_host_key(client, "bad.example.com", revoked_key)
 
 
 def test_revoked_certificate_authority_is_rejected(ssh_ca_keypair, tmp_path):
