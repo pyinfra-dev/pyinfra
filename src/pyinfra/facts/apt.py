@@ -125,15 +125,15 @@ class AptSourcesFile:
             if line.startswith("#"):
                 continue
 
+            # Empty line within the loop – stanza boundaries are handled by the caller
+            if not line.strip():
+                continue
+
             # Continuation line: starts with a space or tab
             if line and line[0] in (" ", "\t") and current_key is not None:
                 # A bare `.` encodes an empty line within the value
                 continuation = line[1:]
                 data[current_key] += "\n" + ("" if continuation == "." else continuation)
-                continue
-
-            # Empty line within the loop – stanza boundaries are handled by the caller
-            if not line.strip():
                 continue
 
             # Regular field: Field-Name: value
