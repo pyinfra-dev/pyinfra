@@ -11,6 +11,9 @@ def parse_columns_and_rows(
     remove_column_prefix=None,
     title_parser=None,
 ):
+    if not lines:
+        return []
+
     titles = lines[0]
     titles = titles.split(delimiter)
 
