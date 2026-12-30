@@ -1,3 +1,4 @@
+import logging
 import os
 import socket
 import sys
@@ -8,14 +9,25 @@ from unittest.mock import MagicMock, mock_open, patch
 
 import pytest
 from packaging.requirements import Requirement
-from paramiko import BadHostKeyException, ECDSAKey, HostKeys, PKey, ProxyCommand, SSHException
+from paramiko import (
+    BadHostKeyException,
+    ECDSAKey,
+    HostKeys,
+    PKey,
+    ProxyCommand,
+    RSAKey,
+    SSHException,
+)
 from paramiko import SSHClient as ParamikoClient
 from paramiko.ed25519key import Ed25519Key
 
 from pyinfra.connectors.sshuserclient import SSHClient
 from pyinfra.connectors.sshuserclient.client import (
+    AcceptNewPolicy,
     AskPolicy,
+    PyinfraHostKeys,
     StrictPolicy,
+    WarningPolicy,
     _ProxyCommand,
     get_host_keys,
     get_ssh_config,
@@ -340,6 +352,14 @@ class TestSSHUserConfigMissing(TestCase):
 
         assert config.get("port") == 22
         assert identity_agent is None
+        assert host_keys_file == (
+            os.path.expanduser("~/.ssh/known_hosts"),
+            os.path.expanduser("~/.ssh/known_hosts2"),
+        )
+        assert client._global_host_keys_files == (
+            "/etc/ssh/ssh_known_hosts",
+            "/etc/ssh/ssh_known_hosts2",
+        )
 
 
 @patch(
@@ -397,7 +417,12 @@ class TestSSHUserConfig(TestCase):
         assert isinstance(config.get("sock"), ProxyCommand)
         assert forward_agent is False
         assert isinstance(missing_host_key_policy, AskPolicy)
-        assert host_keys_file == ("~/.ssh/known_hosts",)  # OpenSSH default
+        # OpenSSH defaults
+        assert host_keys_file == ("~/.ssh/known_hosts", "~/.ssh/known_hosts2")
+        assert client._global_host_keys_files == (
+            "/etc/ssh/ssh_known_hosts",
+            "/etc/ssh/ssh_known_hosts2",
+        )
         assert identity_agent is None
 
         (
@@ -424,15 +449,7 @@ class TestSSHUserConfig(TestCase):
         """Test that inline comments are stripped from SSH config values (issue #1568)."""
         client = SSHClient()
 
-        (
-            _,
-            config,
-            forward_agent,
-            missing_host_key_policy,
-            host_keys_file,
-            keep_alive,
-            identity_agent,
-        ) = client.parse_config("127.0.0.1")
+        _, config, *_ = client.parse_config("127.0.0.1")
 
         assert config.get("key_filename") == ["/id_rsa"]
         assert config.get("username") == "testuser"
@@ -452,7 +469,7 @@ class TestSSHUserConfig(TestCase):
         """Test that successful `Match exec` block contents are applied."""
         client = SSHClient()
 
-        (_, config, _, _, _, _, _) = client.parse_config("any-host")
+        _, config, *_ = client.parse_config("any-host")
 
         assert config.get("username") == "match_exec_success"
 
@@ -470,7 +487,7 @@ class TestSSHUserConfig(TestCase):
         """Test that unsuccessful `Match exec` block contents are not applied."""
         client = SSHClient()
 
-        (_, config, _, _, _, _, _) = client.parse_config("any-host")
+        _, config, *_ = client.parse_config("any-host")
 
         assert config.get("username") == "default_user"
 
@@ -504,6 +521,10 @@ class TestSSHUserConfig(TestCase):
             "~/.ssh/known_hosts.infra",
             "~/.ssh/known_hosts.webservers",
         )
+        assert client._global_host_keys_files == (
+            "/etc/ssh/ssh_known_hosts",
+            "/etc/ssh/ssh_known_hosts2",
+        )
 
     @patch(
         "pyinfra.connectors.sshuserclient.client.open",
@@ -514,7 +535,7 @@ class TestSSHUserConfig(TestCase):
         """Test that IdentityAgent is parsed from SSH config."""
         client = SSHClient()
 
-        _, config, _, _, _, _, identity_agent = client.parse_config("10.0.0.1")
+        _, config, *_, identity_agent = client.parse_config("10.0.0.1")
 
         assert config.get("username") == "agentuser"
         assert identity_agent == "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
@@ -528,7 +549,7 @@ class TestSSHUserConfig(TestCase):
         """Test that IdentityAgent set to 'none' is ignored."""
         client = SSHClient()
 
-        _, config, _, _, _, _, identity_agent = client.parse_config("10.0.0.2")
+        _, config, *_, identity_agent = client.parse_config("10.0.0.2")
 
         assert config.get("username") == "agentuser"
         assert identity_agent is None
@@ -580,7 +601,7 @@ class TestSSHUserConfig(TestCase):
         client = SSHClient()
 
         # Load the SSH config with ProxyJump configured
-        _, config, forward_agent, _, _, _, _ = client.parse_config(
+        _, config, forward_agent, *_ = client.parse_config(
             "192.168.1.2",
             {"port": 1022},
             ssh_config_file="other_file",
@@ -1066,6 +1087,203 @@ def test_strict_policy_rejects_nonmatching_cert_authority(ssh_ca_keypair, tmp_pa
 
     with pytest.raises(SSHException, match="No host key for 192.168.1.236"):
         StrictPolicy().missing_host_key(client, "192.168.1.236", server_key)
+
+
+def test_accept_new_pins_host_key_in_memory(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    key = RSAKey.generate(1024)
+
+    get_host_keys.cache = {}
+    host_keys = get_host_keys((str(known_hosts),))
+    client = SSHClient()
+    client._host_keys = host_keys
+    client._host_keys_filename = str(known_hosts)
+
+    AcceptNewPolicy().missing_host_key(client, "newhost", key)
+
+    assert host_keys.check("newhost", key)
+    assert known_hosts.read_text().splitlines() == [f"newhost {key.get_name()} {key.get_base64()}"]
+
+    # The memoized cache was cleared, so a reconnect reloads the accepted key
+    # from disk and treats it as known.
+    reloaded = get_host_keys((str(known_hosts),))
+    assert reloaded.check("newhost", key)
+
+
+def test_accept_new_pins_host_key_without_known_hosts_file():
+    key = RSAKey.generate(1024)
+    client = SSHClient()
+    client._host_keys_filename = None
+
+    AcceptNewPolicy().missing_host_key(client, "newhost", key)
+
+    assert client._host_keys.check("newhost", key)
+
+
+def test_revoked_key_is_not_trusted_and_is_rejected(tmp_path):
+    known_key = RSAKey.generate(1024)
+    revoked_key = RSAKey.generate(1024)
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.write_text(
+        f"known.example.com ssh-rsa {known_key.get_base64()}\n"
+        f"revoked.example.com ssh-rsa {revoked_key.get_base64()}\n"
+        f"@revoked revoked.example.com ssh-rsa {revoked_key.get_base64()}\n"
+    )
+
+    get_host_keys.cache = {}
+    host_keys = get_host_keys((str(known_hosts),))
+    assert host_keys.lookup("revoked.example.com") is None
+    assert host_keys.check("known.example.com", known_key)
+
+    client = SSHClient()
+    client._host_keys = host_keys
+    for policy in (StrictPolicy(), AcceptNewPolicy(), AskPolicy(), WarningPolicy()):
+        with pytest.raises(SSHException, match="revoked"):
+            policy.missing_host_key(client, "revoked.example.com", revoked_key)
+
+    # Accepting an unrelated key still works
+    other_key = RSAKey.generate(1024)
+    client._host_keys_filename = None
+    AcceptNewPolicy().missing_host_key(client, "new.example.com", other_key)
+    assert host_keys.check("new.example.com", other_key)
+
+
+def test_revoked_key_scoped_to_host_pattern(tmp_path):
+    revoked_key = RSAKey.generate(1024)
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.write_text(f"@revoked bad.example.com ssh-rsa {revoked_key.get_base64()}\n")
+
+    get_host_keys.cache = {}
+    host_keys = get_host_keys((str(known_hosts),))
+    client = SSHClient()
+    client._host_keys = host_keys
+    client._host_keys_filename = None
+
+    with pytest.raises(SSHException, match="revoked"):
+        StrictPolicy().missing_host_key(client, "bad.example.com", revoked_key)
+
+    AcceptNewPolicy().missing_host_key(client, "good.example.com", revoked_key)
+
+
+def test_revoked_key_matches_hashed_hostname(tmp_path):
+    revoked_key = RSAKey.generate(1024)
+    hashed_hostname = HostKeys.hash_host("revoked.example.com")
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.write_text(f"@revoked {hashed_hostname} ssh-rsa {revoked_key.get_base64()}\n")
+
+    get_host_keys.cache = {}
+    host_keys = get_host_keys((str(known_hosts),))
+    client = SSHClient()
+    client._host_keys = host_keys
+
+    with pytest.raises(SSHException, match="revoked"):
+        StrictPolicy().missing_host_key(client, "revoked.example.com", revoked_key)
+
+
+@pytest.mark.parametrize(
+    ("marker", "bad_pattern"),
+    [
+        ("@revoked", "|1|not-valid-base64!|hash"),
+        ("@revoked", "|1|AAAA|BBBB"),
+        ("@revoked", "!|1|AAAA|BBBB"),
+        ("@cert-authority", "|1|AAAA|BBBB"),
+    ],
+)
+def test_malformed_hashed_pattern_on_marker_line_is_skipped(tmp_path, caplog, marker, bad_pattern):
+    revoked_key = RSAKey.generate(1024)
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.write_text(
+        f"{marker} {bad_pattern} ssh-rsa {revoked_key.get_base64()}\n"
+        f"@revoked bad.example.com ssh-rsa {revoked_key.get_base64()}\n"
+    )
+
+    get_host_keys.cache = {}
+    with caplog.at_level(logging.WARNING, logger="pyinfra"):
+        host_keys = get_host_keys((str(known_hosts),))
+
+    assert "Skipping bad host keys line" in caplog.text
+    assert "invalid hashed host pattern" in caplog.text
+
+    client = SSHClient()
+    client._host_keys = host_keys
+    with pytest.raises(SSHException, match="revoked"):
+        StrictPolicy().missing_host_key(client, "bad.example.com", revoked_key)
+
+
+def test_revoked_certificate_authority_is_rejected(ssh_ca_keypair, tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    ca_key_type, ca_key_data, *_ = ssh_ca_keypair["ca_key"].with_suffix(".pub").read_text().split()
+    known_hosts.write_text(
+        f"@cert-authority 192.168.1.* {ca_key_type} {ca_key_data}\n"
+        f"@revoked * {ca_key_type} {ca_key_data}\n"
+    )
+
+    get_host_keys.cache = {}
+    client = SSHClient()
+    client._host_keys = get_host_keys((str(known_hosts),))
+
+    server_key = Ed25519Key(filename=str(ssh_ca_keypair["host_key"]))
+    server_key.load_certificate(str(ssh_ca_keypair["host_cert"]))
+
+    with pytest.raises(SSHException, match="revoked"):
+        StrictPolicy().missing_host_key(client, "192.168.1.236", server_key)
+
+
+def test_get_host_keys_missing_file_is_empty(tmp_path):
+    get_host_keys.cache = {}
+    host_keys = get_host_keys((str(tmp_path / "missing"),))
+
+    assert isinstance(host_keys, PyinfraHostKeys)
+    assert host_keys.lookup("example.com") is None
+
+
+def test_get_host_keys_unreadable_file_raises(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.mkdir()
+
+    get_host_keys.cache = {}
+    with pytest.raises(SSHException, match="Failed to read known hosts file"):
+        get_host_keys((str(known_hosts),))
+
+
+def test_parse_config_known_hosts_files(tmp_path, _clear_ssh_config_cache):
+    user_file = tmp_path / "user_known_hosts"
+    global_one = tmp_path / "global_known_hosts"
+    global_two = tmp_path / "global_known_hosts2"
+    config_path = tmp_path / "config"
+    config_path.write_text(
+        "Host custom\n"
+        f"  UserKnownHostsFile {user_file.as_posix()}\n"
+        f"  GlobalKnownHostsFile {global_one.as_posix()} {global_two.as_posix()}\n"
+        "Host no-files\n"
+        "  UserKnownHostsFile none\n"
+        "  GlobalKnownHostsFile none\n"
+    )
+
+    client = SSHClient()
+    parsed = client.parse_config("custom", ssh_config_file=str(config_path))
+    assert parsed[4] == (user_file.as_posix(),)
+    assert client._global_host_keys_files == (global_one.as_posix(), global_two.as_posix())
+
+    parsed = client.parse_config("no-files", ssh_config_file=str(config_path))
+    assert parsed[4] == ()
+    assert client._global_host_keys_files == ()
+
+
+def test_parse_config_honors_strict_host_key_checking(tmp_path, _clear_ssh_config_cache):
+    config_path = tmp_path / "config"
+    config_path.write_text("Host strict\n  StrictHostKeyChecking yes\n")
+
+    client = SSHClient()
+    parsed = client.parse_config("strict", ssh_config_file=str(config_path))
+    assert isinstance(parsed[3], StrictPolicy)
+
+    parsed = client.parse_config(
+        "strict",
+        ssh_config_file=str(config_path),
+        strict_host_key_checking="accept-new",
+    )
+    assert isinstance(parsed[3], AcceptNewPolicy)
 
 
 def test_parse_config_keeps_key_filename_when_no_real_identityfile(
