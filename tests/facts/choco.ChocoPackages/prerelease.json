@@ -1,0 +1,23 @@
+{
+    "command": "choco list",
+    "requires_command": "choco",
+    "output": [
+        "Chocolatey v2.2.2",
+        "chocolatey 2.2.2",
+        "git 2.43.0-rc1",
+        "my-pkg 1.2.3-beta.1+build.42",
+        "3 packages installed.",
+        ""
+    ],
+    "fact": {
+        "chocolatey": [
+            "2.2.2"
+        ],
+        "git": [
+            "2.43.0-rc1"
+        ],
+        "my-pkg": [
+            "1.2.3-beta.1+build.42"
+        ]
+    }
+}

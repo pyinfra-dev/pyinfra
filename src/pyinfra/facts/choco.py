@@ -6,7 +6,7 @@ from pyinfra.api import FactBase
 
 from .util.packaging import parse_packages
 
-CHOCO_REGEX = r"^([a-zA-Z0-9\.\-\+\_]+)\s([0-9\.]+)$"
+CHOCO_REGEX = r"^([a-zA-Z0-9\.\-\+\_]+)\s([0-9][0-9A-Za-z\.\-\+]*)$"
 
 
 class ChocoPackages(FactBase):
