@@ -16,6 +16,7 @@ from typing import Any
 from gevent.lock import BoundedSemaphore
 from gevent.socket import wait_write
 from paramiko import (
+    BadHostKeyException,
     HostKeys,
     MissingHostKeyPolicy,
     ProxyCommand,
@@ -95,6 +96,7 @@ class StrictPolicy(MissingHostKeyPolicy):
         _raise_if_host_key_revoked(client, hostname, key)
         if _host_certificate_is_trusted(client, hostname, key):
             return
+        _raise_if_host_key_changed(client, hostname, key)
 
         logger.error("No host key for %s found in known_hosts", hostname)
         raise SSHException(f"StrictPolicy: No host key for {hostname} found in known_hosts")
@@ -134,6 +136,7 @@ class AcceptNewPolicy(MissingHostKeyPolicy):
         _raise_if_host_key_revoked(client, hostname, key)
         if _host_certificate_is_trusted(client, hostname, key):
             return
+        _raise_if_host_key_changed(client, hostname, key)
 
         logger.warning(
             (
@@ -152,6 +155,7 @@ class AskPolicy(MissingHostKeyPolicy):
         _raise_if_host_key_revoked(client, hostname, key)
         if _host_certificate_is_trusted(client, hostname, key):
             return
+        _raise_if_host_key_changed(client, hostname, key)
 
         should_continue = input(
             f"No host key for {hostname} found in known_hosts, do you want to continue [y/n] ",
@@ -169,6 +173,7 @@ class WarningPolicy(MissingHostKeyPolicy):
     @override
     def missing_host_key(self, client, hostname, key):
         _raise_if_host_key_revoked(client, hostname, key)
+        _raise_if_host_key_changed(client, hostname, key)
         logger.warning("No host key for %s found in known_hosts", hostname)
 
 
@@ -447,6 +452,27 @@ def _raise_if_host_key_revoked(client, hostname: str, key: PKey) -> None:
         raise SSHException(f"Host key for {hostname} has been revoked")
 
 
+def _raise_if_host_key_changed(client, hostname: str, key: PKey) -> None:
+    """
+    Reject a new key for a host whose known keys are all revoked.
+
+    ``PyinfraHostKeys.lookup`` hides revoked keys, so Paramiko treats such a host
+    as unknown and calls the missing host key policy. Without this check, revoking
+    a key would let ``accept-new`` trust any other key for that host.
+    """
+    for host_keys in (
+        getattr(client, "_host_keys", None),
+        getattr(client, "_system_host_keys", None),
+    ):
+        if host_keys is None:
+            continue
+        known_keys = HostKeys.lookup(host_keys, hostname)
+        if known_keys:
+            raise BadHostKeyException(
+                _hostname_without_port(hostname), key, next(iter(known_keys.values()))
+            )
+
+
 def _host_certificate_is_trusted(client, hostname: str, key: PKey) -> bool:
     host_keys = getattr(client, "_host_keys", None)
     if host_keys is None:
@@ -514,32 +540,76 @@ def _iter_certificate_principals(principals: Message) -> Iterator[str]:
         yield principals.get_text()
 
 
-class _FilteredHostKeys(dict[str, PKey]):
+class _KnownHostKeys(dict[str, PKey]):
     # Paramiko indexes our_server_keys.keys()[0], so keys() must be a list.
     @override
     def keys(self) -> list[str]:  # type: ignore[override]
         return list(super().keys())
 
 
+class _AnyHostKey(PKey):
+    """
+    Several known keys of one type for a single host, equal to any of them.
+
+    Paramiko compares the server key with one known key per type, but OpenSSH
+    accepts a match from any known_hosts line.
+    """
+
+    def __init__(self, keys: list[PKey]):
+        self._keys = keys
+
+    @property
+    def _fields(self) -> Any:
+        return self._keys[0]._fields  # type: ignore[attr-defined]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return any(key == other for key in self._keys)
+
+    @override
+    def __hash__(self) -> int:
+        return hash(self._keys[0])
+
+    @override
+    def get_name(self) -> str:
+        return self._keys[0].get_name()
+
+    @override
+    def asbytes(self) -> bytes:
+        return self._keys[0].asbytes()
+
+
 class PyinfraHostKeys(HostKeys):
-    """HostKeys that never returns a key marked ``@revoked`` for the hostname."""
+    """
+    HostKeys that knows every key stored for a hostname, not just one per type,
+    and never returns a key marked ``@revoked`` for it.
+    """
 
     @override
     def lookup(self, hostname: str) -> Any:
-        found = super().lookup(hostname)
-        if found is None:
-            return None
-
         revoked_keys = _get_revoked_keys(self)
-        if not revoked_keys:
-            return found
+        found: dict[str, list[PKey]] = {}
+        for entry in self._entries:  # type: ignore[attr-defined]
+            if entry.key is None or not self._hostname_matches(  # type: ignore[attr-defined]
+                hostname, entry
+            ):
+                continue
+            if not _key_matches_revoked(revoked_keys, hostname, entry.key):
+                found.setdefault(entry.key.get_name(), []).append(entry.key)
 
-        allowed = {
-            key_type: key
-            for key_type, key in found.items()
-            if not _key_matches_revoked(revoked_keys, hostname, key)
-        }
-        return _FilteredHostKeys(allowed) if allowed else None
+        if not found:
+            return None
+        return _KnownHostKeys(
+            {
+                key_type: keys[0] if len(keys) == 1 else _AnyHostKey(keys)
+                for key_type, keys in found.items()
+            }
+        )
+
+    @override
+    def check(self, hostname: str, key: PKey) -> bool:
+        known_keys = self.lookup(hostname)
+        return known_keys is not None and known_keys.get(key.get_name()) == key
 
 
 def _load_host_keys_file(host_keys: HostKeys, filename: str) -> None:
@@ -553,7 +623,8 @@ def _load_host_keys_file(host_keys: HostKeys, filename: str) -> None:
     See: https://github.com/paramiko/paramiko/pull/1990
     """
 
-    with open(filename) as f:
+    # Comments can hold any bytes, they must not make the whole file unusable.
+    with open(filename, encoding="utf-8", errors="backslashreplace") as f:
         for lineno, line in enumerate(f, 1):
             line = line.strip()
             if not line or line.startswith("#"):
@@ -584,21 +655,29 @@ def _load_host_keys_file(host_keys: HostKeys, filename: str) -> None:
                 continue
 
             for hostname in entry.hostnames:
-                host_keys.add(hostname, entry.key.get_name(), entry.key)
+                # ``HostKeys.add`` would replace a key of the same type loaded from
+                # an earlier line or file, so append instead.
+                host_keys._entries.append(  # type: ignore[attr-defined]
+                    HostKeyEntry([hostname], entry.key)
+                )
 
 
 @memoize
-def get_host_keys(filenames: tuple[str, ...]) -> PyinfraHostKeys:
+def get_host_keys(
+    filenames: tuple[str, ...], global_filenames: tuple[str, ...] = ()
+) -> PyinfraHostKeys:
     """
-    Load host keys from one or more files.
+    Load host keys from one or more files. A match in any of them is trusted.
 
     Args:
-        filenames: A tuple of filenames to load host keys from.
+        filenames: User known_hosts files. A file that cannot be read is an error.
+        global_filenames: System known_hosts files. A file that cannot be read is
+            skipped with a warning, so it cannot block every connection.
     """
     with HOST_KEYS_LOCK:
         host_keys = PyinfraHostKeys()
 
-        for filename in filenames:
+        for filename in dict.fromkeys((*filenames, *global_filenames)):
             try:
                 _load_host_keys_file(host_keys, filename)
             except FileNotFoundError:
@@ -607,6 +686,9 @@ def get_host_keys(filenames: tuple[str, ...]) -> PyinfraHostKeys:
                 # store and must not silently continue with an empty one.
                 logger.debug("Known hosts file does not exist: %s", filename)
             except OSError as e:
+                if filename not in filenames:
+                    logger.warning("Skipping global known hosts file %s: %s", filename, e)
+                    continue
                 logger.error("Failed to read known hosts file %s: %s", filename, e)
                 raise SSHException(f"Failed to read known hosts file {filename}: {e}") from e
             except Exception as e:
@@ -791,10 +873,8 @@ class SSHClient(ParamikoClient):
         if _pyinfra_ssh_known_hosts_file:
             host_keys_files = (os.path.expanduser(_pyinfra_ssh_known_hosts_file),)
 
-        all_host_keys_files = tuple(dict.fromkeys((*host_keys_files, *global_host_keys_files)))
-
         # Overwrite paramiko empty defaults with @memoize-d host keys object
-        self._host_keys = get_host_keys(all_host_keys_files)
+        self._host_keys = get_host_keys(host_keys_files, global_host_keys_files)
 
         # Use the first user file for writing new host keys
         self._host_keys_filename = host_keys_files[0] if len(host_keys_files) > 0 else None

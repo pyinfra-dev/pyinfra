@@ -2335,6 +2335,96 @@ def test_connect_fails_closed_on_unreadable_known_hosts(tmp_path):
         connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
 
 
+def _write_known_hosts_config(tmp_path, user, global_=None, policy="accept-new"):
+    user_file = tmp_path / "user_known_hosts"
+    global_file = tmp_path / "global_known_hosts"
+    user_file.write_text(user)
+    if global_ is not None:
+        global_file.write_text(global_)
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {user_file.as_posix()}\n"
+        f"  GlobalKnownHostsFile {global_file.as_posix()}\n"
+        f"  StrictHostKeyChecking {policy}\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+    return config_file, user_file
+
+
+def _known_hosts_line(key, hostname="10.0.0.2", marker=""):
+    return f"{marker}{hostname} ssh-rsa {key.get_base64()}\n"
+
+
+@pytest.mark.parametrize("policy", ["accept-new", "ask", "no", "yes"])
+@pytest.mark.parametrize("hashed", [False, True])
+def test_connect_rejects_new_key_when_known_key_is_revoked(tmp_path, policy, hashed):
+    revoked_key, other_key = (paramiko.RSAKey.generate(1024) for _ in range(2))
+    hostname = paramiko.HostKeys.hash_host("10.0.0.2") if hashed else "10.0.0.2"
+    config_file, user_file = _write_known_hosts_config(
+        tmp_path,
+        user=_known_hosts_line(revoked_key, hostname),
+        global_=_known_hosts_line(revoked_key, "*", "@revoked "),
+        policy=policy,
+    )
+    before = user_file.read_text()
+
+    with pytest.raises(paramiko.BadHostKeyException) as e:
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", other_key)
+    assert e.value.hostname == "10.0.0.2"
+
+    with pytest.raises(SSHException, match="revoked"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", revoked_key)
+    assert user_file.read_text() == before
+
+
+@pytest.mark.parametrize("hashed", [False, True])
+@pytest.mark.parametrize("revoked_first", [False, True])
+def test_connect_accepts_valid_key_next_to_revoked_key(tmp_path, hashed, revoked_first):
+    revoked_key, valid_key = (paramiko.RSAKey.generate(1024) for _ in range(2))
+    keys = [revoked_key, valid_key] if revoked_first else [valid_key, revoked_key]
+    lines = [
+        _known_hosts_line(key, paramiko.HostKeys.hash_host("10.0.0.2") if hashed else "10.0.0.2")
+        for key in keys
+    ]
+    config_file, _ = _write_known_hosts_config(
+        tmp_path,
+        user="".join(lines) + _known_hosts_line(revoked_key, "*", "@revoked "),
+        policy="yes",
+    )
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", valid_key)
+    with pytest.raises(SSHException):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", revoked_key)
+
+
+def test_connect_accepts_key_from_any_known_hosts_file(tmp_path):
+    user_key, global_key, unknown_key = (paramiko.RSAKey.generate(1024) for _ in range(3))
+    config_file, user_file = _write_known_hosts_config(
+        tmp_path,
+        user=_known_hosts_line(user_key),
+        global_=_known_hosts_line(global_key),
+    )
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", user_key)
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", global_key)
+    with pytest.raises(paramiko.BadHostKeyException):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", unknown_key)
+    assert user_file.read_text() == _known_hosts_line(user_key)
+
+
+def test_connect_skips_unreadable_global_known_hosts(tmp_path, caplog):
+    key = paramiko.RSAKey.generate(1024)
+    config_file, _ = _write_known_hosts_config(tmp_path, user=_known_hosts_line(key), policy="yes")
+    (tmp_path / "global_known_hosts").mkdir()
+
+    with caplog.at_level("WARNING", logger="pyinfra"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
+    assert "Skipping global known hosts file" in caplog.text
+
+
 def _make_ssh_connector(data=None):
     inventory = make_inventory(hosts=(("somehost", data or {}),))
     state = State(inventory, Config())

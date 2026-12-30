@@ -1246,6 +1246,15 @@ def test_get_host_keys_unreadable_file_raises(tmp_path):
         get_host_keys((str(known_hosts),))
 
 
+def test_get_host_keys_accepts_non_utf8_comment(tmp_path):
+    key = RSAKey.generate(1024)
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.write_bytes(f"example.com ssh-rsa {key.get_base64()} caf".encode() + b"\xe9\n")
+
+    get_host_keys.cache = {}
+    assert get_host_keys((str(known_hosts),)).check("example.com", key)
+
+
 def test_parse_config_known_hosts_files(tmp_path, _clear_ssh_config_cache):
     user_file = tmp_path / "user_known_hosts"
     global_one = tmp_path / "global_known_hosts"
