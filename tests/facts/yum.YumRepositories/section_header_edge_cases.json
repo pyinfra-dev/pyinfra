@@ -1,0 +1,25 @@
+{
+    "command": "for f in /etc/yum.conf /etc/yum.repos.d/*.repo; do [ -f \"$f\" ] && echo \"#pyinfra-filename:$f\" && cat \"$f\"; done",
+    "requires_command": "yum",
+    "output": [
+        "#pyinfra-filename:/etc/yum.repos.d/custom.repo",
+        "[myrepo] # enabled repo",
+        "enabled=1",
+        "[repo=v1]",
+        "enabled=0"
+    ],
+    "fact": [
+        {
+            "repoid": "myrepo",
+            "name": "myrepo",
+            "filename": "/etc/yum.repos.d/custom.repo",
+            "enabled": "1"
+        },
+        {
+            "repoid": "repo=v1",
+            "name": "repo=v1",
+            "filename": "/etc/yum.repos.d/custom.repo",
+            "enabled": "0"
+        }
+    ]
+}
