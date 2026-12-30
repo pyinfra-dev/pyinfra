@@ -42,7 +42,7 @@ class RcdEnabled(FactBase):
 
     @override
     def process(self, output: list[str]) -> dict[str, bool]:
-        return {line: True for line in output}
+        return {name: True for line in output if (name := line.strip())}
 
 
 class ServiceEnabled(FactBase[dict[str, bool]]):
@@ -62,4 +62,4 @@ class ServiceEnabled(FactBase[dict[str, bool]]):
 
     @override
     def process(self, output: list[str]) -> dict[str, bool]:
-        return {line.split("/")[-1]: True for line in output}
+        return {name.split("/")[-1]: True for line in output if (name := line.strip())}
