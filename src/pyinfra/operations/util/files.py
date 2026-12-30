@@ -326,8 +326,10 @@ def strip_regex_anchors(line: str) -> str:
     """
     if line.startswith("^"):
         line = line[1:]
-    if line.endswith("$") and not line.endswith("\\$"):
-        line = line[:-1]
+    if line.endswith("$"):
+        backslashes = len(line) - 1 - len(line[:-1].rstrip("\\"))
+        if backslashes % 2 == 0:
+            line = line[:-1]
     return line
 
 
