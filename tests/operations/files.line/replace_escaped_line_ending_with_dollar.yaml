@@ -1,0 +1,12 @@
+args:
+- /root/app.conf
+kwargs:
+  line: prefix=$
+  replace: prefix=/opt/app
+  escape_regex_characters: true
+facts:
+  files.FindInFile:
+    extended_regex=False, interpolate_variables=False, path=/root/app.conf, pattern=^.*prefix=\$.*$:
+    - prefix=$HOME/bin
+commands:
+- sed -i.a-timestamp 's/^.*prefix=\$.*$/prefix=\/opt\/app/' /root/app.conf && rm -f /root/app.conf.a-timestamp

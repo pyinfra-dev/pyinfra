@@ -296,6 +296,16 @@ def touch(
     return StringCommand(" ".join(args), QuoteString(target))
 
 
+def _ends_with_anchor(line: str) -> bool:
+    """
+    Whether a regex ends with a ``$`` anchor. After an odd number of backslashes the
+    ``$`` is escaped, so it is a literal character.
+    """
+    before = line.removesuffix("$")
+    backslashes = len(before) - len(before.rstrip("\\"))
+    return before != line and backslashes % 2 == 0
+
+
 def adjust_regex(line: str, escape_regex_characters: bool) -> str:
     """
     Ensure the regex starts with '^' and ends with '$' and escape regex characters if requested
@@ -309,7 +319,7 @@ def adjust_regex(line: str, escape_regex_characters: bool) -> str:
     # put any matches on either side.
     if not match_line.startswith("^"):
         match_line = f"^.*{match_line}"
-    if not match_line.endswith("$"):
+    if not _ends_with_anchor(match_line):
         match_line = f"{match_line}.*$"
 
     return match_line
@@ -326,7 +336,7 @@ def strip_regex_anchors(line: str) -> str:
     """
     if line.startswith("^"):
         line = line[1:]
-    if line.endswith("$") and not line.endswith("\\$"):
+    if _ends_with_anchor(line):
         line = line[:-1]
     return line
 
