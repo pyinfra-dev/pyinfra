@@ -150,6 +150,10 @@ def test_empty_network_list_succeeds(tmp_path, docker_cmd):
     assert DockerNetworks().process([result.stdout]) == []
 
 
+@pytest.mark.skipif(
+    not hasattr(os, "getuid"),
+    reason="the per-UID auth path check requires os.getuid, which Windows lacks",
+)
 def test_unset_xdg_runtime_dir_resolves_the_per_uid_path(tmp_path):
     # c/image's defaultPerUIDPathFormat is "/run/containers/%d/auth.json"; the
     # path must not gain an extra "containers" segment.
