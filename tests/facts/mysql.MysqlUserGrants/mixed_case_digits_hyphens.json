@@ -1,0 +1,18 @@
+{
+    "arg": "someuser",
+    "command": "mysql -Be 'SHOW GRANTS FOR \"someuser\"@\"localhost\"' || true",
+    "requires_command": "mysql",
+    "output": [
+        "GRANT SELECT ON `app_db2`.* TO `someuser`@`localhost`",
+        "GRANT INSERT, UPDATE ON `MyApp-DB`.`Users2` TO `someuser`@`%`"
+    ],
+    "fact": {
+        "`app_db2`.*": [
+            "SELECT"
+        ],
+        "`MyApp-DB`.`Users2`": [
+            "INSERT",
+            "UPDATE"
+        ]
+    }
+}
