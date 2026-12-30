@@ -1,0 +1,28 @@
+{
+    "command": "pkgin list",
+    "requires_command": "pkgin",
+    "output": [
+        "gtk3+-3.24.38nb1     GIMP Toolkit v3",
+        "libxml++-5.0.3       C++ wrapper for libxml2",
+        "py311_foo-1.0.0_rc1  Sample package",
+        "nodejs-20.11.0+dfsg1 Node.js",
+        "foo-1.0-beta1        Beta package"
+    ],
+    "fact": {
+        "gtk3+": [
+            "3.24.38nb1"
+        ],
+        "libxml++": [
+            "5.0.3"
+        ],
+        "py311_foo": [
+            "1.0.0_rc1"
+        ],
+        "nodejs": [
+            "20.11.0+dfsg1"
+        ],
+        "foo": [
+            "1.0-beta1"
+        ]
+    }
+}

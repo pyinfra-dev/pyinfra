@@ -6,7 +6,7 @@ from pyinfra.api import FactBase
 
 from .util.packaging import parse_packages
 
-PKGIN_REGEX = r"^([a-zA-Z\-0-9]+)-([0-9\.]+\-?[a-z0-9]*)\s"
+PKGIN_REGEX = r"^([a-zA-Z0-9._+-]+)-([0-9][0-9.]*(?:[-_+][a-zA-Z0-9.]+)*[a-zA-Z0-9]*)\s"
 
 
 class PkginPackages(FactBase):
