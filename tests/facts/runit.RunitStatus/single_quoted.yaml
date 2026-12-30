@@ -1,0 +1,9 @@
+arg:
+  service: demo $HOME
+  svdir: /root/my services
+command: SVDIR='/root/my services' sv status 'demo $HOME'
+requires_command: sv
+output: |
+  run: demo $HOME: (pid 210) 6s
+fact:
+  demo $HOME: true

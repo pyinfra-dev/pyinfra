@@ -1,0 +1,11 @@
+arg:
+  service: null
+  svdir: /root/my services
+command: export SVDIR='/root/my services' && cd "$SVDIR" && find * -maxdepth 0 -exec sv status {} + 2>/dev/null
+requires_command: sv
+output: |
+  down: demo: 3s, normally up
+  run: demo $HOME: (pid 210) 6s
+fact:
+  demo: false
+  demo $HOME: true

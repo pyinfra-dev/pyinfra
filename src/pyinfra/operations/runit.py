@@ -6,7 +6,7 @@ from __future__ import annotations
 
 
 from pyinfra import host
-from pyinfra.api import operation
+from pyinfra.api import QuoteString, StringCommand, operation
 from pyinfra.facts.files import File
 from pyinfra.facts.runit import RunitManaged, RunitStatus
 
@@ -102,16 +102,17 @@ def service(
     if not managed:
         return
 
-    yield from handle_service_control(
+    for sv_command in handle_service_control(
         host,
         service,
         host.get_fact(RunitStatus, service=service, svdir=svdir),
-        f"SVDIR={svdir} sv {{1}} {{0}}",
+        "sv {1} {0}",
         running,
         restarted,
         reloaded,
         command,
-    )
+    ):
+        yield StringCommand(StringCommand("SVDIR=", QuoteString(svdir), _separator=""), sv_command)
 
 
 @operation()
@@ -152,13 +153,15 @@ def wait_runsv(
     + timeout: time in seconds to wait
     """
 
-    yield (
-        f"export SVDIR={svdir}\n"
-        f"for i in $(seq {timeout}); do\n"
-        f"    sv status {service} > /dev/null && exit 0\n"
-        "    sleep 1;\n"
-        "done\n"
-        "exit 1"
+    yield StringCommand(
+        "export SVDIR=",
+        QuoteString(svdir),
+        "\nfor i in $(seq ",
+        QuoteString(str(timeout)),
+        "); do\n    sv status ",
+        QuoteString(service),
+        " > /dev/null && exit 0\n    sleep 1;\ndone\nexit 1",
+        _separator="",
     )
 
 

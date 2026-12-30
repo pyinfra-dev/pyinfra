@@ -1,0 +1,31 @@
+args:
+  - demo $HOME
+kwargs:
+  svdir: /root/my services
+facts:
+  runit.RunitManaged:
+    service=demo $HOME, svdir=/root/my services: []
+  files.Link:
+    path=/root/my services/demo $HOME: null
+  files.Directory:
+    path=/root/my services:
+      user: root
+      group: root
+      mode: 755
+  files.File:
+    path=/etc/sv/demo $HOME/down: null
+  runit.RunitStatus:
+    service=demo $HOME, svdir=/root/my services:
+      demo $HOME: false
+commands:
+  - touch '/etc/sv/demo $HOME/down'
+  - ln -s '/etc/sv/demo $HOME' '/root/my services/demo $HOME'
+  - |-
+    export SVDIR='/root/my services'
+    for i in $(seq 10); do
+        sv status 'demo $HOME' > /dev/null && exit 0
+        sleep 1;
+    done
+    exit 1
+  - SVDIR='/root/my services' sv start 'demo $HOME'
+idempotent: false
