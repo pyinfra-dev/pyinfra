@@ -1,0 +1,25 @@
+require_platform:
+- Darwin
+- Linux
+args:
+- /home/someone/something
+kwargs:
+  content: |-
+    first
+    PYINFRAHERE
+    PYINFRAHERE_
+    last
+facts:
+  files.Block:
+    begin=None, end=None, marker=None, path=/home/someone/something: null
+commands:
+- |-
+  OUT="$(TMPDIR=_tempdir_ mktemp -t pyinfra.XXXXXX)" &&  ( awk '{{print}}' /dev/null  -  > "$OUT" <<'PYINFRAHERE__'
+  # BEGIN PYINFRA BLOCK
+  first
+  PYINFRAHERE
+  PYINFRAHERE_
+  last
+  # END PYINFRA BLOCK
+  PYINFRAHERE__
+   )  && mv "$OUT" /home/someone/something
