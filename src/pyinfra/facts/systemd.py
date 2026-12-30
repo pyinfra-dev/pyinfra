@@ -160,7 +160,14 @@ class SystemdEnabled(SystemdStatus):
     """
 
     state_key = "UnitFileState"
-    state_values = ["enabled", "static", "generated"]
+    # ``alias`` units are another name for an enabled unit: ``systemctl is-enabled`` exits 0
+    # for them and ``systemctl enable`` refuses to operate on them. These stay ``False``:
+    # - ``linked`` and ``linked-runtime`` are not enabled yet, ``systemctl enable`` enables them
+    # - ``enabled-runtime`` is lost on reboot, ``systemctl enable`` makes it persistent
+    # - ``bad`` and ``transient`` units cannot be enabled, so the ``systemctl`` error shows
+    # - ``indirect`` does not say whether the ``Also=`` units are enabled
+    # Masked units are handled separately by ``SystemdMasked``.
+    state_values = ["enabled", "static", "generated", "alias"]
 
 
 class SystemdMasked(SystemdUnitPropertyFactBase[dict[str, str | None]]):
