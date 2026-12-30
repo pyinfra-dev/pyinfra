@@ -26,7 +26,8 @@ class XbpsPackages(FactBase):
 
     default = dict
 
-    regex = r"^.. ([a-zA-Z0-9_\-\+\.]+)\-([0-9a-z\.]+_[0-9]+)"
+    # XBPS versions never contain a hyphen, so the last one ends the name
+    regex = r"^.. (\S+)-([^\s-]+_[0-9]+)(?:\s|$)"
 
     @override
     def command(self):
