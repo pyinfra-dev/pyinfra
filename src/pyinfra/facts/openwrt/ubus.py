@@ -95,7 +95,7 @@ class BoardResponse(TypedDict):
 
 
 class Board(UbusFact[BoardResponse]):
-    """
+    r"""
     Returns the output of ``ubus call system board`` as a python dictionary:
 
     .. code:: python
