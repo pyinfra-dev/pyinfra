@@ -2,13 +2,16 @@ from __future__ import annotations
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase, QuoteString
+from pyinfra.api import FactBase, QuoteString, FactProcessError
 from pyinfra.api.command import make_formatted_string_command
+from .util.packages import PackageInfo, build_package_map
 
 from .util.packaging import parse_packages
 
 # `pacman -Q` output is two whitespace-free tokens: "<name> <version>"
 PACMAN_REGEX = r"^(\S+)\s(\S+)"
+
+_SEPARATOR = "__pyinfra_separator__"
 
 
 class PacmanUnpackGroup(FactBase):
@@ -71,27 +74,51 @@ class PacmanInstalledGroups(FactBase):
         return groups
 
 
-class PacmanPackages(FactBase):
+class PacmanPackages(FactBase[dict[str, PackageInfo]]):
     """
-    Returns a dict of installed pacman packages:
+    Returns a map of installed pacman packages and if upgrades are available.
+
+    Some edge-cases like new dependencies and replacement packages are not represented.
 
     .. code:: python
 
         {
-            "package_name": ["version"],
+            "package_name": PackageInfo(
+                name="package_name",
+                installed_versions=("1.0.0",),
+                available_version="1.1.0",
+                status=PackageStatus.UPGRADEABLE,
+            ),
         }
     """
-
-    @override
-    def command(self) -> str:
-        return "pacman -Q"
 
     @override
     def requires_command(self, *args, **kwargs) -> str:
         return "pacman"
 
+    @override
+    def command(self) -> str:
+        # Failure of pacman -Su fails the entire Fact even when pacman -Q worked.
+        # Rationale: Allowing the failure would lead pacman.upgrade to noop despite updates available
+        return (
+            "LC_ALL=C pacman -Q --color never && "
+            f"echo {_SEPARATOR} && "
+            "LC_ALL=C pacman -Su --noconfirm --color never --print --print-format '%n %v'"
+        )
+
     default = dict
 
     @override
     def process(self, output):
-        return parse_packages(PACMAN_REGEX, output)
+        output = list(map(str.strip, output))
+        try:
+            separator_index = output.index(_SEPARATOR)
+        except ValueError as e:
+            raise FactProcessError(f"Could not find separator in output: {output}") from e
+        existing_packages = parse_packages(PACMAN_REGEX, output[:separator_index])
+        if len(existing_packages) == 0:
+            raise FactProcessError(f"No packages found in output: {output}")
+        upgradable_packages_sets = parse_packages(PACMAN_REGEX, output[separator_index + 1 :])
+        upgradable_packages = {k: next(iter(v)) for k, v in upgradable_packages_sets.items()}
+
+        return build_package_map(existing_packages, upgradable_packages, None)

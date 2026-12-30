@@ -7,17 +7,34 @@ from __future__ import annotations
 from pyinfra import host
 from pyinfra.api import operation
 from pyinfra.facts.pacman import PacmanInstalledGroups, PacmanPackages, PacmanUnpackGroup
+from pyinfra.facts.util.packages import PackageInfo, PackageStatus
 
 from .util.packaging import ensure_packages
 
 
-@operation(is_idempotent=False)
+# helper function needed for the unit tests
+def _get_pacman_packages() -> dict[str, PackageInfo]:
+    return {
+        name: PackageInfo.from_dict(package) if isinstance(package, dict) else package
+        for name, package in host.get_fact(PacmanPackages).items()
+    }
+
+
+@operation()
 def upgrade():
     """
     Upgrades all pacman packages.
     """
 
-    yield "pacman --noconfirm -Su"
+    current_packages = _get_pacman_packages()
+
+    if not any(
+        package.status is PackageStatus.UPGRADEABLE for package in current_packages.values()
+    ):
+        host.noop("all packages are up to date")
+        return
+
+    yield "pacman --noconfirm --noprogressbar -Su"
 
 
 _upgrade = upgrade._inner  # noqa: E305
@@ -29,7 +46,7 @@ def update():
     Updates pacman repositories.
     """
 
-    yield "pacman -Sy"
+    yield "pacman --noprogressbar -Sy"
 
 
 _update = update._inner  # noqa: E305
@@ -73,7 +90,7 @@ def packages(
     if upgrade:
         yield from _upgrade()
 
-    installed_packages = host.get_fact(PacmanPackages)
+    installed_packages = _get_pacman_packages()
 
     def expand_package(package: str) -> list[str | list[str]]:
         if present:
@@ -87,7 +104,7 @@ def packages(
         packages,
         installed_packages,
         present,
-        install_command="pacman --noconfirm -S",
-        uninstall_command="pacman --noconfirm -R",
+        install_command="pacman --noconfirm --noprogressbar -S",
+        uninstall_command="pacman --noconfirm --noprogressbar -R",
         expand_package_fact=expand_package,
     )

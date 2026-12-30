@@ -6,10 +6,15 @@
     "facts": {
         "pacman.PacmanInstalledGroups": {},
         "pacman.PacmanPackages": {
-            "curl": "1"
+            "curl": {
+                "name": "curl",
+                "installed_versions": ["1"],
+                "available_version": null,
+                "status": "installed"
+            }
         }
     },
     "commands": [
-        "pacman --noconfirm -R curl"
+        "pacman --noconfirm --noprogressbar -R curl"
     ]
 }
