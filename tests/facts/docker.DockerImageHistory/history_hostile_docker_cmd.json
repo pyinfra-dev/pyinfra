@@ -1,0 +1,7 @@
+{
+    "arg": {"image_id": "i1", "docker_cmd": "podman; rm -rf /"},
+    "command": "'podman; rm -rf /' image history --no-trunc --format '{{json .}}' i1 2>&- || true",
+    "requires_command": "'podman; rm -rf /'",
+    "output": ["{\"hello\": \"world\"}"],
+    "fact": [{"hello": "world"}]
+}

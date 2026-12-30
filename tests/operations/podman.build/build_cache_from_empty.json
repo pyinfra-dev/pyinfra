@@ -1,0 +1,11 @@
+{
+    "kwargs": {
+        "path": "/srv/app",
+        "tags": "app:1.0",
+        "cache_from": ""
+    },
+    "exception": {
+        "name": "OperationError",
+        "message": "podman.build does not support --builder, --cache-from or --cache-to: podman build has no --builder option, and its --cache-from/--cache-to take a plain cache repository rather than the BuildKit backend specs (e.g. ``type=registry,ref=...``) that docker.build accepts"
+    }
+}

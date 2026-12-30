@@ -1,0 +1,8 @@
+kwargs:
+  username: ci
+  password: s3cret
+facts:
+  docker.DockerAuths:
+    "docker_cmd=podman, merged=True": ["docker.io"]
+commands: []
+noop_description: "Already logged in to Docker registry https://index.docker.io/v1/"

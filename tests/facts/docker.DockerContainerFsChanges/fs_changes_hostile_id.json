@@ -1,0 +1,7 @@
+{
+    "arg": {"container_id": "web; rm -rf /", "docker_cmd": "docker"},
+    "command": "docker container diff 'web; rm -rf /' 2>&- || true",
+    "requires_command": "docker",
+    "output": ["A /foo"],
+    "fact": [{"change": "A", "path": "/foo"}]
+}

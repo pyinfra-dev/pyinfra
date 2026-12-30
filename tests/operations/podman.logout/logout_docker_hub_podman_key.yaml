@@ -1,0 +1,5 @@
+facts:
+  docker.DockerAuths:
+    "docker_cmd=podman, merged=False": ["docker.io"]
+commands:
+  - "podman logout"

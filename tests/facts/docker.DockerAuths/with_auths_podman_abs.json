@@ -1,0 +1,13 @@
+{
+    "arg": {
+        "docker_cmd": "/usr/bin/podman"
+    },
+    "command": "if [ -n \"${REGISTRY_AUTH_FILE:-}\" ]; then set -- \"$REGISTRY_AUTH_FILE\"; elif [ -n \"${DOCKER_CONFIG:-}\" ]; then set -- \"$DOCKER_CONFIG/config.json\"; else if [ -n \"${XDG_RUNTIME_DIR:-}\" ]; then runtime=\"$XDG_RUNTIME_DIR/containers/auth.json\"; else runtime=\"/run/containers/$(id -u)/auth.json\"; fi; set -- \"$runtime\" \"${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json\" \"${DOCKER_CONFIG:-$HOME/.docker}/config.json\"; fi; sep=\"__PYINFRA_DOCKERAUTS__\"; for f in \"$@\"; do [ -r \"$f\" ] || continue; cat \"$f\"; printf \"%s\\n\" \"$sep\"; done",
+    "output": [
+        "{\"auths\": {\"myregistry.io:5000\": {\"auth\": \"yyy\"}}}\n__PYINFRA_DOCKERAUTS__\n{\"auths\": {\"dockerhub.io\": {\"auth\": \"zzz\"}}}\n__PYINFRA_DOCKERAUTS__\n"
+    ],
+    "fact": [
+        "myregistry.io:5000",
+        "dockerhub.io"
+    ]
+}

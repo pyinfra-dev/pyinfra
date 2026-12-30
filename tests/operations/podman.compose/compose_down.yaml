@@ -1,0 +1,5 @@
+kwargs:
+  project_directory: /srv/app
+  present: false
+commands:
+  - "podman compose --project-directory /srv/app down --remove-orphans"

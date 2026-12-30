@@ -1,0 +1,7 @@
+{
+    "arg": {"docker_cmd": "podman"},
+    "command": "podman stats --no-stream --format '{{json .}}'",
+    "requires_command": "podman",
+    "output": ["{\"hello\": \"world\"}"],
+    "fact": [{"hello": "world"}]
+}
