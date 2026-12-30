@@ -22,6 +22,7 @@ class UbusFactBase(FactBase[T]):
 
     abstract = True
     default = dict
+    _charlimit = DEFAULT_RESPONSE_CHARLIMIT
 
     @override
     def requires_command(self, *args, **kwargs) -> Literal["ubus"]:
@@ -33,19 +34,21 @@ class UbusFactBase(FactBase[T]):
         path: str,
         procedure: str,
         json_argument: str | None = None,
-        response_charlimit: int = DEFAULT_RESPONSE_CHARLIMIT,
+        set_response_charlimit: int | None = DEFAULT_RESPONSE_CHARLIMIT,
     ) -> StringCommand:
         """
         + path: path to the ubus object to call, e.g. "network.interface.lan"
         + procedure: name of the procedure to call on the object, e.g. "status"
         + json_argument: arguments to the called procedure as a JSON string, e.g. "{'name': 'eth0'}" (optional)
-        + response_charlimit: maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources
+        + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
         """
-        if not isinstance(response_charlimit, int):
-            raise ValueError("response_charlimit must be an integer")
-        if response_charlimit < 2:
-            raise ValueError("response_charlimit is too small, must be at least 2")
-        self._charlimit = response_charlimit
+        if set_response_charlimit is not None:
+            if not isinstance(set_response_charlimit, int):
+                raise ValueError("set_response_charlimit must be an integer")
+            if set_response_charlimit < 2:
+                raise ValueError("set_response_charlimit is too small, must be at least 2")
+            if set_response_charlimit:
+                self._charlimit = set_response_charlimit
         bits: list[str | QuoteString] = ["ubus call"]
         bits.append(QuoteString(path))
         if procedure:
@@ -60,7 +63,7 @@ class UbusFactBase(FactBase[T]):
         json_response_string = "\n".join(output)
         if len(json_response_string) > self._charlimit:
             raise FactProcessError(
-                "JSON response exceeded character limit, try increasing response_charlimit"
+                "JSON response exceeded character limit, try increasing set_response_charlimit"
             )
 
         try:
@@ -116,12 +119,12 @@ class Board(UbusFactBase[BoardResponse]):
     """
 
     @override
-    def command(self, response_charlimit: int = DEFAULT_RESPONSE_CHARLIMIT):
+    def command(self, set_response_charlimit: int | None = None):
         return super().command(
             path="system",
             procedure="board",
             json_argument=None,
-            response_charlimit=response_charlimit,
+            set_response_charlimit=set_response_charlimit,
         )
 
 
@@ -129,7 +132,7 @@ class Model(ShortFactBase[str]):
     """Returns the model name of the hardware running OpenWrt.
 
     The model is taken from the "model" key of the JSON returned by ``ubus call system board``.
-    The JSON response character limit can be changed by specifying ``response_charlimit``.
+    The JSON response character limit can be changed by specifying ``set_response_charlimit``.
     """
 
     fact = Board
@@ -151,7 +154,7 @@ class Model(ShortFactBase[str]):
 class OpenWrtVersion(ShortFactBase[str]):
     """
     Returns the running version of OpenWrt.
-    The JSON response character limit can be changed by specifying ``response_charlimit``.
+    The JSON response character limit can be changed by specifying ``set_response_charlimit``.
     """
 
     fact = Board

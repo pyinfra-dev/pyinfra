@@ -1,7 +1,7 @@
 arg:
   path: system
   procedure: board
-  response_charlimit: 2
+  set_response_charlimit: 2
 command: ubus call system board
 requires_command: ubus
 output:
@@ -25,4 +25,4 @@ output:
 # TODO possible to add expected exception handling to fact fixture like operation fixtures have?
 exception:
   name: FactProcessError
-  message: json response exceeded character limit, try increasing response_charlimit
+  message: json response exceeded character limit, try increasing set_response_charlimit
