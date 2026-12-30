@@ -32,7 +32,7 @@ WIN_FLAG_TO_ATTR = {
 def _parse_time(time):
     # Try matching windows format
     try:
-        tmp = datetime.strptime(time, "%m/%d/%Y %H:%M %p")
+        tmp = datetime.strptime(time, "%m/%d/%Y %I:%M %p")
         return tmp
     except ValueError:
         pass
