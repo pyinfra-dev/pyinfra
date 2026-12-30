@@ -1,0 +1,11 @@
+kwargs:
+  auto_remove: true
+facts:
+  apt.SimulateOperationWillChange:
+    "command=upgrade --autoremove":
+      upgraded: 0
+      newly_installed: 0
+      removed: 1
+      not_upgraded: 0
+commands:
+  - DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" upgrade --autoremove
