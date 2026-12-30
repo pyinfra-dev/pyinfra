@@ -93,8 +93,15 @@ class PnpmPackages(FactBase[PackageVersionDict]):
         packages: PackageVersionDict = {}
 
         for project in projects:
+            if not isinstance(project, dict):
+                continue
             for field in DEPENDENCY_FIELDS:
-                for name, package in project.get(field, {}).items():
+                deps = project.get(field)
+                if not isinstance(deps, dict):
+                    continue
+                for name, package in deps.items():
+                    if not isinstance(package, dict):
+                        continue
                     # Not every version is a semver: linked deps report ``link:<path>``.
                     version = package.get("version")
                     if version:
