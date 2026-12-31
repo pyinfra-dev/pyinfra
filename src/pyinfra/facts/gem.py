@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import re
+
 from typing_extensions import override
 
 from pyinfra.api import FactBase
 
-from .util.packaging import parse_packages
 
-GEM_REGEX = r"^([a-zA-Z0-9\-\+\_]+)\s\(([0-9\.]+)\)$"
+GEM_REGEX = r"^([a-zA-Z0-9\-\+\_\.]+)\s\((.+)\)$"
 
 
 class GemPackages(FactBase):
@@ -32,4 +33,23 @@ class GemPackages(FactBase):
 
     @override
     def process(self, output):
-        return parse_packages(GEM_REGEX, output)
+        # Lines look like ``name (1.0, default: 0.9, 0.8 x86_64-linux)``: a comma
+        # separated list of versions, each optionally prefixed with ``default:``
+        # and/or followed by a platform.
+        packages: dict[str, set[str]] = {}
+
+        for line in output:
+            match = re.match(GEM_REGEX, line)
+            if not match:
+                continue
+
+            name, versions = match.groups()
+            for entry in versions.split(","):
+                entry = entry.strip()
+                if entry.startswith("default:"):
+                    entry = entry[len("default:") :].strip()
+                version = entry.split(" ")[0]
+                if version:
+                    packages.setdefault(name, set()).add(version)
+
+        return packages
