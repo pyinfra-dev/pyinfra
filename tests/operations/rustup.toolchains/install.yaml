@@ -1,0 +1,6 @@
+args:
+  - [stable, nightly]
+facts:
+  rustup.RustupToolchains: {}
+commands:
+  - rustup toolchain install --no-self-update stable nightly

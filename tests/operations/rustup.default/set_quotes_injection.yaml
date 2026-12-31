@@ -1,0 +1,6 @@
+args:
+  - x; reboot
+facts:
+  rustup.RustupToolchains: {}
+commands:
+  - "rustup default 'x; reboot'"

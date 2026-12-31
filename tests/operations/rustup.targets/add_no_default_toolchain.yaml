@@ -1,0 +1,6 @@
+args:
+  - wasm32-unknown-unknown
+facts:
+  rustup.RustupToolchains: {}
+commands:
+  - rustup target add wasm32-unknown-unknown

@@ -1,0 +1,13 @@
+args:
+  - [clippy, rust-src]
+kwargs:
+  toolchain: nightly
+facts:
+  rustup.RustupToolchains:
+    stable-x86_64-unknown-linux-gnu:
+      channel: stable
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: true
+commands:
+  - rustup component add --toolchain nightly clippy rust-src

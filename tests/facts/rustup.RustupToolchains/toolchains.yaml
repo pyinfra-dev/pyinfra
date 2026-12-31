@@ -1,0 +1,28 @@
+command: rustup toolchain list
+requires_command: rustup
+output: |
+  stable-x86_64-unknown-linux-gnu
+  nightly-x86_64-unknown-linux-gnu (active, default)
+  1.95.0-x86_64-unknown-linux-gnu
+  1.100-x86_64-unknown-linux-gnu
+fact:
+  stable-x86_64-unknown-linux-gnu:
+    channel: stable
+    date: null
+    host: x86_64-unknown-linux-gnu
+    default: false
+  nightly-x86_64-unknown-linux-gnu:
+    channel: nightly
+    date: null
+    host: x86_64-unknown-linux-gnu
+    default: true
+  1.95.0-x86_64-unknown-linux-gnu:
+    channel: 1.95.0
+    date: null
+    host: x86_64-unknown-linux-gnu
+    default: false
+  1.100-x86_64-unknown-linux-gnu:
+    channel: "1.100"
+    date: null
+    host: x86_64-unknown-linux-gnu
+    default: false

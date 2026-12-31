@@ -1,0 +1,11 @@
+args:
+  - [nightly, nightly-2026-02-01]
+facts:
+  rustup.RustupToolchains:
+    nightly-2026-01-01-x86_64-unknown-linux-gnu:
+      channel: nightly
+      date: "2026-01-01"
+      host: x86_64-unknown-linux-gnu
+      default: false
+commands:
+  - rustup toolchain install --no-self-update nightly nightly-2026-02-01

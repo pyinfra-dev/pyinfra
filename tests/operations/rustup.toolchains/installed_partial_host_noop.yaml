@@ -1,0 +1,11 @@
+args:
+  - [stable-msvc, stable-x86_64, stable-pc-windows]
+facts:
+  rustup.RustupToolchains:
+    stable-x86_64-pc-windows-msvc:
+      channel: stable
+      date: null
+      host: x86_64-pc-windows-msvc
+      default: true
+commands: []
+noop_description: toolchain stable-pc-windows is installed

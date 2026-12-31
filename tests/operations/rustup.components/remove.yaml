@@ -1,0 +1,21 @@
+args:
+  - [clippy, rust-src, rustfmt]
+kwargs:
+  toolchain: nightly
+  present: false
+facts:
+  rustup.RustupToolchains:
+    nightly-x86_64-unknown-linux-gnu:
+      channel: nightly
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: true
+  rustup.RustupComponents:
+    toolchain=nightly-x86_64-unknown-linux-gnu:
+      - cargo-x86_64-unknown-linux-gnu
+      - clippy-x86_64-unknown-linux-gnu
+      - rust-src
+      - rust-std-x86_64-unknown-linux-gnu
+      - rustc-x86_64-unknown-linux-gnu
+commands:
+  - rustup component remove --toolchain nightly-x86_64-unknown-linux-gnu clippy rust-src

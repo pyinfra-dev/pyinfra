@@ -1,0 +1,21 @@
+args:
+  - [wasm32-unknown-unknown, x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu]
+kwargs:
+  toolchain: stable
+facts:
+  rustup.RustupToolchains:
+    stable-x86_64-unknown-linux-gnu:
+      channel: stable
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: false
+    nightly-x86_64-unknown-linux-gnu:
+      channel: nightly
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: true
+  rustup.RustupTargets:
+    toolchain=stable-x86_64-unknown-linux-gnu:
+      - x86_64-unknown-linux-gnu
+commands:
+  - rustup target add --toolchain stable-x86_64-unknown-linux-gnu wasm32-unknown-unknown aarch64-unknown-linux-gnu

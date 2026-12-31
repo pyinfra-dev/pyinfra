@@ -1,0 +1,4 @@
+kwargs:
+  self_update: true
+commands:
+  - rustup update

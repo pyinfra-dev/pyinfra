@@ -1,0 +1,16 @@
+args:
+  - nightly
+facts:
+  rustup.RustupToolchains:
+    stable-x86_64-unknown-linux-gnu:
+      channel: stable
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: true
+    nightly-x86_64-unknown-linux-gnu:
+      channel: nightly
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: false
+commands:
+  - rustup default nightly

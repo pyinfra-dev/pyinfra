@@ -1,0 +1,8 @@
+args:
+  - x; reboot
+kwargs:
+  toolchain: y; reboot
+facts:
+  rustup.RustupToolchains: {}
+commands:
+  - "rustup component add --toolchain 'y; reboot' 'x; reboot'"
