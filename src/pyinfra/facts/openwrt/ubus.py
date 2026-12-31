@@ -22,12 +22,12 @@ class UbusFact(FactBase[JSON]):
     + path: path to the ubus object to call, e.g. "network.interface.lan"
     + procedure: name of the procedure to call on the object, e.g. "status"
     + json_argument: arguments to the called procedure as a JSON string, e.g. ``{"name": "eth0"}`` (optional)
-    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000)
     """
 
     default = dict
 
-    _charlimit = DEFAULT_RESPONSE_CHARLIMIT
+    _charlimit: int = DEFAULT_RESPONSE_CHARLIMIT
 
     @override
     def requires_command(self, *args, **kwargs) -> Literal["ubus"]:
@@ -39,15 +39,15 @@ class UbusFact(FactBase[JSON]):
         path: str,
         procedure: str,
         json_argument: str | None = None,
-        set_response_charlimit: int | None = DEFAULT_RESPONSE_CHARLIMIT,
+        set_response_charlimit: int = DEFAULT_RESPONSE_CHARLIMIT,
     ) -> StringCommand:
-        if set_response_charlimit is not None:
-            if not isinstance(set_response_charlimit, int):
-                raise ValueError("set_response_charlimit must be an integer")
-            if set_response_charlimit < 2:
-                raise ValueError("set_response_charlimit is too small, must be at least 2")
-            if set_response_charlimit:
-                self._charlimit = set_response_charlimit
+        if not isinstance(set_response_charlimit, int):
+            raise ValueError("set_response_charlimit must be an integer")
+        if set_response_charlimit < 2:
+            raise ValueError("set_response_charlimit is too small, must be at least 2")
+
+        self._charlimit = set_response_charlimit
+
         bits: list[str | QuoteString] = ["ubus call"]
         bits.append(QuoteString(path))
         if procedure:
@@ -96,7 +96,7 @@ class BoardResponse(TypedDict):
 class Board(UbusFact):
     r"""Returns the output of ``ubus call system board`` as a python dictionary.
 
-    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000)
 
     Example output:
 
@@ -121,12 +121,18 @@ class Board(UbusFact):
     """
 
     @override
-    def command(self, *args, set_response_charlimit: int | None = None, **kwargs) -> StringCommand:
+    def command(
+        self,
+        path="system",
+        procedure="board",
+        json_argument=None,
+        set_response_charlimit: int = DEFAULT_RESPONSE_CHARLIMIT,
+    ) -> StringCommand:
         return super().command(
-            path="system",
-            procedure="board",
-            json_argument=None,
-            set_response_charlimit=set_response_charlimit,
+            path,
+            procedure,
+            json_argument,
+            set_response_charlimit,
         )
 
 
@@ -136,7 +142,7 @@ class Model(ShortFactBase[str]):
     The model is taken from the "model" key of the JSON returned by ``ubus call system board``.
     If there is a problem with processing the data, an empty string will be returned.
 
-    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000)
     """
 
     fact = Board
@@ -156,7 +162,7 @@ class OpenWrtVersion(ShortFactBase[str]):
 
     If there is a problem with processing the data, an empty string will be returned.
 
-    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000)
     """
 
     fact = Board
