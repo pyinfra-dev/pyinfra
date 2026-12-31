@@ -2,10 +2,10 @@ args:
   - someuser
 kwargs:
   public_keys:
-    - path:keys/missing.pub
+    - path:missing.pub
 facts:
   server.Home:
     user=someuser: /home/someuser
 exception:
   name: OperationValueError
-  message: "No such public key file: keys/missing.pub"
+  message: "No such public key file: missing.pub"
