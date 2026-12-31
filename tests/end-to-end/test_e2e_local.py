@@ -2,6 +2,7 @@
 Local integration tests - mostly checking for idempotency on file operations.
 """
 
+import asyncio
 import gzip
 import os
 import shlex
@@ -771,7 +772,7 @@ def test_int_local_get_file_invalid_utf8_keeps_stringio_intact(tmp_path):
 
     inventory = Inventory(([("@local", {})], {}), override_data={})
     state = State(inventory, Config())
-    connect_all(state)
+    asyncio.run(connect_all(state))
     host = inventory.get_host("@local")
 
     destination = StringIO("stale")

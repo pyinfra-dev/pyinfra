@@ -1,5 +1,5 @@
 from io import BytesIO, StringIO
-from unittest import TestCase
+from unittest import IsolatedAsyncioTestCase, TestCase, mock
 from unittest.mock import MagicMock, patch
 
 from pyinfra.api import Config, State, HiddenValue
@@ -19,6 +19,7 @@ from pyinfra.connectors.util import (
     reset_stdout_for_retry,
 )
 
+from ..fake_ssh import FakeReader
 from ..util import make_inventory
 
 
@@ -872,8 +873,8 @@ class TestUseSudoPassword(TestCase):
         fake_getpass.assert_not_called()
 
 
-class TestCopyStreamToSink(TestCase):
-    def test_handles_partial_writes(self):
+class TestCopyStreamToSink(IsolatedAsyncioTestCase):
+    async def test_handles_partial_writes(self):
         payload = b"x" * 200_000
 
         class ShortWriteSink:
@@ -886,35 +887,37 @@ class TestCopyStreamToSink(TestCase):
                 return len(chunk)
 
         sink = ShortWriteSink()
-        copy_stream_to_sink(BytesIO(payload), sink)
+        reader = mock.AsyncMock()
+        reader.read.side_effect = [payload, b""]
+        await copy_stream_to_sink(reader, sink)
         assert bytes(sink.buffer) == payload
 
-    def test_fails_on_no_progress(self):
+    async def test_fails_on_no_progress(self):
         class StalledSink:
             def write(self, data):
                 return 0
 
         with self.assertRaises(PyinfraError):
-            copy_stream_to_sink(BytesIO(b"payload"), StalledSink())
+            await copy_stream_to_sink(FakeReader([b"payload"]), StalledSink())
 
-    def test_fails_on_non_blocking_no_write(self):
+    async def test_fails_on_non_blocking_no_write(self):
         class WouldBlockSink:
             def write(self, data):
                 return None
 
         with self.assertRaises(PyinfraError):
-            copy_stream_to_sink(BytesIO(b"payload"), WouldBlockSink())
+            await copy_stream_to_sink(FakeReader([b"payload"]), WouldBlockSink())
 
 
-class TestReadOutputBuffers(TestCase):
-    def test_defaults(self):
+class TestReadOutputBuffers(IsolatedAsyncioTestCase):
+    async def test_defaults(self):
         # Third-party connectors call this with just the buffers (issue #1303),
         # so timeout, print_output and print_prefix must be optional.
-        output = read_output_buffers([b"hello\n"], [])
+        output = await read_output_buffers(FakeReader([b"hello\n"]), FakeReader())
         assert output.stdout_lines == ["hello"]
         assert output.stderr_lines == []
 
-    def test_stderr(self):
-        output = read_output_buffers([], [b"oops\n"])
+    async def test_stderr(self):
+        output = await read_output_buffers(FakeReader(), FakeReader([b"oops\n"]))
         assert output.stdout_lines == []
         assert output.stderr_lines == ["oops"]

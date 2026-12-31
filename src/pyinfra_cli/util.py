@@ -13,9 +13,8 @@ from pathlib import Path
 from types import CodeType, FunctionType, ModuleType
 from collections.abc import Callable
 
-import gevent
-
 from pyinfra import logger
+from pyinfra.api.concurrency import run_for_hosts
 from pyinfra.api.command import PyinfraCommand
 from pyinfra.api.exceptions import PyinfraError
 from pyinfra.api.host import HostData
@@ -248,7 +247,7 @@ def try_import_module_attribute(path, prefix=None, raise_for_none=True):
     raise CliError(f"No such attribute in module {possible_modules[0]}: {attr_name}")
 
 
-def _parallel_load_hosts(state: State, callback: Callable, name: str):
+async def _parallel_load_hosts(state: State, callback: Callable, name: str):
     from .routing import get_tree
 
     tree = get_tree()
@@ -257,7 +256,7 @@ def _parallel_load_hosts(state: State, callback: Callable, name: str):
     if tree is not None:
         tree.prepare_start(name, hosts)
 
-    def load_file(local_host):
+    def load_file(local_host) -> Exception | None:
         try:
             with ctx_config.use(state.config.copy()):
                 with ctx_host.use(local_host):
@@ -266,37 +265,36 @@ def _parallel_load_hosts(state: State, callback: Callable, name: str):
                         f"{local_host.print_prefix}{format_text('Ready:', 'green')} {format_text(name, bold=True)}",
                     )
         except Exception as e:
+            if tree is not None:
+                tree.prepare_host_error(local_host, e)
             return e
 
-    greenlet_to_host = {state.pool.spawn(load_file, host): host for host in hosts}
+        if tree is not None:
+            tree.prepare_host_done(local_host)
+        return None
 
     # Wait for *all* hosts to finish evaluating before raising any error, so
     # host status/output isn't interleaved with error handling or prompts.
-    errors: list[Exception] = []
-
-    with progress_spinner(greenlet_to_host.values()) as progress:
-        for greenlet in gevent.iwait(greenlet_to_host.keys()):
-            host = greenlet_to_host[greenlet]
-            result = greenlet.get()
-            if isinstance(result, Exception):
-                errors.append(result)
-                if tree is not None:
-                    tree.prepare_host_error(host, result)
-            elif tree is not None:
-                tree.prepare_host_done(host)
-            progress(host)
+    with progress_spinner(hosts) as progress:
+        results = await run_for_hosts(
+            hosts,
+            load_file,
+            parallel=state.config.PARALLEL,
+            progress=progress,
+        )
 
     if tree is not None:
         tree.prepare_end()
 
+    errors = [error for error in results.values() if error is not None]
     if errors:
         raise errors[0]
 
 
-def load_deploy_file(state: State, filename):
+async def load_deploy_file(state: State, filename):
     state.current_deploy_filename = filename
-    _parallel_load_hosts(state, lambda: exec_file(filename), filename)
+    await _parallel_load_hosts(state, lambda: exec_file(filename), filename)
 
 
-def load_func(state: State, op_func, *args, **kwargs):
-    _parallel_load_hosts(state, lambda: op_func(*args, **kwargs), op_func.__name__)
+async def load_func(state: State, op_func, *args, **kwargs):
+    await _parallel_load_hosts(state, lambda: op_func(*args, **kwargs), op_func.__name__)

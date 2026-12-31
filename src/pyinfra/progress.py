@@ -17,9 +17,10 @@ if TYPE_CHECKING:
 # bar within one live display. Per-host log lines printed via the shared
 # console appear *above* the live bars automatically.
 #
-# The module-level refcount is mutated from multiple greenlets without a lock;
-# this is safe because greenlets are cooperative and ``auto_refresh=False``
-# means there is no background refresh thread racing the mutations.
+# The module-level refcount is mutated from multiple host greenlets without a
+# lock; this is safe because they all run on the event loop thread and
+# ``auto_refresh=False`` means there is no background refresh thread racing
+# the mutations.
 _progress: Progress | None = None
 _active_spinners = 0
 
@@ -60,8 +61,8 @@ def progress_spinner(
     Yields a ``progress(complete_item)`` callback; callers may ignore it (using
     the bar purely as a "busy" indicator). Multiple/nested calls share a single
     live display, each contributing its own bar. The display is refreshed
-    manually (``auto_refresh=False``) from the callback to stay well-behaved
-    under gevent (no background refresh greenlet).
+    manually (``auto_refresh=False``) from the callback, so no background
+    refresh thread runs alongside the event loop.
     """
     if not _spinner_enabled():
         yield _noop_progress

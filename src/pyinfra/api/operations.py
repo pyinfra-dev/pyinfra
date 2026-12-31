@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import time
+import asyncio
 import traceback
 from itertools import product
 from typing import TYPE_CHECKING, cast
 
-import gevent
-from paramiko import SSHException
+from asyncssh import Error as SSHError
 
 from pyinfra import logger
 from pyinfra.api.output import format_text
@@ -24,6 +23,7 @@ from pyinfra.connectors.util import (
 from pyinfra.context import ctx_host, ctx_state
 from pyinfra.progress import progress_spinner
 
+from .concurrency import async_def, awaitlet, run_for_hosts, run_with_timeout
 from .arguments import CONNECTOR_ARGUMENT_KEYS, ConnectorArguments
 from .command import FunctionCommand, PyinfraCommand, StringCommand
 from .exceptions import NestedOperationError, PyinfraError
@@ -140,11 +140,13 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
 
             if isinstance(command, FunctionCommand):
                 try:
-                    with gevent.Timeout(timeout, exception=TimeoutError):
-                        status = command.execute(state, host, connector_arguments)
-                        if command.allow_no_change and status is False:
-                            commands.pop()
-                            continue
+                    status = run_with_timeout(
+                        lambda: command.execute(state, host, connector_arguments),
+                        timeout,
+                    )
+                    if command.allow_no_change and status is False:
+                        commands.pop()
+                        continue
 
                 except TimeoutError as e:
                     log_host_command_error(host, e, timeout=timeout)
@@ -168,7 +170,7 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
                         host,
                         connector_arguments,
                     )
-                except (TimeoutError, OSError, SSHException) as e:
+                except (TimeoutError, OSError, SSHError) as e:
                     log_host_command_error(host, e, timeout=timeout)
                 all_output_lines.extend(output_lines)
                 # If we failed and have not already printed the stderr, print it
@@ -178,7 +180,7 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
             else:
                 try:
                     status = command.execute(state, host, connector_arguments)
-                except (TimeoutError, OSError, SSHException) as e:
+                except (TimeoutError, OSError, SSHError) as e:
                     log_host_command_error(host, e, timeout=timeout)
 
             # Break the loop to trigger a failure
@@ -228,7 +230,7 @@ def _run_host_op(state: State, host: Host, op_hash: str) -> bool:
                 fg="yellow",
                 log_func=logger.info,
             )
-            time.sleep(retry_delay)
+            awaitlet(asyncio.sleep(retry_delay))
             continue
 
         break
@@ -348,7 +350,14 @@ def _run_host_ops(state: State, host: Host, progress=None, op_order=None):
             )
 
 
-def _run_serial_ops(state: State):
+def _run_host_ops_or_fail(state: State, host: Host, progress=None, op_order=None):
+    try:
+        _run_host_ops(state, host, progress=progress, op_order=op_order)
+    except PyinfraError:
+        state.fail_hosts({host})
+
+
+async def _run_serial_ops(state: State):
     """
     Run all ops for all servers, one server at a time.
     """
@@ -358,18 +367,10 @@ def _run_serial_ops(state: State):
         own_ops = [op_hash for op_hash in op_order if op_hash in state.ops[host]]
         host_operations = product([host], own_ops)
         with progress_spinner(host_operations, prefix_message=f"Running ({host.name})") as progress:
-            try:
-                _run_host_ops(
-                    state,
-                    host,
-                    progress=progress,
-                    op_order=own_ops,
-                )
-            except PyinfraError:
-                state.fail_hosts({host})
+            await async_def(_run_host_ops_or_fail, state, host, progress, own_ops)
 
 
-def _run_no_wait_ops(state: State):
+async def _run_no_wait_ops(state: State):
     """
     Run all ops for all servers at once.
     """
@@ -383,39 +384,14 @@ def _run_no_wait_ops(state: State):
         (host, op_hash) for host, own_ops in host_ops.items() for op_hash in own_ops
     ]
     with progress_spinner(hosts_operations, prefix_message="Running operations") as progress:
-        # Spawn greenlet for each host to run *all* ops
-        if state.pool is None:
-            raise PyinfraError("No pool found on state.")
-        greenlet_to_host = {
-            state.pool.spawn(
-                _run_host_ops,
-                state,
-                host,
-                progress=progress,
-                op_order=own_ops,
-            ): host
-            for host, own_ops in host_ops.items()
-        }
-        gevent.joinall(list(greenlet_to_host))
-
-        # `_run_host_ops` raises as soon as one of a host's operations fails, and nothing else
-        # reports it here: a greenlet that ended with a pyinfra error is a host that failed.
-        # Any other exception is a bug, and is raised rather than reported as a host failure -
-        # the same distinction `_run_serial_ops` makes.
-        failed_hosts = set()
-
-        for greenlet, host in greenlet_to_host.items():
-            exception = greenlet.exception
-            if exception is None:
-                continue
-            if not isinstance(exception, PyinfraError):
-                raise exception
-            failed_hosts.add(host)
-
-        state.fail_hosts(failed_hosts)
+        await run_for_hosts(
+            host_ops,
+            lambda host: _run_host_ops_or_fail(state, host, progress, host_ops[host]),
+            parallel=state.config.PARALLEL,
+        )
 
 
-def _run_single_op(state: State, op_hash: str):
+async def _run_single_op(state: State, op_hash: str):
     """
     Run a single operation for all servers. Can be configured to run in serial.
     """
@@ -433,7 +409,7 @@ def _run_single_op(state: State, op_hash: str):
         ) as progress:
             # For each host, run the op
             for host in state.inventory.get_active_hosts():
-                result = _run_host_op_with_context(state, host, op_hash)
+                result = await async_def(_run_host_op_with_context, state, host, op_hash)
                 progress(host)
 
                 # Fail each host straight away so the fail percent can stop the
@@ -453,23 +429,14 @@ def _run_single_op(state: State, op_hash: str):
 
         for batch in batches:
             with progress_spinner(batch, prefix_message=op_name) as progress:
-                # Spawn greenlet for each host
-                if state.pool is None:
-                    raise PyinfraError("No pool found on state.")
-                greenlet_to_host = {
-                    state.pool.spawn(_run_host_op_with_context, state, host, op_hash): host
-                    for host in batch
-                }
+                results = await run_for_hosts(
+                    batch,
+                    lambda host: _run_host_op_with_context(state, host, op_hash),
+                    parallel=state.config.PARALLEL,
+                    progress=progress,
+                )
 
-                # Trigger CLI progress as hosts complete if provided
-                for greenlet in gevent.iwait(greenlet_to_host.keys()):
-                    host = greenlet_to_host[greenlet]
-                    progress(host)
-
-                # Get all the results
-                failed_hosts = {
-                    host for greenlet, host in greenlet_to_host.items() if not greenlet.get()
-                }
+            failed_hosts = {host for host, result in results.items() if not result}
 
             # Fail each batch's hosts before starting the next batch, so the fail
             # percent can stop the operation part way through.
@@ -478,7 +445,7 @@ def _run_single_op(state: State, op_hash: str):
     state.trigger_callbacks("operation_end", op_hash)
 
 
-def run_ops(state: State, serial: bool = False, no_wait: bool = False):
+async def run_ops(state: State, serial: bool = False, no_wait: bool = False):
     """
     Runs all operations across all servers in a configurable manner.
 
@@ -494,11 +461,11 @@ def run_ops(state: State, serial: bool = False, no_wait: bool = False):
     with ctx_state.use(state):
         # Run all ops, but server by server
         if serial:
-            _run_serial_ops(state)
+            await _run_serial_ops(state)
         # Run all the ops on each server in parallel (not waiting at each operation)
         elif no_wait:
-            _run_no_wait_ops(state)
+            await _run_no_wait_ops(state)
         # Default: run all ops in order, waiting at each for all servers to complete
         else:
             for op_hash in state.get_op_order():
-                _run_single_op(state, op_hash)
+                await _run_single_op(state, op_hash)

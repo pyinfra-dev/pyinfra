@@ -10,9 +10,10 @@ Driven by ``pyinfra.api.state`` callbacks plus explicit phase context managers
 for the synchronous setup steps.  Only active on a TTY outside ``--json`` mode;
 otherwise the CLI falls back to plain log lines.
 
-Concurrency note: nodes are mutated from many gevent greenlets without locks.
-This is safe because greenlets are cooperative — mutations never yield midway —
-and rendering happens from the Live refresh ticker between mutations.
+Concurrency note: nodes are mutated from many host greenlets without locks.
+The greenlets all run on the event loop thread, so mutations never interleave.
+Rich's Live refresh thread renders concurrently, but rendering only reads
+node fields and iterates lists, which tolerate concurrent appends.
 """
 
 from __future__ import annotations

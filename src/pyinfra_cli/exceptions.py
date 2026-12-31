@@ -20,8 +20,8 @@ from pyinfra.api.util import PYINFRA_INSTALL_DIR
 from .console import console, format_text
 
 # Modules whose frames are collapsed in rendered tracebacks so the user's deploy
-# code stands out rather than pyinfra/gevent/cyclopts internals.
-_TRACEBACK_SUPPRESS: list[str | ModuleType] = ["gevent", "cyclopts", pyinfra]
+# code stands out rather than pyinfra/cyclopts internals.
+_TRACEBACK_SUPPRESS: list[str | ModuleType] = ["cyclopts", pyinfra]
 
 
 def _rich_traceback(exc: BaseException) -> Traceback:

@@ -1,19 +1,25 @@
+import asyncio
 import sys
 import tempfile
+import time
 from array import array
 from io import BytesIO, StringIO
-from subprocess import PIPE
+from asyncio.subprocess import PIPE
 from unittest import TestCase
-from unittest.mock import MagicMock, call, mock_open, patch
-
-import gevent
-from gevent.subprocess import Popen
+from unittest.mock import mock_open, patch
 
 from pyinfra.api import Config, HiddenValue, State, StringCommand
 from pyinfra.api.connect import connect_all
 from pyinfra.api.exceptions import PyinfraError
-from pyinfra.connectors.util import CommandOutput, OutputLine, make_unix_command, run_local_process
+from pyinfra.connectors.util import (
+    LOCAL_PROCESS_LINE_LIMIT,
+    CommandOutput,
+    OutputLine,
+    make_unix_command,
+    run_local_process,
+)
 
+from ..fake_subprocess import FakeSubprocess
 from ..util import make_inventory
 
 
@@ -33,7 +39,11 @@ class FailingSink:
 @patch("pyinfra.api.util.open", mock_open(read_data="test!"), create=True)
 class TestLocalConnector(TestCase):
     def setUp(self):
-        self.fake_popen_patch = patch("pyinfra.connectors.util.Popen")
+        self.fake_subprocess = FakeSubprocess()
+        self.fake_popen_patch = patch(
+            "pyinfra.connectors.util.asyncio.create_subprocess_shell",
+            self.fake_subprocess.mock,
+        )
         self.fake_popen_mock = self.fake_popen_patch.start()
 
     def tearDown(self):
@@ -42,7 +52,7 @@ class TestLocalConnector(TestCase):
     def test_connect_all(self):
         inventory = make_inventory(hosts=("@local",))
         state = State(inventory, Config())
-        connect_all(state)
+        asyncio.run(connect_all(state))
         assert len(state.active_hosts) == 1
 
     def test_connect_host(self):
@@ -58,14 +68,14 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = "echo Šablony"
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         out = host.run_shell_command(command, _stdin="hello", print_output=True)
         assert len(out) == 2
 
         status, output = out
         assert status is True
-        self.fake_popen_mock().stdin.write.assert_called_with(b"hello\n")
+        assert self.fake_subprocess.process.stdin.written == [b"hello\n"]
 
         combined_out = host.run_shell_command(
             command,
@@ -77,10 +87,10 @@ class TestLocalConnector(TestCase):
         shell_command = make_unix_command(command).get_raw_value()
         self.fake_popen_mock.assert_called_with(
             shell_command,
-            shell=True,
+            stdin=PIPE,
             stdout=PIPE,
             stderr=PIPE,
-            stdin=PIPE,
+            limit=LOCAL_PROCESS_LINE_LIMIT,
         )
 
     @patch("pyinfra.api.output._echo")
@@ -90,7 +100,7 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = StringCommand("echo", HiddenValue("top-secret-stuff"))
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         out = host.run_shell_command(command, print_output=True, print_input=True)
         assert len(out) == 2
@@ -100,10 +110,10 @@ class TestLocalConnector(TestCase):
 
         self.fake_popen_mock.assert_called_with(
             "sh -c 'echo top-secret-stuff'",
-            shell=True,
+            stdin=PIPE,
             stdout=PIPE,
             stderr=PIPE,
-            stdin=PIPE,
+            limit=LOCAL_PROCESS_LINE_LIMIT,
         )
 
         fake_echo.assert_called_with(
@@ -117,7 +127,7 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = "echo hi"
-        self.fake_popen_mock().returncode = 1
+        self.fake_subprocess.returncode = 1
 
         out = host.run_shell_command(command, _success_exit_codes=[1])
         assert len(out) == 2
@@ -129,7 +139,7 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = "echo hi"
-        self.fake_popen_mock().returncode = 1
+        self.fake_subprocess.returncode = 1
 
         out = host.run_shell_command(command)
         assert len(out) == 2
@@ -141,17 +151,16 @@ class TestLocalConnector(TestCase):
 
         host = inventory.get_host("@local")
 
-        fake_process = MagicMock(returncode=0)
-        self.fake_popen_mock.return_value = fake_process
+        self.fake_subprocess.returncode = 0
 
         host.put_file("not-a-file", "not-another-file", print_output=True)
 
         self.fake_popen_mock.assert_called_with(
             "sh -c 'cp __tempfile__ not-another-file'",
-            shell=True,
+            stdin=PIPE,
             stdout=PIPE,
             stderr=PIPE,
-            stdin=PIPE,
+            limit=LOCAL_PROCESS_LINE_LIMIT,
         )
 
     def test_put_file_with_spaces(self):
@@ -160,17 +169,16 @@ class TestLocalConnector(TestCase):
 
         host = inventory.get_host("@local")
 
-        fake_process = MagicMock(returncode=0)
-        self.fake_popen_mock.return_value = fake_process
+        self.fake_subprocess.returncode = 0
 
         host.put_file("not-a-file", "not another file with spaces", print_output=True)
 
         self.fake_popen_mock.assert_called_with(
             "sh -c 'cp __tempfile__ '\"'\"'not another file with spaces'\"'\"''",
-            shell=True,
+            stdin=PIPE,
             stdout=PIPE,
             stderr=PIPE,
-            stdin=PIPE,
+            limit=LOCAL_PROCESS_LINE_LIMIT,
         )
 
     def test_put_file_error(self):
@@ -179,8 +187,7 @@ class TestLocalConnector(TestCase):
 
         host = inventory.get_host("@local")
 
-        fake_process = MagicMock(returncode=1)
-        self.fake_popen_mock.return_value = fake_process
+        self.fake_subprocess.returncode = 1
 
         with self.assertRaises(IOError):
             host.put_file("not-a-file", "not-another-file", print_output=True)
@@ -191,17 +198,16 @@ class TestLocalConnector(TestCase):
 
         host = inventory.get_host("@local")
 
-        fake_process = MagicMock(returncode=0)
-        self.fake_popen_mock.return_value = fake_process
+        self.fake_subprocess.returncode = 0
 
         host.get_file("not-a-file", "not-another-file", print_output=True)
 
         self.fake_popen_mock.assert_called_with(
             "sh -c 'cp not-a-file __tempfile__'",
-            shell=True,
+            stdin=PIPE,
             stdout=PIPE,
             stderr=PIPE,
-            stdin=PIPE,
+            limit=LOCAL_PROCESS_LINE_LIMIT,
         )
 
     def test_get_file_error(self):
@@ -210,8 +216,7 @@ class TestLocalConnector(TestCase):
 
         host = inventory.get_host("@local")
 
-        fake_process = MagicMock(returncode=1)
-        self.fake_popen_mock.return_value = fake_process
+        self.fake_subprocess.returncode = 1
 
         with self.assertRaises(IOError):
             host.get_file("not-a-file", "not-another-file", print_output=True)
@@ -222,15 +227,10 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = "echo Šablony"
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         host.run_shell_command(command, _stdin=["hello", "abc"], print_output=True)
-        self.fake_popen_mock().stdin.write.assert_has_calls(
-            [
-                call(b"hello\n"),
-                call(b"abc\n"),
-            ],
-        )
+        assert self.fake_subprocess.process.stdin.written == [b"hello\n", b"abc\n"]
 
     def test_write_stdin_io_object(self):
         inventory = make_inventory(hosts=("@local",))
@@ -238,15 +238,10 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = "echo Šablony"
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         host.run_shell_command(command, _stdin=StringIO("hello\nabc"), print_output=True)
-        self.fake_popen_mock().stdin.write.assert_has_calls(
-            [
-                call(b"hello\n"),
-                call(b"abc\n"),
-            ],
-        )
+        assert self.fake_subprocess.process.stdin.written == [b"hello\n", b"abc\n"]
 
     def test_write_stdin_bytes(self):
         inventory = make_inventory(hosts=("@local",))
@@ -254,10 +249,10 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = "cat > /dest"
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         host.run_shell_command(command, _stdin=b"\x00binary\xffno newline", print_output=True)
-        self.fake_popen_mock().stdin.write.assert_called_with(b"\x00binary\xffno newline")
+        assert self.fake_subprocess.process.stdin.written == [b"\x00binary\xffno newline"]
 
     def test_write_stdin_binary_io_object(self):
         inventory = make_inventory(hosts=("@local",))
@@ -265,20 +260,20 @@ class TestLocalConnector(TestCase):
         host = inventory.get_host("@local")
 
         command = "cat > /dest"
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         payload = b"\x00binary\xffwith\nnewlines\n\x1b"
         host.run_shell_command(command, _stdin=BytesIO(payload), print_output=True)
-        self.fake_popen_mock().stdin.write.assert_called_with(payload)
+        assert self.fake_subprocess.process.stdin.written == [payload]
 
     def test_stdout_sink_streams_raw_bytes(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
         payload = b"\x00binary\xffwith\nnewlines\n\x1b"
-        self.fake_popen_mock().stdout.read.side_effect = [payload, b""]
+        self.fake_subprocess.stdout = [payload]
 
         sink = BytesIO()
         status, output = host.run_shell_command("cat /src", _stdout=sink, print_output=True)
@@ -293,8 +288,8 @@ class TestLocalConnector(TestCase):
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
-        self.fake_popen_mock().stdout.read.side_effect = [b"payload", b""]
+        self.fake_subprocess.returncode = 0
+        self.fake_subprocess.stdout = [b"payload"]
 
         # A sink that cannot be written to must fail the command, not report success with a
         # truncated sink.
@@ -306,8 +301,8 @@ class TestLocalConnector(TestCase):
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
-        self.fake_popen_mock().stdout.read.side_effect = [b"payload", b""]
+        self.fake_subprocess.returncode = 0
+        self.fake_subprocess.stdout = [b"payload"]
 
         with self.assertRaises(OSError):
             host.run_shell_command(
@@ -322,27 +317,39 @@ class TestLocalConnector(TestCase):
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
-        self.fake_popen_mock().stdout.read.side_effect = [b"payload", b""]
+        self.fake_subprocess.returncode = 0
+        self.fake_subprocess.stdout = [b"payload"]
 
-        def _blocking_iter():
-            gevent.sleep(30)
-            return iter([])
+        class BlockedReader:
+            def __aiter__(self):
+                return self
+
+            async def read(self, n=-1):
+                return b""
+
+            async def __anext__(self):
+                await asyncio.sleep(30)
+
+        async def create(command, **kwargs):
+            process = await self.fake_subprocess.create(command, **kwargs)
+            process.stderr = BlockedReader()
+            return process
 
         # A failed sink stops draining stdout, so the stderr reader stays blocked on a
-        # command that keeps writing: without killing it the call would hang here.
-        self.fake_popen_mock().stderr.__iter__.side_effect = _blocking_iter
+        # command that keeps writing: without cancelling it the call would hang here.
+        self.fake_popen_mock.side_effect = create
 
-        with gevent.Timeout(10):
-            with self.assertRaises(OSError):
-                host.run_shell_command("cat /src", _stdout=FailingSink(), print_output=True)
+        start = time.monotonic()
+        with self.assertRaises(OSError):
+            host.run_shell_command("cat /src", _stdout=FailingSink(), print_output=True)
+        assert time.monotonic() - start < 10
 
     def test_write_stdin_binary_tempfile(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
         payload = b"\x00binary\xffwith\nnewlines\n\x1b"
 
         # Tempfile wrappers are not RawIOBase/BufferedIOBase, but they are binary streams.
@@ -351,14 +358,14 @@ class TestLocalConnector(TestCase):
             spooled.seek(0)
             host.run_shell_command("cat > /dest", _stdin=spooled, print_output=True)
 
-        self.fake_popen_mock().stdin.write.assert_called_with(payload)
+        assert self.fake_subprocess.process.stdin.written == [payload]
 
     def test_write_stdin_named_tempfile(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
         payload = b"\x00binary\xffpayload"
 
         with tempfile.NamedTemporaryFile() as named:
@@ -366,14 +373,14 @@ class TestLocalConnector(TestCase):
             named.seek(0)
             host.run_shell_command("cat > /dest", _stdin=named, print_output=True)
 
-        self.fake_popen_mock().stdin.write.assert_called_with(payload)
+        assert self.fake_subprocess.process.stdin.written == [payload]
 
     def test_write_stdin_text_tempfile_keeps_line_handling(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         # Text mode tempfiles have an `encoding` and must keep the line based handling.
         with tempfile.SpooledTemporaryFile(mode="w+") as spooled:
@@ -381,45 +388,43 @@ class TestLocalConnector(TestCase):
             spooled.seek(0)
             host.run_shell_command("cat > /dest", _stdin=spooled, print_output=True)
 
-        self.fake_popen_mock().stdin.write.assert_called_with(b"hello\n")
+        assert self.fake_subprocess.process.stdin.written == [b"hello\n"]
 
     def test_write_stdin_bytearray_and_memoryview(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
         payload = b"\x00binary\xffpayload"
 
         host.run_shell_command("cat > /dest", _stdin=bytearray(payload), print_output=True)
-        self.fake_popen_mock().stdin.write.assert_called_with(payload)
+        assert self.fake_subprocess.process.stdin.written == [payload]
 
-        self.fake_popen_mock().stdin.write.reset_mock()
         host.run_shell_command("cat > /dest", _stdin=memoryview(payload), print_output=True)
-        self.fake_popen_mock().stdin.write.assert_called_with(payload)
+        assert self.fake_subprocess.process.stdin.written == [payload]
 
     def test_write_stdin_empty_payloads(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         # Empty bytes are a real payload, e.g. truncating a remote file.
         host.run_shell_command("cat > /dest", _stdin=b"", print_output=True)
-        self.fake_popen_mock().stdin.write.assert_called_with(b"")
+        assert self.fake_subprocess.process.stdin.written == [b""]
 
         # The empty *text* payload keeps its historical no-op behaviour.
-        self.fake_popen_mock().stdin.write.reset_mock()
         host.run_shell_command("cat > /dest", _stdin="", print_output=True)
-        self.fake_popen_mock().stdin.write.assert_not_called()
+        assert self.fake_subprocess.process.stdin.written == []
 
     def test_write_stdin_generator_of_lines(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         # An iterable of lines is iterated: a generator used to be wrapped in a list and have
         # `endswith` called on the generator itself.
@@ -428,19 +433,14 @@ class TestLocalConnector(TestCase):
             _stdin=(line for line in ["hello", "abc"]),
             print_output=True,
         )
-        self.fake_popen_mock().stdin.write.assert_has_calls(
-            [
-                call(b"hello\n"),
-                call(b"abc\n"),
-            ],
-        )
+        assert self.fake_subprocess.process.stdin.written == [b"hello\n", b"abc\n"]
 
     def test_write_stdin_rejects_a_non_text_iterable(self):
         inventory = make_inventory(hosts=("@local",))
         State(inventory, Config())
         host = inventory.get_host("@local")
 
-        self.fake_popen_mock().returncode = 0
+        self.fake_subprocess.returncode = 0
 
         # A buffer of non-text items is neither text nor one of the binary forms this argument
         # accepts, and must say so rather than fail on `endswith`.
@@ -504,19 +504,22 @@ def run_python(source, **kwargs):
 class TestLocalProcessCleanup(TestCase):
     def test_stdout_sink_error_terminates_and_reaps_process(self):
         processes = []
+        create_subprocess_shell = asyncio.create_subprocess_shell
 
-        def start_process(*args, **kwargs):
-            process = Popen(*args, **kwargs)
+        async def start_process(*args, **kwargs):
+            process = await create_subprocess_shell(*args, **kwargs)
             processes.append(process)
             return process
 
-        with patch("pyinfra.connectors.util.Popen", side_effect=start_process):
+        with patch(
+            "pyinfra.connectors.util.asyncio.create_subprocess_shell",
+            side_effect=start_process,
+        ):
             with self.assertRaises(OSError):
                 run_python("while True:\n    print('y')\n", stdout_sink=FailingSink())
 
         assert len(processes) == 1
-        assert processes[0].poll() is not None
-        assert processes[0].wait(timeout=1) is not None
+        assert processes[0].returncode is not None
 
 
 class TestLocalProcessStreams(TestCase):
@@ -530,8 +533,7 @@ class TestLocalProcessStreams(TestCase):
             "import sys\nsys.stderr.write('e' * 1048576)\nprint(len(sys.stdin.buffer.read()))\n"
         )
 
-        with gevent.Timeout(20):
-            return_code, output = run_python(source, stdin=BytesIO(self.PAYLOAD))
+        return_code, output = run_python(source, timeout=20, stdin=BytesIO(self.PAYLOAD))
 
         assert return_code == 0
         assert output.stdout.strip() == str(len(self.PAYLOAD))
@@ -539,8 +541,9 @@ class TestLocalProcessStreams(TestCase):
     def test_large_stdin_streams_into_a_sink(self):
         sink = BytesIO()
 
-        with gevent.Timeout(20):
-            return_code, _ = run_local_process("cat", stdin=BytesIO(self.PAYLOAD), stdout_sink=sink)
+        return_code, _ = run_local_process(
+            "cat", timeout=20, stdin=BytesIO(self.PAYLOAD), stdout_sink=sink
+        )
 
         assert return_code == 0
         assert sink.getvalue() == self.PAYLOAD
@@ -557,20 +560,18 @@ class TestLocalProcessStreams(TestCase):
 
         sink = ShortWriteSink()
 
-        with gevent.Timeout(20):
-            return_code, _ = run_local_process(
-                "cat",
-                stdin=BytesIO(self.PAYLOAD),
-                stdout_sink=sink,
-            )
+        return_code, _ = run_local_process(
+            "cat",
+            stdin=BytesIO(self.PAYLOAD),
+            stdout_sink=sink,
+        )
 
         assert return_code == 0
         assert bytes(sink.buffer) == self.PAYLOAD
 
     def test_no_stdin_closes_the_pipe(self):
         # Without a payload the command must still see EOF, or `cat` never exits.
-        with gevent.Timeout(20):
-            return_code, output = run_local_process("cat")
+        return_code, output = run_local_process("cat", timeout=20)
 
         assert return_code == 0
         assert output.stdout == ""
@@ -580,8 +581,7 @@ class TestLocalProcessStreams(TestCase):
         # hits a closed pipe, which must not replace the command's own error.
         source = "import sys\nsys.stderr.write('boom\\n')\nsys.exit(3)\n"
 
-        with gevent.Timeout(20):
-            return_code, output = run_python(source, stdin=b"x" * (1024 * 1024))
+        return_code, output = run_python(source, timeout=20, stdin=b"x" * (1024 * 1024))
 
         assert return_code == 3
         assert output.stderr.strip() == "boom"
@@ -603,11 +603,11 @@ class TestLocalProcessStreams(TestCase):
 
         # The command keeps running after its stdin closes: a failed stdin writer must
         # wake the wait and raise at once instead of waiting for the child to exit.
-        with gevent.Timeout(2):
-            with self.assertRaises(OSError) as context:
-                run_python(
-                    "import time\ntime.sleep(10)\n",
-                    stdin=UnreadableInput(b"payload"),
-                )
+        with self.assertRaises(OSError) as context:
+            run_python(
+                "import time\ntime.sleep(10)\n",
+                timeout=2,
+                stdin=UnreadableInput(b"payload"),
+            )
 
         assert "read failed" in str(context.exception)
