@@ -1,0 +1,25 @@
+command: crontab -l || true
+requires_command: crontab
+output: |
+  # good job
+  0 1 * * * /bin/good
+  # broken job
+  @reboot
+  * * * * *
+  not a cron line
+  0 5 * *
+  # last job
+  @daily /bin/last
+fact:
+  - command: /bin/good
+    minute: 0
+    hour: 1
+    month: '*'
+    day_of_month: '*'
+    day_of_week: '*'
+    comments:
+      - '# good job'
+  - command: /bin/last
+    special_time: '@daily'
+    comments:
+      - '# last job'

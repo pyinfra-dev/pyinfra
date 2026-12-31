@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from typing_extensions import TypedDict, override
@@ -538,7 +539,7 @@ class AptKeys(GpgKeyrings):
     """
 
     @override
-    def command(self, directories: list[str] | None = None) -> str:
+    def command(self, directories: str | Iterable[str] | None = None) -> StringCommand:
         return super().command(
             directories or ["/etc/apt/trusted.gpg.d", "/etc/apt/keyrings", "/usr/share/keyrings"]
         )

@@ -1,0 +1,7 @@
+{
+    "arg": {"object_id": "v1", "docker_cmd": "podman"},
+    "command": "podman volume inspect v1 2>&- || true",
+    "requires_command": "podman",
+    "output": ["{\"hello\": \"world\"}"],
+    "fact": {"hello": "world"}
+}

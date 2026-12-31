@@ -1,0 +1,7 @@
+{
+    "arg": {"docker_cmd": "podman"},
+    "command": "ids=$(podman network ls -q) && if [ -n \"$ids\" ]; then podman network inspect $ids; else echo \"[]\"; fi",
+    "requires_command": "podman",
+    "output": ["[{\"Name\": \"net1\"}]"],
+    "fact": [{"Name": "net1"}]
+}

@@ -6,7 +6,7 @@
   "facts": {
     "flatpak.FlatpakPackage": {},
     "flatpak.FlatpakPackages": {
-      "app=False, user=False": ["org.videolan.VLC"]
+      "app=False, system=False, user=False": ["org.videolan.VLC"]
     }
   },
   "commands": ["flatpak uninstall --noninteractive org.videolan.VLC"],

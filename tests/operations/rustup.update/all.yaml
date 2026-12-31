@@ -1,0 +1,2 @@
+commands:
+  - rustup update --no-self-update

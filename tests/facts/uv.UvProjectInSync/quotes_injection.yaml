@@ -1,0 +1,8 @@
+arg:
+  directory: "/app dir; rm -rf /"
+  args: ["--extra", "cpu; echo in_sync", "--python", "/opt/my python/bin/python3"]
+command: "if uv sync --check --directory '/app dir; rm -rf /' --extra 'cpu; echo in_sync' --python '/opt/my python/bin/python3' >/dev/null 2>&1; then echo in_sync; else echo out_of_sync; fi"
+requires_command: uv
+output: |
+  out_of_sync
+fact: false

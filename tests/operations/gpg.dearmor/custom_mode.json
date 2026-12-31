@@ -16,7 +16,7 @@
     "commands": [
         "mkdir -p /etc/apt/keyrings",
         "chmod 755 /etc/apt/keyrings",
-        "gpg --batch --dearmor -o \"/etc/apt/keyrings/key.gpg\" \"/tmp/key.asc\"",
+        "gpg --batch --dearmor -o /etc/apt/keyrings/key.gpg /tmp/key.asc",
         "mkdir -p /etc/apt/keyrings",
         "touch /etc/apt/keyrings/key.gpg",
         "chmod 600 /etc/apt/keyrings/key.gpg"

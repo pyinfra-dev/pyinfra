@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  extra_args: ["--no-install-project", "--index", "https://pypi.example.com/simple"]
+facts:
+  uv.UvProjectInSync:
+    "args=['--no-install-project', '--index', 'https://pypi.example.com/simple', '--locked'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --no-install-project --index https://pypi.example.com/simple

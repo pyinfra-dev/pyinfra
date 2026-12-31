@@ -40,12 +40,7 @@ def _simulate_then_perform(command: str, wait_for_lock: bool | int = False):
         # Simulating apt-get command failed, so the actual
         # operation will probably fail too:
         yield noninteractive_apt(command, wait_for_lock=wait_for_lock)
-    elif (
-        changes["upgraded"] == 0
-        and changes["newly_installed"] == 0
-        and changes["removed"] == 0
-        and changes["not_upgraded"] == 0
-    ):
+    elif changes["upgraded"] == 0 and changes["newly_installed"] == 0 and changes["removed"] == 0:
         host.noop(f"{command} skipped, no changes would be performed")
     else:
         yield noninteractive_apt(command, wait_for_lock=wait_for_lock)

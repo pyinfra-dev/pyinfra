@@ -1,0 +1,11 @@
+args:
+  - my-toolchain
+facts:
+  rustup.RustupToolchains:
+    my-toolchain:
+      channel: my-toolchain
+      date: null
+      host: null
+      default: false
+commands: []
+noop_description: toolchain my-toolchain is installed

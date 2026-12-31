@@ -27,7 +27,7 @@
         }
     },
     "commands": [
-        "gpg --batch --yes --no-default-keyring --keyring \"/etc/apt/keyrings/vendor.gpg\" --delete-keys AABBCCDD11223344AABBCCDD112233440011CAFE",
-        "gpg --batch --no-default-keyring --keyring \"/etc/apt/keyrings/vendor.gpg\" --list-keys 2>/dev/null | grep -q \"^pub\" || rm -f \"/etc/apt/keyrings/vendor.gpg\""
+        "gpg --batch --yes --no-default-keyring --keyring /etc/apt/keyrings/vendor.gpg --delete-keys AABBCCDD11223344AABBCCDD112233440011CAFE",
+        "gpg --batch --no-default-keyring --keyring /etc/apt/keyrings/vendor.gpg --list-keys 2>/dev/null | grep -q \"^pub\" || rm -f /etc/apt/keyrings/vendor.gpg"
     ]
 }

@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  locked: true
+facts:
+  uv.UvProjectInSync:
+    "args=['--locked'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --locked

@@ -262,6 +262,18 @@ path = "src/pyinfra/facts/cargo.py"
 type = "fact"
 tags = ["package-manager", "rust"]
 
+[pyinfra.plugins."rustup-ops"]
+name = "rustup"
+path = "src/pyinfra/operations/rustup.py"
+type = "operation"
+tags = ["package-manager", "rust"]
+
+[pyinfra.plugins."rustup-facts"]
+name = "rustup"
+path = "src/pyinfra/facts/rustup.py"
+type = "fact"
+tags = ["package-manager", "rust"]
+
 [pyinfra.plugins."gem-ops"]
 name = "gem"
 path = "src/pyinfra/operations/gem.py"
@@ -435,6 +447,12 @@ tags = ["service-management", "system"]
 [pyinfra.plugins."docker-ops"]
 name = "docker"
 path = "src/pyinfra/operations/docker.py"
+type = "operation"
+tags = ["containers"]
+
+[pyinfra.plugins."podman-ops"]
+name = "podman"
+path = "src/pyinfra/operations/podman.py"
 type = "operation"
 tags = ["containers"]
 

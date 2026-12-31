@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from urllib.parse import urlparse
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase
+from pyinfra.api import FactBase, QuoteString, StringCommand
 
 
 class GpgFactBase(FactBase):
@@ -93,11 +94,17 @@ class GpgKey(GpgFactBase):
     """
 
     @override
-    def command(self, src):
+    def command(self, src: str) -> StringCommand:
         if urlparse(src).scheme:
-            return f"(wget -O - {src} || curl -sSLf {src}) | gpg --with-colons"
+            return StringCommand(
+                "(wget -O -",
+                QuoteString(src),
+                "|| curl -sSLf",
+                StringCommand(QuoteString(src), ")", _separator=""),
+                "| gpg --with-colons",
+            )
 
-        return f"gpg --with-colons {src}"
+        return StringCommand("gpg --with-colons", QuoteString(src))
 
 
 class GpgKeys(GpgFactBase):
@@ -115,11 +122,15 @@ class GpgKeys(GpgFactBase):
     """
 
     @override
-    def command(self, keyring=None):
+    def command(self, keyring: str | None = None) -> StringCommand:
         if not keyring:
-            return "gpg --list-keys --with-colons"
+            return StringCommand("gpg --list-keys --with-colons")
 
-        return f"gpg --list-keys --with-colons --keyring {keyring} --no-default-keyring"
+        return StringCommand(
+            "gpg --list-keys --with-colons --keyring",
+            QuoteString(keyring),
+            "--no-default-keyring",
+        )
 
 
 class GpgSecretKeys(GpgFactBase):
@@ -141,11 +152,15 @@ class GpgSecretKeys(GpgFactBase):
     subkey_record_type = "ssb"
 
     @override
-    def command(self, keyring=None):
+    def command(self, keyring: str | None = None) -> StringCommand:
         if not keyring:
-            return "gpg --list-secret-keys --with-colons"
+            return StringCommand("gpg --list-secret-keys --with-colons")
 
-        return f"gpg --list-secret-keys --with-colons --keyring {keyring} --no-default-keyring"
+        return StringCommand(
+            "gpg --list-secret-keys --with-colons --keyring",
+            QuoteString(keyring),
+            "--no-default-keyring",
+        )
 
 
 class GpgKeyrings(GpgFactBase):
@@ -163,21 +178,30 @@ class GpgKeyrings(GpgFactBase):
     """
 
     @override
-    def command(self, directories):
+    def command(self, directories: str | Iterable[str]) -> StringCommand:
         if isinstance(directories, str):
-            directories = [directories]
+            dir_list = [directories]
+        else:
+            dir_list = list(directories)
 
-        search_locations = " ".join(f'"{d}"' for d in directories)
+        if not dir_list:
+            return StringCommand("true")
+
+        search_locations = StringCommand(*(QuoteString(d) for d in dir_list))
 
         # Two separate find+exec calls to avoid bash-specific syntax:
         # - binary keyrings (.gpg, .kbx) use --keyring / --no-default-keyring
         # - armored keyrings (.asc) are passed directly to gpg
-        return (
-            f"find {search_locations} -type f \\( -name '*.gpg' -o -name '*.kbx' \\) 2>/dev/null"
-            f' -exec sh -c \'echo "KEYRING:$1";'
-            f' gpg --list-keys --with-colons --keyring "$1" --no-default-keyring 2>/dev/null || true\' _ {{}} \\; ;'
-            f" find {search_locations} -type f -name '*.asc' 2>/dev/null"
-            f' -exec sh -c \'echo "KEYRING:$1"; gpg --with-colons "$1" 2>/dev/null || true\' _ {{}} \\;'
+        return StringCommand(
+            "find",
+            search_locations,
+            r"-type f \( -name '*.gpg' -o -name '*.kbx' \) 2>/dev/null"
+            ' -exec sh -c \'echo "KEYRING:$1";'
+            ' gpg --list-keys --with-colons --keyring "$1" --no-default-keyring 2>/dev/null || true\' _ {} \\; ;',
+            "find",
+            search_locations,
+            "-type f -name '*.asc' 2>/dev/null"
+            ' -exec sh -c \'echo "KEYRING:$1"; gpg --with-colons "$1" 2>/dev/null || true\' _ {} \\;',
         )
 
     @override

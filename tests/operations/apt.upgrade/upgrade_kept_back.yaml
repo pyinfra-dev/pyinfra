@@ -1,0 +1,9 @@
+facts:
+  apt.SimulateOperationWillChange:
+    "command=upgrade":
+      upgraded: 0
+      newly_installed: 0
+      removed: 0
+      not_upgraded: 1
+commands: []
+noop_description: upgrade skipped, no changes would be performed

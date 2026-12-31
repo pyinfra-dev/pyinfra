@@ -1,0 +1,5 @@
+facts:
+  docker.DockerAuths:
+    "docker_cmd=podman, merged=False": ["myregistry.io:5000"]
+commands: []
+noop_description: "Not logged in to Docker registry https://index.docker.io/v1/"

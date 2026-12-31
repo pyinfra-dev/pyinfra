@@ -97,6 +97,11 @@ class DebPackage(FactBase):
 
         for line in output:
             line = line.strip()
+            status_match = re.match(r"^Status:\s+\S+\s+\S+\s+(\S+)$", line)
+            if status_match:
+                if status_match.group(1) != "installed":
+                    return None
+                continue
             for key, regex in self._regexes.items():
                 matches = re.match(regex, line)
                 if matches:

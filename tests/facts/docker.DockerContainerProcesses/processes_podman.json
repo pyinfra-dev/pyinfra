@@ -1,0 +1,7 @@
+{
+    "arg": {"container_id": "c1", "docker_cmd": "podman"},
+    "command": "podman container top c1 2>&- || true",
+    "requires_command": "podman",
+    "output": ["PID CMD", "1 sh"],
+    "fact": [{"PID": "1", "CMD": "sh"}]
+}

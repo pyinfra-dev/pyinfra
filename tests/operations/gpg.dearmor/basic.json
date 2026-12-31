@@ -15,7 +15,7 @@
         }
     },
     "commands": [
-        "gpg --batch --dearmor -o \"/tmp/test.gpg\" \"/tmp/test.asc\"",
+        "gpg --batch --dearmor -o /tmp/test.gpg /tmp/test.asc",
         "touch /tmp/test.gpg",
         "chmod 644 /tmp/test.gpg"
     ]

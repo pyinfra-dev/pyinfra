@@ -3,6 +3,7 @@ Operations for ``uv``:
     + install, remove or upgrade Python packages
     + install, remove or upgrade  'tools'
     + create or remove virtual environments (venv's)
+    + install the dependencies a project has locked
     + ensure the uv tool executable directory is on the PATH
 """
 
@@ -13,6 +14,7 @@ from typing import Literal
 
 from pyinfra import host, logger
 from pyinfra.api.command import QuoteString, StringCommand
+from pyinfra.api.exceptions import OperationError
 from pyinfra.api.operation import operation
 from pyinfra.facts import server
 from pyinfra.facts.files import File
@@ -23,6 +25,7 @@ from pyinfra.facts.uv import (
     UV_SUPPORTED_SHELLS,
     UvInstalledPythonsByVersion,
     UvPipPackages,
+    UvProjectInSync,
     UvPythonVersion,
     UvShell,
     UvToolBinDir,
@@ -38,6 +41,16 @@ from pyinfra.operations.util.venv import check_existing_venv
 
 def addable_extras(extra_args: str | list[str] | None) -> str:
     return f" {' '.join(shlex.quote(e) for e in (extra_args or [])) if not isinstance(extra_args, str) else extra_args}"
+
+
+def _flag_per_name(flag: str, argument: str, names: str | list[str] | None) -> list[str]:
+    if names is None:
+        return []
+    if isinstance(names, str):
+        names = [names]
+    if not all(names):
+        raise OperationError(f"`{argument}` names cannot be empty")
+    return [arg for name in names for arg in (flag, name)]
 
 
 @operation()
@@ -344,3 +357,111 @@ def venv(
             host.noop(f"venv does not exist at {path}")
         else:
             yield from files.directory._inner(path, present=False)  # noqa: SLF001
+
+
+@operation()
+def sync(
+    directory: str,
+    *,
+    extras: str | list[str] | None = None,
+    groups: str | list[str] | None = None,
+    no_dev: bool = False,
+    locked: bool = False,
+    frozen: bool = False,
+    python: str | None = None,
+    no_editable: bool = False,
+    link_mode: Literal["clone", "copy", "hardlink", "symlink"] | None = None,
+    compile_bytecode: bool = False,
+    extra_args: str | list[str] | None = None,
+):
+    """
+    Make a project's environment match its lockfile using ``uv sync``.
+
+    + directory: project directory holding ``pyproject.toml``
+    + extras: optional dependencies (extras) to include, one ``--extra`` each. Default None.
+    + groups: dependency groups to include besides the default ones, one ``--group`` each.
+      Default None.
+    + no_dev: leave out the ``dev`` dependency group. Default False.
+    + locked: fail rather than update an outdated ``uv.lock``. Default False.
+    + frozen: install from ``uv.lock`` as it is, without checking it against
+      ``pyproject.toml``. Default False.
+    + python: Python interpreter to use for the environment. Defaults to not specified.
+    + no_editable: install editable dependencies, the project and its workspace members
+      included, as regular packages. Default False.
+    + link_mode: method to use when installing packages: clone, copy, hardlink or symlink.
+      Default is platform-dependent
+    + compile_bytecode: compile the installed Python files to bytecode. Default False.
+    + extra_args: an additional argument or list of arguments to ``uv sync``. Default None.
+
+    Note:
+        The sync is skipped when ``uv sync --check``, given the same arguments, finds the
+        environment and ``uv.lock`` up to date - with ``frozen``, the environment alone.
+        Pass ``frozen`` rather than setting ``UV_FROZEN``: the check does not honour the
+        variable, so an outdated ``uv.lock`` would make the sync run every time. uv gained
+        ``--check`` in 0.6.10; older versions sync every time.
+
+    Environment:
+        uv syncs exactly: it creates ``.venv`` in the project when missing, and removes
+        packages the lockfile and the chosen extras and groups do not ask for. To use an
+        environment elsewhere, pass ``UV_PROJECT_ENVIRONMENT`` through ``_env``.
+
+    **Examples:**
+
+    .. code:: python
+
+        uv.sync(
+            name="Install the app's locked dependencies",
+            directory="/opt/app",
+            locked=True,
+        )
+
+        uv.sync(
+            name="Install the app with its postgres extra, without the dev tools",
+            directory="/opt/app",
+            extras="postgres",
+            no_dev=True,
+            link_mode="hardlink",
+        )
+    """
+
+    if locked and frozen:
+        raise OperationError("`locked` and `frozen` cannot both be set")
+
+    args = [
+        *_flag_per_name("--extra", "extras", extras),
+        *_flag_per_name("--group", "groups", groups),
+    ]
+    if no_dev:
+        args.append("--no-dev")
+    if locked:
+        args.append("--locked")
+    if frozen:
+        args.append("--frozen")
+    if python is not None:
+        args.extend(("--python", python))
+    if no_editable:
+        args.append("--no-editable")
+    if link_mode is not None:
+        args.extend(("--link-mode", link_mode))
+    if compile_bytecode:
+        args.append("--compile-bytecode")
+    if extra_args is not None:
+        args.extend([extra_args] if isinstance(extra_args, str) else extra_args)
+
+    # A plain check passes with uv.lock still to be rewritten. Looked up in args because
+    # extra_args may carry either flag, and uv rejects the two together.
+    lock_checked = "--locked" in args or "--frozen" in args
+    check_args = args if lock_checked else [*args, "--locked"]
+
+    if host.get_fact(UvProjectInSync, directory=directory, args=check_args):
+        host.noop(f"project in {directory} is in sync")
+        return
+
+    yield StringCommand(
+        UV_CMD,
+        "sync",
+        "--no-progress",
+        "--directory",
+        QuoteString(directory),
+        *(QuoteString(arg) for arg in args),
+    )

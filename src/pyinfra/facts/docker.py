@@ -5,12 +5,25 @@ inventory directly.
 """
 
 from __future__ import annotations
-
+import os
 import json
+import shlex
 
 from typing_extensions import override
 
 from pyinfra.api import FactBase, ShortFactBase
+
+
+def _docker_cmd(kwargs: dict) -> str:
+    # Shell-quote the executable so a hostile ``docker_cmd`` value cannot inject
+    # syntax into fact commands or the ``command -v`` precondition check.
+    return shlex.quote(kwargs.get("docker_cmd") or "docker")
+
+
+def _docker_inspect_all(docker_cmd: str, resource: str, list_command: str) -> str:
+    return f"""
+    ids=$({docker_cmd} {list_command}) && [ -n "$ids" ] && {docker_cmd} {resource} inspect $ids || echo "[]"
+    """.strip()
 
 
 class DockerFactBase(FactBase):
@@ -20,7 +33,7 @@ class DockerFactBase(FactBase):
 
     @override
     def requires_command(self, *args, **kwargs) -> str:
-        return "docker"
+        return _docker_cmd(kwargs)
 
     @override
     def process(self, output):
@@ -33,7 +46,7 @@ class _DockerJsonLinesFactBase(FactBase):
 
     @override
     def requires_command(self, *args, **kwargs) -> str:
-        return "docker"
+        return _docker_cmd(kwargs)
 
     @override
     def process(self, output):
@@ -46,8 +59,9 @@ class DockerSystemInfo(DockerFactBase):
     """
 
     @override
-    def command(self) -> str:
-        return 'docker system info --format="{{json .}}"'
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return f'{docker_cmd} system info --format="{{{{json .}}}}"'
 
 
 class DockerVersion(FactBase[str]):
@@ -56,12 +70,13 @@ class DockerVersion(FactBase[str]):
     """
 
     @override
-    def requires_command(self) -> str:
-        return "docker"
+    def requires_command(self, *args, **kwargs) -> str:
+        return _docker_cmd(kwargs)
 
     @override
-    def command(self) -> str:
-        return "docker --version"
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return f"{docker_cmd} --version"
 
     @override
     def process(self, output):
@@ -78,10 +93,9 @@ class DockerContainers(DockerFactBase):
     """
 
     @override
-    def command(self) -> str:
-        return """
-        ids=$(docker ps -qa) && [ -n "$ids" ] && docker container inspect $ids || echo "[]"
-        """.strip()
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return _docker_inspect_all(docker_cmd, "container", "ps -qa")
 
 
 class DockerImages(DockerFactBase):
@@ -90,10 +104,9 @@ class DockerImages(DockerFactBase):
     """
 
     @override
-    def command(self) -> str:
-        return """
-        ids=$(docker images -q) && [ -n "$ids" ] && docker image inspect $ids || echo "[]"
-        """.strip()
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return _docker_inspect_all(docker_cmd, "image", "images -q")
 
 
 class DockerNetworks(DockerFactBase):
@@ -102,8 +115,13 @@ class DockerNetworks(DockerFactBase):
     """
 
     @override
-    def command(self) -> str:
-        return "docker network inspect `docker network ls -q`"
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return (
+            f"ids=$({docker_cmd} network ls -q) && "
+            f'if [ -n "$ids" ]; then {docker_cmd} network inspect $ids; '
+            f'else echo "[]"; fi'
+        )
 
 
 class DockerVolumes(DockerFactBase):
@@ -112,10 +130,9 @@ class DockerVolumes(DockerFactBase):
     """
 
     @override
-    def command(self) -> str:
-        return """
-        ids=$(docker volume ls -q) && if [ -n "$ids" ]; then docker volume inspect $ids; else echo "[]"; fi
-        """.strip()
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return f'ids=$({docker_cmd} volume ls -q) && if [ -n "$ids" ]; then {docker_cmd} volume inspect $ids; else echo "[]"; fi'
 
 
 class DockerPlugins(DockerFactBase):
@@ -124,10 +141,9 @@ class DockerPlugins(DockerFactBase):
     """
 
     @override
-    def command(self) -> str:
-        return """
-        ids=$(docker plugin ls -q) && [ -n "$ids" ] && docker plugin inspect $ids || echo "[]"
-        """.strip()
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return _docker_inspect_all(docker_cmd, "plugin", "plugin ls -q")
 
 
 # Single Docker objects
@@ -136,8 +152,11 @@ class DockerPlugins(DockerFactBase):
 
 class DockerSingleMixin(DockerFactBase):
     @override
-    def command(self, object_id):
-        return f"docker {self.docker_type} inspect {object_id} 2>&- || true"
+    def command(self, object_id: str, docker_cmd: str = "docker") -> str:
+        return (
+            f"{shlex.quote(docker_cmd)} {self.docker_type} inspect "
+            f"{shlex.quote(object_id)} 2>&- || true"
+        )
 
 
 class DockerContainer(DockerSingleMixin):
@@ -330,8 +349,8 @@ class DockerContainerFsChanges(DockerFactBase):
     """
 
     @override
-    def command(self, container_id) -> str:
-        return f"docker container diff {container_id} 2>&- || true"
+    def command(self, container_id: str, docker_cmd: str = "docker") -> str:
+        return f"{shlex.quote(docker_cmd)} container diff {shlex.quote(container_id)} 2>&- || true"
 
     @override
     def process(self, output):
@@ -352,8 +371,8 @@ class DockerContainerProcesses(DockerFactBase):
     """
 
     @override
-    def command(self, container_id) -> str:
-        return f"docker container top {container_id} 2>&- || true"
+    def command(self, container_id: str, docker_cmd: str = "docker") -> str:
+        return f"{shlex.quote(docker_cmd)} container top {shlex.quote(container_id)} 2>&- || true"
 
     @override
     def process(self, output):
@@ -377,8 +396,9 @@ class DockerContainerStats(_DockerJsonLinesFactBase):
     """
 
     @override
-    def command(self) -> str:
-        return "docker stats --no-stream --format '{{json .}}'"
+    def command(self, *args, **kwargs) -> str:
+        docker_cmd = _docker_cmd(kwargs)
+        return docker_cmd + " stats --no-stream --format '{{json .}}'"
 
 
 class DockerImageHistory(_DockerJsonLinesFactBase):
@@ -387,29 +407,111 @@ class DockerImageHistory(_DockerJsonLinesFactBase):
     """
 
     @override
-    def command(self, image_id) -> str:
-        return f"docker image history --no-trunc --format '{{{{json .}}}}' {image_id} 2>&- || true"
+    def command(self, image_id: str, docker_cmd: str = "docker") -> str:
+        return (
+            f"{shlex.quote(docker_cmd)} image history --no-trunc --format '{{{{json .}}}}' "
+            f"{shlex.quote(image_id)} 2>&- || true"
+        )
 
 
 class DockerAuths(FactBase[list[str]]):
     """
     Returns the list of registry servers the current user is authenticated
-    against, read from ``${DOCKER_CONFIG:-$HOME/.docker}/config.json``.
+    against.
 
-    Returns an empty list if no config file exists or no auths are stored.
+    With ``docker_cmd="docker"`` the Docker config
+    (``${DOCKER_CONFIG:-$HOME/.docker}/config.json``) is read.
+
+    With ``docker_cmd="podman"`` the auth files Podman itself resolves are
+    read. ``REGISTRY_AUTH_FILE`` and ``DOCKER_CONFIG`` each pin a single file,
+    and Podman uses only that file when either is set; otherwise Podman reads
+    the runtime auth file (``$XDG_RUNTIME_DIR/containers/auth.json``, or
+    ``/run/containers/$(id -u)/auth.json`` when that variable is unset), the
+    XDG config auth file
+    (``${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json``) and the
+    Docker config (``${DOCKER_CONFIG:-$HOME/.docker}/config.json``).
+
+    Returns an empty list if no config file exists or no auths are stored, or
+    when the credentials are held by a credential helper: entries under
+    ``credHelpers`` are resolved by an external binary that this command cannot
+    invoke, so such a registry is not reported.
+
+    + docker_cmd: Docker-compatible CLI to substitute for ``docker``
+    + merged: when ``True`` (the default) the auths from every file Podman
+      reads are merged, which is what ``docker.login`` relies on for
+      idempotency. ``docker.logout`` passes ``False`` for Podman because
+      ``podman logout`` only edits the pinned file, or the runtime auth file
+      when neither variable is set.
     """
 
     @override
-    def command(self) -> str:
+    def command(self, docker_cmd: str = "docker", merged: bool = True) -> str:
+        if not os.path.basename(docker_cmd).startswith("podman"):
+            auth_file = "${DOCKER_CONFIG:-$HOME/.docker}/config.json"
+            return f'config="{auth_file}"; [ -r "$config" ] && cat "$config" || echo "{{}}"'
+
+        # Mirror containers/image's auth-file resolution: `REGISTRY_AUTH_FILE`
+        # becomes `AuthFilePath` and `DOCKER_CONFIG` becomes
+        # `DockerCompatAuthFilePath`, and either one marks the path
+        # user-specified, so Podman uses that single file and skips the
+        # fallbacks. `merged=False` reads only the file `podman logout` edits:
+        # the pinned one, or the runtime auth file when neither is set.
+        #
+        # The runtime auth file is `$XDG_RUNTIME_DIR/containers/auth.json`, but
+        # the per-UID fallback is `/run/containers/<uid>/auth.json` - without
+        # the extra `containers` segment, which `defaultPerUIDPathFormat`
+        # already includes.
+        #
+        # Sources:
+        # - getAuthFilePaths, where `userSpecifiedPath` skips the fallbacks:
+        #   https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L143-L172
+        # - getPathToAuthWithOS, the per-UID and XDG forms:
+        #   https://github.com/containers/image/blob/df7e80d2d19872b61f352a8a182ec934dc0c2346/pkg/docker/config/config.go#L550-L588
+        # - GetDefaultAuthFile, REGISTRY_AUTH_FILE over DOCKER_CONFIG:
+        #   https://github.com/containers/common/blob/a5ccdae846b629b5ceaefa6ffd5c6511409c3487/pkg/auth/auth.go#L52-L65
+        runtime_auth = (
+            'if [ -n "${XDG_RUNTIME_DIR:-}" ]; then '
+            'runtime="$XDG_RUNTIME_DIR/containers/auth.json"; else '
+            'runtime="/run/containers/$(id -u)/auth.json"; fi; '
+        )
+        fallbacks = (
+            ""
+            if not merged
+            else (
+                ' "${XDG_CONFIG_HOME:-$HOME/.config}/containers/auth.json"'
+                ' "${DOCKER_CONFIG:-$HOME/.docker}/config.json"'
+            )
+        )
+
+        sep = "__PYINFRA_DOCKERAUTS__"
         return (
-            'config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"; '
-            '[ -r "$config" ] && cat "$config" || echo "{}"'
+            'if [ -n "${REGISTRY_AUTH_FILE:-}" ]; then set -- "$REGISTRY_AUTH_FILE"; '
+            'elif [ -n "${DOCKER_CONFIG:-}" ]; then set -- "$DOCKER_CONFIG/config.json"; '
+            f'else {runtime_auth}set -- "$runtime"{fallbacks}; fi; '
+            f'sep="{sep}"; '
+            'for f in "$@"; do '
+            '[ -r "$f" ] || continue; '
+            'cat "$f"; printf "%s\\n" "$sep"; '
+            "done"
         )
 
     @override
     def process(self, output: list[str]) -> list[str]:
-        try:
-            data = json.loads("".join(output))
-        except json.JSONDecodeError:
-            return []
-        return list(data.get("auths", {}).keys())
+        auths: dict[str, object] = {}
+        for chunk in "".join(output).split("__PYINFRA_DOCKERAUTS__"):
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            try:
+                data = json.loads(chunk)
+            except json.JSONDecodeError:
+                continue
+            # A truncated or partial write can leave valid JSON that is not an
+            # object, or an ``auths`` key that is not a mapping; skip those
+            # rather than failing the host.
+            if not isinstance(data, dict):
+                continue
+            auths_section = data.get("auths")
+            if isinstance(auths_section, dict):
+                auths.update(auths_section)
+        return list(auths.keys())

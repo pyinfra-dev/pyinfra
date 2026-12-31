@@ -1,0 +1,28 @@
+command: xbps-query -l
+requires_command: xbps-query
+output: |
+  ii base-files-0.146_1                      Void Linux base system files
+  ii ca-certificates-20250419+3.134_1        Common CA certificates for SSL/TLS from Mozilla
+  ii cppdap-1.58.0+a_1                       C++ library for the Debug Adapter Protocol
+  ii dhclient-4.4.3P1_1                      Client from the Internet Software Consortium's implementation of DHCP
+  ii font-adobe-source-serif-pro-3.001R_2    Adobe's serif font family
+  ii fs-repo-migrations-2.0.2+13~14+v1.0.0_3 Tool to upgrade the IPFS filesystem repository
+  ii libgcc-14.2.1+20250405_4                GNU Compiler Collection - GCC library
+  ii libstdc++-14.2.1+20250405_4             GNU Compiler Collection - Standard C++ Library
+fact:
+  base-files:
+    - '0.146_1'
+  ca-certificates:
+    - 20250419+3.134_1
+  cppdap:
+    - 1.58.0+a_1
+  dhclient:
+    - 4.4.3P1_1
+  font-adobe-source-serif-pro:
+    - 3.001R_2
+  fs-repo-migrations:
+    - 2.0.2+13~14+v1.0.0_3
+  libgcc:
+    - 14.2.1+20250405_4
+  libstdc++:
+    - 14.2.1+20250405_4

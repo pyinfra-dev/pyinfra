@@ -421,7 +421,9 @@ def line(
         )
     """
 
-    match_line = adjust_regex(line, escape_regex_characters)
+    match_line = adjust_regex(line, escape_regex_characters, extended_regex)
+    # The diff preview uses Python regexes, which need the extended style of escaping
+    preview_regex = adjust_regex(line, escape_regex_characters)
     #
     # if escape_regex_characters:
     #     match_line = re.sub(r"([\.\\\+\*\?\[\^\]\$\(\)\{\}\-])", r"\\\1", match_line)
@@ -536,7 +538,7 @@ def line(
         if replace and any(line != replace for line in present_lines):
             if state.config.DIFF:
                 host.log(f"Will replace lines in {format_text(path, bold=True)}", logger.info)
-                new_lines = [re.sub(match_line, replace, line) for line in present_lines]
+                new_lines = [re.sub(preview_regex, replace, line) for line in present_lines]
                 host.log_diff("\n".join(generate_diff(present_lines, new_lines)))
             yield sed_replace_command
         else:
@@ -638,6 +640,26 @@ def replace(
         )
     else:
         host.noop(f'string "{text}" does not exist in {path}')
+
+
+def _path_in_excluded_dir(
+    remote_path: str,
+    dest: str,
+    exclude_dir: list[str] | tuple[str] | None,
+    include_self: bool = False,
+) -> bool:
+    if not exclude_dir:
+        return False
+    try:
+        relative = PurePosixPath(remote_path).relative_to(PurePosixPath(dest))
+    except ValueError:
+        return False
+    parts = relative.parts if include_self else relative.parts[:-1]
+    for index in range(1, len(parts) + 1):
+        parent = "/".join(parts[:index])
+        if any(fnmatch(parent, match) for match in exclude_dir):
+            return True
+    return False
 
 
 @operation()
@@ -820,8 +842,10 @@ def sync(
         # Delete extra files
         files_to_delete = remote_filenames - wanted_filenames
         for filename in files_to_delete:
-            # Should we exclude this file?
+            # Should we exclude this file or its directory?
             if exclude and any(fnmatch(filename, match) for match in exclude):
+                continue
+            if _path_in_excluded_dir(filename, dest, exclude_dir):
                 continue
 
             yield from file._inner(path=filename, present=False)
@@ -829,8 +853,10 @@ def sync(
         # Delete extra symlinks
         links_to_delete = remote_links - wanted_links
         for linkname in links_to_delete:
-            # Should we exclude this link?
+            # Should we exclude this link or its directory?
             if exclude and any(fnmatch(linkname, match) for match in exclude):
+                continue
+            if _path_in_excluded_dir(linkname, dest, exclude_dir, include_self=True):
                 continue
 
             yield from link._inner(path=linkname, present=False)
@@ -2232,7 +2258,12 @@ def block(
         else ""
     )
     out_prep = StringCommand(
-        f'OUT="$(TMPDIR={tmp_dir} mktemp -t pyinfra.XXXXXX)" && ',
+        StringCommand(
+            'OUT="$(TMPDIR=',
+            QuoteString(tmp_dir),
+            ' mktemp -t pyinfra.XXXXXX)" && ',
+            _separator="",
+        ),
         *mode_get,
         *owner_get,
     )
@@ -2278,6 +2309,9 @@ def block(
             # a) no file or b) file but no markers and we're adding at start or end.
             # here = hex(random.randint(0, 2147483647)) # not used as not testable
             here = "PYINFRAHERE"
+            # a line equal to the delimiter would end the heredoc early
+            while here in block_with_markers.split("\n"):
+                here += "_"
             original = q_path if current is not None else QuoteString("/dev/null")
             cmd = StringCommand(
                 out_prep,
@@ -2293,17 +2327,23 @@ def block(
         elif current == []:  # markers not found and have a pattern to match (not start or end)
             if not isinstance(line, str):
                 raise OperationTypeError("'line' must be a regex or a string")
-            regex = adjust_regex(line, escape_regex_characters)
+            # escape each "/" that isn't already, as it would end the awk regex
+            regex = re.sub(
+                r"(\\.)|/",
+                lambda match: match[1] or r"\/",
+                adjust_regex(line, escape_regex_characters),
+            )
             print_before = "{ print }" if before else ""
             print_after = "{ print }" if after else ""
             prog = (
-                'awk \'BEGIN {x=ARGV[2]; ARGV[2]=""} '
+                'BEGIN {x=ARGV[2]; ARGV[2]=""} '
                 f"{print_after} f!=1 && /{regex}/ {{ print x; f=1}} "
-                f"END {{if (f==0) print x }} {print_before}'"
+                f"END {{if (f==0) print x }} {print_before}"
             )
             cmd = StringCommand(
                 out_prep,
-                prog,
+                "awk",
+                QuoteString(prog),
                 q_path,
                 QuoteString(block_with_markers),
                 '> "$OUT"',
@@ -2351,7 +2391,7 @@ def block(
                 q_path,
                 QuoteString(mark_1),
                 QuoteString(mark_2),
-                "> $OUT",
+                '> "$OUT"',
                 real_out,
             )
 

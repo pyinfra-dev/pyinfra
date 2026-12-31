@@ -1,0 +1,12 @@
+{
+    "kwargs": {
+        "username": "user",
+        "password": "pass",
+        "server": ""
+    },
+    "facts": {
+        "docker.DockerAuths": {"docker_cmd=docker, merged=True": ["https://index.docker.io/v1/"]}
+    },
+    "commands": [],
+    "noop_description": "Already logged in to Docker registry https://index.docker.io/v1/"
+}

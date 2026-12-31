@@ -1,0 +1,35 @@
+{
+    "requires_command": "systemctl",
+    "command": "systemctl show --all --property Id --property UnitFileState '*'",
+    "output": [
+        "Id=dbus-org.freedesktop.timesync1.service",
+        "UnitFileState=alias",
+        "",
+        "Id=outside.service",
+        "UnitFileState=linked",
+        "",
+        "Id=broken.service",
+        "UnitFileState=bad",
+        "",
+        "Id=linked-now.service",
+        "UnitFileState=linked-runtime",
+        "",
+        "Id=until-reboot.service",
+        "UnitFileState=enabled-runtime",
+        "",
+        "Id=run-probe.service",
+        "UnitFileState=transient",
+        "",
+        "Id=uuidd.service",
+        "UnitFileState=indirect"
+    ],
+    "fact": {
+        "dbus-org.freedesktop.timesync1.service": true,
+        "outside.service": false,
+        "broken.service": false,
+        "linked-now.service": false,
+        "until-reboot.service": false,
+        "run-probe.service": false,
+        "uuidd.service": false
+    }
+}

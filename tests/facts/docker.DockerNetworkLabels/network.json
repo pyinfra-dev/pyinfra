@@ -1,5 +1,5 @@
 {
-    "command": "docker network inspect `docker network ls -q`",
+    "command": "ids=$(docker network ls -q) && if [ -n \"$ids\" ]; then docker network inspect $ids; else echo \"[]\"; fi",
     "requires_command": "docker",
     "output": ["[{\"Id\": \"net1\", \"Labels\": {\"env\": \"prod\"}}, {\"Id\": \"net2\", \"Labels\": null}]"],
     "fact": {

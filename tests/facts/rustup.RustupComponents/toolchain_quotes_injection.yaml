@@ -1,0 +1,6 @@
+arg:
+  toolchain: x; reboot
+command: "rustup component list --installed --toolchain 'x; reboot'"
+requires_command: rustup
+output: []
+fact: []

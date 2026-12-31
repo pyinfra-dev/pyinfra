@@ -1,0 +1,13 @@
+args:
+  - wasm32-unknown-unknown
+kwargs:
+  toolchain: "1.100"
+facts:
+  rustup.RustupToolchains:
+    stable-x86_64-unknown-linux-gnu:
+      channel: stable
+      date: null
+      host: x86_64-unknown-linux-gnu
+      default: true
+commands:
+  - rustup target add --toolchain 1.100 wasm32-unknown-unknown

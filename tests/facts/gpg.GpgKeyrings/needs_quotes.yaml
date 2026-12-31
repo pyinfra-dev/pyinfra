@@ -1,0 +1,7 @@
+arg:
+  - - "/etc/apt/keyrings/$(id)"
+    - "/tmp/my dir; id"
+command: "find '/etc/apt/keyrings/$(id)' '/tmp/my dir; id' -type f \\( -name '*.gpg' -o -name '*.kbx' \\) 2>/dev/null -exec sh -c 'echo \"KEYRING:$1\"; gpg --list-keys --with-colons --keyring \"$1\" --no-default-keyring 2>/dev/null || true' _ {} \\; ; find '/etc/apt/keyrings/$(id)' '/tmp/my dir; id' -type f -name '*.asc' 2>/dev/null -exec sh -c 'echo \"KEYRING:$1\"; gpg --with-colons \"$1\" 2>/dev/null || true' _ {} \\;"
+requires_command: gpg
+output: []
+fact: {}

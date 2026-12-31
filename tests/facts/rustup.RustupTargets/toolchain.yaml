@@ -1,0 +1,14 @@
+arg:
+  toolchain: stable-x86_64-unknown-linux-gnu
+command: rustup target list --installed --toolchain stable-x86_64-unknown-linux-gnu
+requires_command: rustup
+output: |
+  aarch64-linux-android
+  armv7-linux-androideabi
+  x86_64-linux-android
+  x86_64-unknown-linux-gnu
+fact:
+  - aarch64-linux-android
+  - armv7-linux-androideabi
+  - x86_64-linux-android
+  - x86_64-unknown-linux-gnu

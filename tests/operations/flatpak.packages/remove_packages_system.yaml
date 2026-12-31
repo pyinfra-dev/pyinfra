@@ -1,0 +1,10 @@
+kwargs:
+  packages: org.videolan.VLC
+  system: true
+  present: false
+facts:
+  flatpak.FlatpakPackages:
+    app=False, system=True, user=False:
+      - org.videolan.VLC
+commands:
+  - flatpak uninstall --noninteractive --system org.videolan.VLC

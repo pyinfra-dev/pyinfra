@@ -6,7 +6,7 @@
   "facts": {
     "flatpak.FlatpakPackage": {},
     "flatpak.FlatpakPackages": {
-      "app=False, user=False": []
+      "app=False, system=False, user=False": []
     }
   },
   "commands": ["flatpak install --noninteractive flathub 'x; reboot'"]

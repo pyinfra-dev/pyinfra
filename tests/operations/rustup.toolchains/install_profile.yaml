@@ -1,0 +1,8 @@
+args:
+  - "1.100"
+kwargs:
+  profile: minimal
+facts:
+  rustup.RustupToolchains: {}
+commands:
+  - rustup toolchain install --no-self-update --profile minimal 1.100

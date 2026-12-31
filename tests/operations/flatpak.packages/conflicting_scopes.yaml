@@ -1,0 +1,8 @@
+kwargs:
+  packages: org.videolan.VLC
+  user: true
+  system: true
+facts: {}
+exception:
+  name: OperationError
+  message: user and system are mutually exclusive

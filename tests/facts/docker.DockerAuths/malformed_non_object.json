@@ -1,0 +1,9 @@
+{
+    "command": "config=\"${DOCKER_CONFIG:-$HOME/.docker}/config.json\"; [ -r \"$config\" ] && cat \"$config\" || echo \"{}\"",
+    "output": [
+        "null\n__PYINFRA_DOCKERAUTS__\n[]\n__PYINFRA_DOCKERAUTS__\n{\"auths\": \"not-a-dict\"}\n__PYINFRA_DOCKERAUTS__\n{\"auths\": {\"good.io\": {\"auth\": \"zzz\"}}}\n__PYINFRA_DOCKERAUTS__\n"
+    ],
+    "fact": [
+        "good.io"
+    ]
+}
