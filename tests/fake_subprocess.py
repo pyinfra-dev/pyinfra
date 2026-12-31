@@ -22,6 +22,9 @@ class FakeLocalProcess:
     async def wait(self):
         return self.returncode
 
+    def terminate(self):
+        self.killed = True
+
     def kill(self):
         self.killed = True
 

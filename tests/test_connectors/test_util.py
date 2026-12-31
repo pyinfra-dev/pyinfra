@@ -1,5 +1,5 @@
 from io import BytesIO, StringIO
-from unittest import IsolatedAsyncioTestCase, TestCase
+from unittest import IsolatedAsyncioTestCase, TestCase, mock
 from unittest.mock import MagicMock, patch
 
 from pyinfra.api import Config, State, HiddenValue
@@ -873,8 +873,8 @@ class TestUseSudoPassword(TestCase):
         fake_getpass.assert_not_called()
 
 
-class TestCopyStreamToSink(TestCase):
-    def test_handles_partial_writes(self):
+class TestCopyStreamToSink(IsolatedAsyncioTestCase):
+    async def test_handles_partial_writes(self):
         payload = b"x" * 200_000
 
         class ShortWriteSink:
@@ -887,24 +887,26 @@ class TestCopyStreamToSink(TestCase):
                 return len(chunk)
 
         sink = ShortWriteSink()
-        copy_stream_to_sink(BytesIO(payload), sink)
+        reader = mock.AsyncMock()
+        reader.read.side_effect = [payload, b""]
+        await copy_stream_to_sink(reader, sink)
         assert bytes(sink.buffer) == payload
 
-    def test_fails_on_no_progress(self):
+    async def test_fails_on_no_progress(self):
         class StalledSink:
             def write(self, data):
                 return 0
 
         with self.assertRaises(PyinfraError):
-            copy_stream_to_sink(BytesIO(b"payload"), StalledSink())
+            await copy_stream_to_sink(FakeReader([b"payload"]), StalledSink())
 
-    def test_fails_on_non_blocking_no_write(self):
+    async def test_fails_on_non_blocking_no_write(self):
         class WouldBlockSink:
             def write(self, data):
                 return None
 
         with self.assertRaises(PyinfraError):
-            copy_stream_to_sink(BytesIO(b"payload"), WouldBlockSink())
+            await copy_stream_to_sink(FakeReader([b"payload"]), WouldBlockSink())
 
 
 class TestReadOutputBuffers(IsolatedAsyncioTestCase):

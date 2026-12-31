@@ -167,7 +167,7 @@ def run_with_timeout(fn: Callable[[], T], timeout: float | None) -> T:
     async def run() -> T:
         try:
             return await asyncio.wait_for(async_def(fn), timeout)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             raise TimeoutError()
 
     return awaitlet(run())

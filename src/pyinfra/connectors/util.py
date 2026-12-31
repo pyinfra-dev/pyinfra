@@ -131,7 +131,7 @@ async def _terminate_process(process: asyncio.subprocess.Process) -> None:
     exited = asyncio.gather(process.stdout.read(), process.stderr.read(), process.wait())
     try:
         await asyncio.wait_for(exited, timeout=1)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         try:
             process.kill()
         except OSError:
@@ -232,6 +232,36 @@ async def read_buffer(
             _print(line)
 
 
+def _write_all_to_sink(sink: Any, data: bytes) -> None:
+    """
+    Write every byte of ``data`` to a sink.
+
+    ``shutil.copyfileobj`` ignores the return value of ``write``; a short write from a
+    non-blocking or raw stream would silently truncate the output. Loop until the sink
+    accepts the whole chunk, and fail loudly if it makes no progress.
+    """
+    offset = 0
+    length = len(data)
+    while offset < length:
+        written = sink.write(data[offset:])
+        if written is None or written == 0:
+            raise PyinfraError(
+                "Cannot write to `_stdout`: the sink is non-blocking or made no progress.",
+            )
+        if written < 0 or written > length - offset:
+            raise PyinfraError(f"Invalid `_stdout` sink write count: {written!r}")
+        offset += written
+
+
+async def copy_stream_to_sink(source: Any, sink: Any) -> None:
+    """Copy a binary source into a ``_stdout`` sink, handling partial writes."""
+    while True:
+        chunk = await source.read(STDOUT_CHUNK_SIZE)
+        if not chunk:
+            return
+        _write_all_to_sink(sink, chunk)
+
+
 async def read_output_buffers(
     # Duck typed stream readers: connectors hand us asyncio and asyncssh readers.
     stdout_buffer: Any,
@@ -306,7 +336,6 @@ async def read_output_buffers(
         for worker in workers:
             worker.cancel()
         await asyncio.gather(*workers, return_exceptions=True)
-        raise TimeoutError()
 
     return CommandOutput(output_lines)
 
@@ -671,23 +700,6 @@ def execute_command_with_sudo_retry(
         return_code, output = execute_command()
 
     return return_code, output
-
-
-def _write_to_stdin_buffer(buffer: Any, data: bytes) -> bool:
-    """
-    Write a chunk to a command's stdin, returning False once the command has closed it.
-
-    A command that exits before reading all of its input (eg ``false``) closes its stdin
-    pipe; the resulting ``BrokenPipeError`` is normal Unix behaviour, not a payload
-    failure. Its stderr and exit status report the error instead of a raw traceback.
-    """
-    try:
-        buffer.write(data)
-    except OSError as e:
-        if isinstance(e, BrokenPipeError) or e.errno == EPIPE:
-            return False
-        raise
-    return True
 
 
 async def _write_to_stdin_buffer(writer: Any, data: bytes) -> bool:

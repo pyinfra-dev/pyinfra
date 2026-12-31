@@ -75,17 +75,17 @@ class TestDeploysApi(AsyncPatchSSHTestCase):
         await disconnect_all(state)
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_deploy_generator_stdin_buffered_for_all_hosts(self, fake_run_command):
+    async def test_deploy_generator_stdin_buffered_for_all_hosts(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost", "anotherhost"))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         @deploy()
         def test_deploy():
             server.shell("cat > /dest")
 
-        add_deploy(state, test_deploy, _stdin=(line for line in ["header", "payload"]))
+        await add_deploy(state, test_deploy, _stdin=(line for line in ["header", "payload"]))
 
         attempts = []
 
@@ -94,17 +94,17 @@ class TestDeploysApi(AsyncPatchSSHTestCase):
             return True, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         assert sorted(attempts) == [["header", "payload"], ["header", "payload"]]
-        disconnect_all(state)
+        await disconnect_all(state)
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_deploy_closure_generator_stdin_buffered_for_all_hosts(self, fake_run_command):
+    async def test_deploy_closure_generator_stdin_buffered_for_all_hosts(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost", "anotherhost"))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         shared_stdin = (line for line in ["header", "payload"])
 
@@ -112,7 +112,7 @@ class TestDeploysApi(AsyncPatchSSHTestCase):
         def test_deploy():
             server.shell("cat > /dest", _stdin=shared_stdin)
 
-        add_deploy(state, test_deploy)
+        await add_deploy(state, test_deploy)
 
         attempts = []
 
@@ -121,10 +121,10 @@ class TestDeploysApi(AsyncPatchSSHTestCase):
             return True, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         assert sorted(attempts) == [["header", "payload"], ["header", "payload"]]
-        disconnect_all(state)
+        await disconnect_all(state)
 
     async def test_nested_deploy(self):
         inventory = make_inventory()

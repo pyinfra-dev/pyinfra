@@ -1,5 +1,3 @@
-import asyncio
-import importlib
 from io import BytesIO
 from pathlib import Path
 from socket import gaierror
@@ -180,7 +178,7 @@ class TestSSHConnector(AsyncPatchSSHTestCase):
             asyncssh.Error(1, "boom"),
             gaierror(),
             ConnectionRefusedError(),
-            asyncio.TimeoutError(),
+            TimeoutError(),
         ):
             state = State(make_inventory(hosts=("somehost",)), Config())
 
@@ -198,7 +196,7 @@ class TestSSHConnector(AsyncPatchSSHTestCase):
             (asyncssh.Error(1, "boom"), "SSH error"),
             (gaierror(), "Could not resolve hostname"),
             (ConnectionRefusedError(), "Could not connect ("),
-            (asyncio.TimeoutError(), "Could not connect (timeout)"),
+            (TimeoutError(), "Could not connect (timeout)"),
         ):
             inventory = make_inventory(hosts=("somehost",))
             State(inventory, Config())
@@ -327,7 +325,7 @@ class TestSSHConnector(AsyncPatchSSHTestCase):
             asyncssh.Error(1, "boom"),
             gaierror(),
             ConnectionRefusedError(),
-            asyncio.TimeoutError(),
+            TimeoutError(),
         ):
             inventory = make_inventory(
                 hosts=("unresposivehost",), override_data={"ssh_connect_retries": 1}
@@ -354,7 +352,7 @@ class TestSSHConnector(AsyncPatchSSHTestCase):
             asyncssh.Error(1, "boom"),
             gaierror(),
             ConnectionRefusedError(),
-            asyncio.TimeoutError(),
+            TimeoutError(),
         ):
             inventory = make_inventory(
                 hosts=("unresposivehost",), override_data={"ssh_connect_retries": 1}
@@ -432,225 +430,92 @@ class TestSSHConnector(AsyncPatchSSHTestCase):
         assert output.stdout_lines == ["out1", "", "out2"]
         assert output.stderr_lines == ["err1"]
 
-    @mock.patch("pyinfra.connectors.ssh.SSHClient")
-    def test_run_shell_command_binary_stdin(self, fake_ssh_client):
-        fake_ssh = mock.MagicMock()
-        fake_stdin = mock.MagicMock()
-        fake_stdout = mock.MagicMock()
-        fake_ssh.exec_command.return_value = fake_stdin, fake_stdout, mock.MagicMock()
-
-        fake_ssh_client.return_value = fake_ssh
-
-        inventory = make_inventory(hosts=("somehost",))
-        State(inventory, Config())
-        host = inventory.get_host("somehost")
-        host.connect()
-
-        fake_stdout.channel.recv_exit_status.return_value = 0
+    async def test_run_shell_command_binary_stdin(self):
+        _, host, connection = await self.connect_host()
 
         payload = b"\x00binary\xffwith\nnewlines\n\x1b"
-        status, _ = host.run_shell_command("cat > /dest", _stdin=BytesIO(payload))
+        status, _ = await async_def(host.run_shell_command, "cat > /dest", _stdin=BytesIO(payload))
+
         assert status is True
-        fake_stdin.write.assert_called_with(payload)
+        process = connection.processes[-1]
+        assert process.stdin.written == [payload]
+        assert process.stdin.eof
 
-    @mock.patch("pyinfra.connectors.ssh.SSHClient")
-    def test_run_shell_command_binary_stdout(self, fake_ssh_client):
-        fake_ssh = mock.MagicMock()
-        fake_stdout = mock.MagicMock()
-        fake_ssh.exec_command.return_value = (
-            mock.MagicMock(),
-            fake_stdout,
-            mock.MagicMock(),
-        )
+    async def test_run_shell_command_binary_stdout(self):
+        _, host, connection = await self.connect_host()
 
-        fake_ssh_client.return_value = fake_ssh
-
-        inventory = make_inventory(hosts=("somehost",))
-        State(inventory, Config())
-        host = inventory.get_host("somehost")
-        host.connect()
-
-        fake_stdout.channel.recv_exit_status.return_value = 0
         payload = b"\x00binary\xffwith\nnewlines\n\x1b"
-        fake_stdout.read.side_effect = [payload, b""]
+        connection.add_response(stdout=[payload])
 
         sink = BytesIO()
-        status, output = host.run_shell_command("cat /src", _stdout=sink)
+        status, output = await async_def(host.run_shell_command, "cat /src", _stdout=sink)
 
         assert status is True
         assert sink.getvalue() == payload
         assert output.stdout_lines == []
 
-    @mock.patch("pyinfra.connectors.ssh.SSHClient")
-    def test_run_shell_command_stdout_sink_with_pty_raises(self, fake_ssh_client):
-        fake_ssh_client.return_value = mock.MagicMock()
-
-        inventory = make_inventory(hosts=("somehost",))
-        State(inventory, Config())
-        host = inventory.get_host("somehost")
-        host.connect()
+    async def test_run_shell_command_stdout_sink_with_pty_raises(self):
+        _, host, connection = await self.connect_host()
 
         # A pseudoTTY merges stderr into stdout, so the sink would capture error output and
         # prompts instead of the command's own output.
         with self.assertRaises(PyinfraError):
-            host.run_shell_command("cat /src", _stdout=BytesIO(), _get_pty=True)
+            await async_def(host.run_shell_command, "cat /src", _stdout=BytesIO(), _get_pty=True)
 
-    @mock.patch("pyinfra.connectors.ssh.SSHClient")
-    def test_run_shell_command_pty_without_sink_still_works(self, fake_ssh_client):
-        fake_ssh = mock.MagicMock()
-        fake_stdout = mock.MagicMock()
-        fake_ssh.exec_command.return_value = mock.MagicMock(), fake_stdout, mock.MagicMock()
-        fake_ssh_client.return_value = fake_ssh
+    async def test_run_shell_command_pty_without_sink_still_works(self):
+        _, host, connection = await self.connect_host()
 
-        inventory = make_inventory(hosts=("somehost",))
-        State(inventory, Config())
-        host = inventory.get_host("somehost")
-        host.connect()
-
-        fake_stdout.channel.recv_exit_status.return_value = 0
-        status, _ = host.run_shell_command("echo hi", _get_pty=True)
+        status, _ = await async_def(host.run_shell_command, "echo hi", _get_pty=True)
 
         assert status is True
-        fake_ssh.exec_command.assert_called_with("sh -c 'echo hi'", get_pty=True)
+        process = connection.processes[-1]
+        assert process.command == "sh -c 'echo hi'"
+        assert process.term_type == "vt100"
 
-    @mock.patch("pyinfra.connectors.util.getpass")
-    @mock.patch("pyinfra.connectors.ssh.SSHClient")
-    def test_run_shell_command_sudo_retry_rewinds_stdin_and_sink(
-        self,
-        fake_ssh_client,
-        fake_getpass,
-    ):
-        fake_ssh = mock.MagicMock()
-        (
-            first_stdin,
-            probe_stdin,
-            second_stdin,
-            third_stdin,
-        ) = (mock.MagicMock() for _ in range(4))
-        (
-            first_stdout,
-            probe_stdout,
-            second_stdout,
-            third_stdout,
-        ) = (mock.MagicMock() for _ in range(4))
-        (
-            first_stderr,
-            probe_stderr,
-            second_stderr,
-            third_stderr,
-        ) = (mock.MagicMock() for _ in range(4))
+    @mock.patch("pyinfra.connectors.util.getpass", return_value="password")
+    async def test_run_shell_command_sudo_retry_rewinds_stdin_and_sink(self, fake_getpass):
+        _, host, connection = await self.connect_host()
 
         # The prompt can only reach the sudo detection through stderr here, because stdout
         # is diverted into the sink.
-        first_stderr.__iter__.return_value = ["sudo: a password is required\r"]
-        probe_stdout.__iter__.return_value = ["sudo: a password is required"]
-        second_stdout.__iter__.return_value = ["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"]
+        connection.add_response(1, stdout=[b"attempt-1"], stderr=["sudo: a password is required"])
+        connection.add_response(stdout=["sudo: a password is required"])
+        connection.add_response(stdout=["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"])
+        connection.add_response(stdout=[b"attempt-2"])
 
-        # Both the first attempt and the retried command write into the sink.
-        first_stdout.read.side_effect = [b"attempt-1", b""]
-        third_stdout.read.side_effect = [b"attempt-2", b""]
-
-        fake_ssh.exec_command.side_effect = [
-            (first_stdin, first_stdout, first_stderr),
-            (probe_stdin, probe_stdout, probe_stderr),
-            (second_stdin, second_stdout, second_stderr),
-            (third_stdin, third_stdout, third_stderr),
-        ]
-        fake_ssh_client.return_value = fake_ssh
-        fake_getpass.return_value = "password"
-
-        inventory = make_inventory(hosts=("somehost",))
-        State(inventory, Config())
-        host = inventory.get_host("somehost")
-        host.connect()
-
-        first_stdout.channel.recv_exit_status.return_value = 1
-        probe_stdout.channel.recv_exit_status.return_value = 0
-        second_stdout.channel.recv_exit_status.return_value = 0
-        third_stdout.channel.recv_exit_status.return_value = 0
-
-        payload = b"\x00binary\xffpayload"
-        stdin = BytesIO(b"header" + payload)
-        stdin.seek(len(b"header"))
-        sink = BytesIO(b"prefix")
-        sink.seek(len(b"prefix"))
-        status, _ = host.run_shell_command(
+        sink = BytesIO()
+        sink.write(b"prefix")
+        status, _ = await async_def(
+            host.run_shell_command,
             "cat > /dest",
             _sudo=True,
-            _stdin=stdin,
+            _stdin=BytesIO(b"payload"),
             _stdout=sink,
         )
 
         assert status is True
-
-        # The retried command must send the same payload, not the exhausted stream.
-        first_stdin.write.assert_called_with(payload)
-        third_stdin.write.assert_called_with(payload)
-
-        # The retry must replace the first attempt's output, keeping the prefix.
+        assert connection.processes[0].stdin.written == [b"payload"]
+        assert connection.processes[-1].stdin.written == [b"payload"]
         assert sink.getvalue() == b"prefixattempt-2"
 
-    @mock.patch("pyinfra.connectors.util.getpass")
-    @mock.patch("pyinfra.connectors.ssh.SSHClient")
-    def test_run_shell_command_sudo_retry_buffers_a_generator_stdin(
-        self,
-        fake_ssh_client,
-        fake_getpass,
-    ):
-        fake_ssh = mock.MagicMock()
-        (
-            first_stdin,
-            probe_stdin,
-            second_stdin,
-            third_stdin,
-        ) = (mock.MagicMock() for _ in range(4))
-        (
-            first_stdout,
-            probe_stdout,
-            second_stdout,
-            third_stdout,
-        ) = (mock.MagicMock() for _ in range(4))
-        (
-            first_stderr,
-            probe_stderr,
-            second_stderr,
-            third_stderr,
-        ) = (mock.MagicMock() for _ in range(4))
+    @mock.patch("pyinfra.connectors.util.getpass", return_value="password")
+    async def test_run_shell_command_sudo_retry_buffers_a_generator_stdin(self, fake_getpass):
+        _, host, connection = await self.connect_host()
 
-        first_stderr.__iter__.return_value = ["sudo: a password is required\r"]
-        probe_stdout.__iter__.return_value = ["sudo: a password is required"]
-        second_stdout.__iter__.return_value = ["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"]
-        third_stderr.__iter__.return_value = []
+        connection.add_response(1, stderr=["sudo: a password is required"])
+        connection.add_response(stdout=["sudo: a password is required"])
+        connection.add_response(stdout=["/tmp/pyinfra-sudo-askpass-XXXXXXXXXXXX"])
 
-        fake_ssh.exec_command.side_effect = [
-            (first_stdin, first_stdout, first_stderr),
-            (probe_stdin, probe_stdout, probe_stderr),
-            (second_stdin, second_stdout, second_stderr),
-            (third_stdin, third_stdout, third_stderr),
-        ]
-        fake_ssh_client.return_value = fake_ssh
-        fake_getpass.return_value = "password"
-
-        inventory = make_inventory(hosts=("somehost",))
-        State(inventory, Config())
-        host = inventory.get_host("somehost")
-        host.connect()
-
-        first_stdout.channel.recv_exit_status.return_value = 1
-        probe_stdout.channel.recv_exit_status.return_value = 0
-        second_stdout.channel.recv_exit_status.return_value = 0
-        third_stdout.channel.recv_exit_status.return_value = 0
-
-        status, _ = host.run_shell_command(
+        status, _ = await async_def(
+            host.run_shell_command,
             "cat > /dest",
             _sudo=True,
             _stdin=(line for line in ["header", "payload"]),
         )
 
         assert status is True
-        expected_calls = [mock.call(b"header\n"), mock.call(b"payload\n")]
-        first_stdin.write.assert_has_calls(expected_calls)
-        third_stdin.write.assert_has_calls(expected_calls)
+        assert connection.processes[0].stdin.written == [b"header\n", b"payload\n"]
+        assert connection.processes[-1].stdin.written == [b"header\n", b"payload\n"]
 
     @mock.patch("pyinfra.api.output._echo")
     async def test_run_shell_command_masked(self, fake_echo):

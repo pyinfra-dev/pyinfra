@@ -361,7 +361,7 @@ class SSHConnector(BaseConnector):
             raise_connect_error(self.host, "SSH error", e)
         except gaierror as e:
             raise_connect_error(self.host, "Could not resolve hostname", e)
-        except (asyncio.TimeoutError, TimeoutError) as e:
+        except TimeoutError as e:
             raise_connect_error(self.host, "Could not connect (timeout)", e)
         except OSError as e:
             raise_connect_error(self.host, "Could not connect", e)
@@ -475,7 +475,6 @@ class SSHConnector(BaseConnector):
                     stdout_sink=_stdout,
                 ),
             )
-
 
         return_code, combined_output = execute_command_with_sudo_retry(
             self.host,

@@ -41,6 +41,11 @@ class FakeReader:
     def __aiter__(self):
         return self._iterate()
 
+    async def read(self, n=-1):
+        if self.delay:
+            await asyncio.sleep(self.delay)
+        return self.lines.pop(0) if self.lines else b""
+
     async def _iterate(self):
         if self.delay:
             await asyncio.sleep(self.delay)

@@ -196,13 +196,13 @@ class TestFactsApi(AsyncPatchSSHTestCase):
 
         assert fact_data == {anotherhost: "\nsome-output"}
 
-    def test_get_fact_does_not_inherit_stdin_or_stdout(self):
+    async def test_get_fact_does_not_inherit_stdin_or_stdout(self):
         inventory = make_inventory(hosts=("anotherhost",))
         state = State(inventory, Config())
 
         anotherhost = inventory.get_host("anotherhost")
 
-        connect_all(state)
+        await connect_all(state)
 
         sink = BytesIO()
         stdin = BytesIO(b"payload")
@@ -219,7 +219,7 @@ class TestFactsApi(AsyncPatchSSHTestCase):
                 True,
                 CommandOutput([OutputLine("stdout", "some-output")]),
             )
-            fact_data = get_facts(state, Command, ("yes",))
+            fact_data = await get_facts(state, Command, ("yes",))
 
         # The fact's own command keeps its stdout: diverting it into the sink would leave
         # the fact parsing an empty output and silently returning its default.

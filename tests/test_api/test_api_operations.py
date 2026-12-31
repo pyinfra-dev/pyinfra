@@ -6,7 +6,6 @@ from unittest import TestCase
 from unittest.mock import AsyncMock, MagicMock, mock_open, patch
 import asyncio
 import logging
-import time
 
 import jinja2
 
@@ -627,7 +626,7 @@ class TestOperationsApi(AsyncPatchSSHTestCase):
 
         assert is_called
 
-    def test_function_call_op_return_values(self):
+    async def test_function_call_op_return_values(self):
         cases = [
             ("none", lambda: None, True, ("Success", True)),
             ("true", lambda: True, True, ("Success", True)),
@@ -643,7 +642,7 @@ class TestOperationsApi(AsyncPatchSSHTestCase):
                 inventory = make_inventory(hosts=("somehost",))
                 state = State(inventory, Config())
                 state.current_stage = StateStage.Prepare
-                connect_all(state)
+                await connect_all(state)
                 host = inventory.get_host("somehost")
 
                 status_logs = []
@@ -660,15 +659,15 @@ class TestOperationsApi(AsyncPatchSSHTestCase):
                 previous_level = pyinfra.logger.level
                 pyinfra.logger.setLevel(logging.INFO)
                 try:
-                    call_meta = add_op(state, python.call, func)[host]
+                    call_meta = (await add_op(state, python.call, func))[host]
                     followup_called = []
-                    add_op(
+                    await add_op(
                         state,
                         python.call,
                         lambda: followup_called.append(True),
                         _if=call_meta.did_change,
                     )
-                    run_ops(state)
+                    await run_ops(state)
                 finally:
                     pyinfra.logger.removeHandler(handler)
                     pyinfra.logger.setLevel(previous_level)
@@ -681,26 +680,26 @@ class TestOperationsApi(AsyncPatchSSHTestCase):
                 assert bool(followup_called) is expected_changed
                 assert state.results[host].error_ops == 0
 
-    def test_function_call_op_exception_still_fails(self):
+    async def test_function_call_op_exception_still_fails(self):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
         host = inventory.get_host("somehost")
 
         def failing_function():
             raise RuntimeError("boom")
 
-        call_meta = add_op(state, python.call, failing_function)[host]
+        call_meta = (await add_op(state, python.call, failing_function))[host]
 
         with self.assertRaises(PyinfraError):
-            run_ops(state)
+            await run_ops(state)
 
         assert call_meta.did_succeed() is False
         assert call_meta.did_error() is True
         assert state.results[host].error_ops == 1
 
-    def test_bare_function_command_false_keeps_existing_error_behavior(self):
+    async def test_bare_function_command_false_keeps_existing_error_behavior(self):
         from pyinfra.api import FunctionCommand
 
         @operation()
@@ -710,13 +709,13 @@ class TestOperationsApi(AsyncPatchSSHTestCase):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
         host = inventory.get_host("somehost")
 
-        op_meta = add_op(state, custom_state_host_op)[host]
+        op_meta = (await add_op(state, custom_state_host_op))[host]
 
         with self.assertRaises(PyinfraError):
-            run_ops(state)
+            await run_ops(state)
 
         assert op_meta.did_error() is True
         assert state.results[host].error_ops == 1
@@ -1064,11 +1063,11 @@ class TestNestedOperationsApi(AsyncPatchSSHTestCase):
 
         await disconnect_all(state)
 
-    def test_nested_function_call_return_false_reports_no_change(self):
+    async def test_nested_function_call_return_false_reports_no_change(self):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         somehost = inventory.get_host("somehost")
         pyinfra.is_cli = True
@@ -1081,15 +1080,18 @@ class TestNestedOperationsApi(AsyncPatchSSHTestCase):
             inner_meta.append(python.call(function=inner_callback))
             return True
 
-        try:
+        def call_outer():
             with ctx_state.use(state):
                 with ctx_host.use(somehost):
-                    outer_meta = python.call(function=outer_callback)
+                    return python.call(function=outer_callback)
 
-            run_ops(state)
+        try:
+            outer_meta = await async_def(call_outer)
+
+            await run_ops(state)
         finally:
             pyinfra.is_cli = False
-            disconnect_all(state)
+            await disconnect_all(state)
 
         assert len(inner_meta) == 1
         assert inner_meta[0].did_succeed() is True
@@ -1551,15 +1553,15 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
 
     @patch("time.sleep")
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_retry_preserves_initial_stdin_position(self, fake_run_command, fake_sleep):
+    async def test_retry_preserves_initial_stdin_position(self, fake_run_command, fake_sleep):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         stdin = BytesIO(b"headerpayload")
         stdin.seek(len(b"header"))
-        add_op(
+        await add_op(
             state,
             server.shell,
             "cat > /dest",
@@ -1572,21 +1574,20 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
 
         def execute(*args, **kwargs):
             attempts.append(kwargs["_stdin"].read())
-            channel = FakeChannel(1 if len(attempts) == 1 else 0)
-            return len(attempts) > 1, FakeBuffer("", channel)
+            return len(attempts) > 1, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         assert attempts == [b"payload", b"payload"]
 
     @patch("time.sleep")
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_retry_preserves_initial_stdout_position(self, fake_run_command, fake_sleep):
+    async def test_retry_preserves_initial_stdout_position(self, fake_run_command, fake_sleep):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         with TemporaryDirectory() as directory:
             destination = path.join(directory, "output")
@@ -1596,7 +1597,7 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
             # An append-mode file has its initial position at the end of the prefix: a retry
             # must truncate back to there, not to the start of the file.
             with open(destination, "ab") as sink:
-                add_op(
+                await add_op(
                     state,
                     server.shell,
                     "cat /src",
@@ -1610,11 +1611,10 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
                 def execute(*args, **kwargs):
                     attempts.append(True)
                     kwargs["_stdout"].write(b"attempt-1" if len(attempts) == 1 else b"attempt-2")
-                    channel = FakeChannel(1 if len(attempts) == 1 else 0)
-                    return len(attempts) > 1, FakeBuffer("", channel)
+                    return len(attempts) > 1, CommandOutput([])
 
                 fake_run_command.side_effect = execute
-                run_ops(state)
+                await run_ops(state)
 
             with open(destination, "rb") as handle:
                 assert handle.read() == b"prefixattempt-2"
@@ -1623,13 +1623,13 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
 
     @patch("time.sleep")
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_retry_resends_a_generator_stdin(self, fake_run_command, fake_sleep):
+    async def test_retry_resends_a_generator_stdin(self, fake_run_command, fake_sleep):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
-        add_op(
+        await add_op(
             state,
             server.shell,
             "cat > /dest",
@@ -1642,24 +1642,23 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
 
         def execute(*args, **kwargs):
             attempts.append(list(kwargs["_stdin"]))
-            channel = FakeChannel(1 if len(attempts) == 1 else 0)
-            return len(attempts) > 1, FakeBuffer("", channel)
+            return len(attempts) > 1, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         # A generator is consumed by the first attempt: the retry must get the same lines,
         # not an exhausted iterator.
         assert attempts == [["header", "payload"], ["header", "payload"]]
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_generator_stdin_buffered_once_for_all_hosts(self, fake_run_command):
+    async def test_generator_stdin_buffered_once_for_all_hosts(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost", "anotherhost"))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
-        add_op(
+        await add_op(
             state,
             server.shell,
             "cat > /dest",
@@ -1673,23 +1672,23 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
             return True, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         # Both hosts must receive the same lines from the shared generator.
         assert attempts == [["header", "payload"], ["header", "payload"]]
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_seekable_binary_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
+    async def test_seekable_binary_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost", "anotherhost"))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         payload = b"x" * (64 * 1024 + 17)
         stdin = BytesIO(b"header" + payload)
         stdin.seek(len(b"header"))
 
-        add_op(state, server.shell, "cat > /dest", _stdin=stdin)
+        await add_op(state, server.shell, "cat > /dest", _stdin=stdin)
 
         attempts = []
 
@@ -1704,19 +1703,19 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
             return True, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         assert sorted(attempts) == [payload, payload]
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_seekable_text_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
+    async def test_seekable_text_stream_stdin_is_reused_for_all_hosts(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost", "anotherhost"))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         stdin = StringIO("header\npayload")
-        add_op(state, server.shell, "cat > /dest", _stdin=stdin)
+        await add_op(state, server.shell, "cat > /dest", _stdin=stdin)
 
         attempts = []
 
@@ -1725,16 +1724,16 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
             return True, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         assert attempts == ["header\npayload", "header\npayload"]
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_non_seekable_stdin_refused_for_multiple_hosts(self, fake_run_command):
+    async def test_non_seekable_stdin_refused_for_multiple_hosts(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost", "anotherhost"))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         class NonSeekableStream(RawIOBase):
             def readable(self):
@@ -1747,17 +1746,17 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
                 return b"payload"
 
         with self.assertRaises(PyinfraError) as context:
-            add_op(state, server.shell, "cat > /dest", _stdin=NonSeekableStream())
+            await add_op(state, server.shell, "cat > /dest", _stdin=NonSeekableStream())
 
         assert "non-seekable" in str(context.exception)
         fake_run_command.assert_not_called()
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_string_command_generator_stdin_is_reused_for_all_hosts(self, fake_run_command):
+    async def test_string_command_generator_stdin_is_reused_for_all_hosts(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost", "anotherhost"))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         shared_stdin = (line for line in ["header", "payload"])
 
@@ -1765,7 +1764,7 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
         def write_stdin():
             yield StringCommand("cat > /dest", _stdin=shared_stdin)
 
-        add_op(state, write_stdin)
+        await add_op(state, write_stdin)
 
         attempts = []
 
@@ -1774,22 +1773,22 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
             return True, CommandOutput([])
 
         fake_run_command.side_effect = execute
-        run_ops(state)
+        await run_ops(state)
 
         assert sorted(attempts) == [["header", "payload"], ["header", "payload"]]
 
-    def test_sudo_retry_resends_a_generator_stdin(self):
+    async def test_sudo_retry_resends_a_generator_stdin(self):
         inventory = make_inventory(hosts=("@local",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         # Pretend the askpass script already exists, so the retry does not run an extra
         # local process to create it.
         host = inventory.get_host("@local")
         host.connector_data["sudo_askpass_path__/tmp"] = "/tmp/pyinfra-sudo-askpass"
 
-        add_op(
+        await add_op(
             state,
             server.shell,
             "cat > /dest",
@@ -1811,16 +1810,16 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
             patch("pyinfra.connectors.local.run_local_process", side_effect=execute),
             patch("pyinfra.connectors.util.getpass", return_value="PASSWORD"),
         ):
-            run_ops(state)
+            await run_ops(state)
 
         assert attempts == [["header", "payload"], ["header", "payload"]]
 
     @patch("pyinfra.connectors.ssh.SSHConnector.run_shell_command")
-    def test_retry_refuses_a_non_seekable_stdin_before_running(self, fake_run_command):
+    async def test_retry_refuses_a_non_seekable_stdin_before_running(self, fake_run_command):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
         state.current_stage = StateStage.Prepare
-        connect_all(state)
+        await connect_all(state)
 
         class NonSeekableStream(RawIOBase):
             """
@@ -1832,12 +1831,12 @@ class TestOperationRetry(AsyncPatchSSHTestCase):
             def seekable(self):
                 return False
 
-        add_op(state, server.shell, "cat > /dest", _stdin=NonSeekableStream(), _retries=1)
+        await add_op(state, server.shell, "cat > /dest", _stdin=NonSeekableStream(), _retries=1)
 
         # Refused up front, rather than after a first attempt has consumed the stream
         # and truncated the destination.
         with self.assertRaises(PyinfraError) as context:
-            run_ops(state)
+            await run_ops(state)
 
         assert "non-seekable" in str(context.exception)
         fake_run_command.assert_not_called()
