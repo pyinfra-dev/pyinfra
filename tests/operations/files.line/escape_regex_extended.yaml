@@ -1,0 +1,11 @@
+args:
+  - somefile
+  - "a|b (c)$"
+kwargs:
+  escape_regex_characters: true
+  extended_regex: true
+facts:
+  files.FindInFile:
+    "extended_regex=True, interpolate_variables=False, path=somefile, pattern=^.*a\\|b \\(c\\)\\$.*$": []
+commands:
+  - echo 'a|b (c)$' >> somefile
