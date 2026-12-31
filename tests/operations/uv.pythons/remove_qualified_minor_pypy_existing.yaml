@@ -1,0 +1,11 @@
+args:
+  - "pypy@3.10"
+kwargs:
+  present: false
+facts:
+  uv.UvInstalledPythonsByVersion:
+    is_managed=True:
+      "3.10.16":
+        - pypy-3.10.16-linux-x86_64-gnu
+commands:
+  - uv python uninstall --no-progress --managed-python  pypy@3.10

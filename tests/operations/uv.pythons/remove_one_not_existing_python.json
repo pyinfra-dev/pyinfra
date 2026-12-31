@@ -10,5 +10,5 @@
     },
     "commands": [
     ],
-    "noop_description": "package 3.15.1 is not installed"
+    "noop_description": "package cpython@3.15.1 is not installed"
 }

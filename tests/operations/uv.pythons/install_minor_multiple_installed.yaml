@@ -1,0 +1,15 @@
+args:
+  - "3.13"
+kwargs:
+  present: true
+facts:
+  uv.UvInstalledPythonsByVersion:
+    is_managed=True:
+      "3.13.4":
+        - cpython-3.13.4-macos-aarch64-none
+      "3.13.5":
+        - cpython-3.13.5-macos-aarch64-none
+      "3.14.0":
+        - cpython-3.14.0-macos-aarch64-none
+commands: []
+noop_description: package 3.13 is installed (cpython-3.13.4-macos-aarch64-none,cpython-3.13.5-macos-aarch64-none)
