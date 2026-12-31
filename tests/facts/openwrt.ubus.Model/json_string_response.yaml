@@ -1,0 +1,5 @@
+command: ubus call system board
+requires_command: ubus
+output:
+  - '"hello"'
+fact: ""

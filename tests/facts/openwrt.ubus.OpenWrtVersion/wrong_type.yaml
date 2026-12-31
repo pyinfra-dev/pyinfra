@@ -10,6 +10,7 @@ output:
   - '        "rootfs_type": "squashfs",'
   - '        "release": {'
   - '                "distribution": "OpenWrt",'
+  - '                "version": 456,'
   - '                "firmware_url": "https://downloads.openwrt.org/",'
   - '                "revision": "2",'
   - '                "target": "abcdefg",'
@@ -17,6 +18,4 @@ output:
   - '                "builddate": "1234567890"'
   - '        }'
   - '}'
-exception:
-  name: FactProcessError
-  message: "version is missing from JSON response"
+fact: ""

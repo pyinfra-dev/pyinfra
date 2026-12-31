@@ -134,6 +134,7 @@ class Model(ShortFactBase[str]):
     """Returns the model name of the hardware running OpenWrt.
 
     The model is taken from the "model" key of the JSON returned by ``ubus call system board``.
+    If there is a problem with processing the data, an empty string will be returned.
 
     + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
     """
@@ -142,21 +143,18 @@ class Model(ShortFactBase[str]):
 
     @override
     def process_data(self, data: BoardResponse) -> str:
-        try:
-            model = data["model"]
-        except KeyError as exc:
-            raise FactProcessError("model is missing from JSON response") from exc
-        if not isinstance(model, str):
-            raise FactProcessError(
-                "model should be a string, but it was not a string in the JSON response"
-            )
+        if not isinstance(data, dict):
+            return ""
+        if not isinstance(data.get("model"), str):
+            return ""
 
-        return model
+        return data.get("model", "")
 
 
 class OpenWrtVersion(ShortFactBase[str]):
-    """
-    Returns the running version of OpenWrt.
+    """Returns the running version of OpenWrt.
+
+    If there is a problem with processing the data, an empty string will be returned.
 
     + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
     """
@@ -171,27 +169,10 @@ class OpenWrtVersion(ShortFactBase[str]):
         #    raise FactProcessError(f"JSON response does not match schema in {__name__}.BoardResponse")
 
         if not isinstance(data, dict):
-            raise FactProcessError("JSON response is not a JSON object")
-        try:
-            if not isinstance(data.get("release"), dict):
-                raise FactProcessError('"release" key in JSON response is not a JSON object')
-        except KeyError as exc:
-            raise FactProcessError('"release" key missing from JSON response') from exc
-        try:
-            if not isinstance(version := data["release"]["version"], str):
-                raise FactProcessError(
-                    '"version" key in "release" JSON response object is not a JSON string'
-                )
-        except KeyError as exc:
-            raise FactProcessError(
-                '"version" key in key missing from JSON response object "release"'
-            ) from exc
-            version = data["release"]["version"]
-        except KeyError as exc:
-            raise FactProcessError("version is missing from JSON response") from exc
-        if not isinstance(version, str):
-            raise FactProcessError(
-                "version should be a string, but it was not a string in the JSON response"
-            )
+            return ""
+        if not isinstance(data.get("release"), dict):
+            return ""
+        if not isinstance(version := data["release"].get("version"), str):
+            return ""
 
         return version

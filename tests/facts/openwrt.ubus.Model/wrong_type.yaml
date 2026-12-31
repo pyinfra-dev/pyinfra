@@ -18,6 +18,4 @@ output:
   - '                "builddate": "1234567890"'
   - '        }'
   - '}'
-exception:
-  name: FactProcessError
-  message: model should be a string, but it was not a string in the JSON response
+fact: ""
