@@ -18,6 +18,11 @@ class UbusFact(FactBase[JSON]):
 
     The response is in JSON, but the return value is the response serialized to a python object
     using the standard library json module.
+
+    + path: path to the ubus object to call, e.g. "network.interface.lan"
+    + procedure: name of the procedure to call on the object, e.g. "status"
+    + json_argument: arguments to the called procedure as a JSON string, e.g. ``{"name": "eth0"}`` (optional)
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
     """
 
     default = dict
@@ -36,12 +41,6 @@ class UbusFact(FactBase[JSON]):
         json_argument: str | None = None,
         set_response_charlimit: int | None = DEFAULT_RESPONSE_CHARLIMIT,
     ) -> StringCommand:
-        """
-        + path: path to the ubus object to call, e.g. "network.interface.lan"
-        + procedure: name of the procedure to call on the object, e.g. "status"
-        + json_argument: arguments to the called procedure as a JSON string, e.g. ``{"name": "eth0"}`` (optional)
-        + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
-        """
         if set_response_charlimit is not None:
             if not isinstance(set_response_charlimit, int):
                 raise ValueError("set_response_charlimit must be an integer")
@@ -95,8 +94,11 @@ class BoardResponse(TypedDict):
 
 
 class Board(UbusFact):
-    r"""
-    Returns the output of ``ubus call system board`` as a python dictionary:
+    r"""Returns the output of ``ubus call system board`` as a python dictionary.
+
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
+
+    Example output:
 
     .. code:: python
         {
@@ -132,7 +134,8 @@ class Model(ShortFactBase[str]):
     """Returns the model name of the hardware running OpenWrt.
 
     The model is taken from the "model" key of the JSON returned by ``ubus call system board``.
-    The JSON response character limit can be changed by specifying ``set_response_charlimit``.
+
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
     """
 
     fact = Board
@@ -154,7 +157,8 @@ class Model(ShortFactBase[str]):
 class OpenWrtVersion(ShortFactBase[str]):
     """
     Returns the running version of OpenWrt.
-    The JSON response character limit can be changed by specifying ``set_response_charlimit``.
+
+    + set_response_charlimit: set the maximum number of characters allowed in the JSON response to prevent JSON decoder from using too many resources (default 5000, even when this arg is ``None``)
     """
 
     fact = Board
