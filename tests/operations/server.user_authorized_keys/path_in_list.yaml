@@ -1,0 +1,34 @@
+args:
+  - someuser
+kwargs:
+  public_keys:
+    - abc
+    - path:somefile.pub
+local_files:
+  files:
+    somefile.pub: |
+      somekeydata
+      someotherkeydata
+facts:
+  server.Home:
+    user=someuser: /home/someuser
+  files.Directory:
+    path=/home/someuser/.ssh:
+      user: someuser
+      group: someuser
+      mode: 700
+  files.File:
+    path=/home/someuser/.ssh/authorized_keys:
+      user: someuser
+      group: someuser
+      mode: 600
+  server.AuthorizedKeys:
+    path=/home/someuser/.ssh/authorized_keys, user=someuser: []
+  files.FindInFile:
+    extended_regex=False, interpolate_variables=False, path=/home/someuser/.ssh/authorized_keys, pattern=^.*abc.*$: []
+    extended_regex=False, interpolate_variables=False, path=/home/someuser/.ssh/authorized_keys, pattern=^.*somekeydata.*$: []
+    extended_regex=False, interpolate_variables=False, path=/home/someuser/.ssh/authorized_keys, pattern=^.*someotherkeydata.*$: []
+commands:
+  - "( [ $(tail -c1 /home/someuser/.ssh/authorized_keys | wc -l) -eq 0 ] && echo ; echo abc ) >> /home/someuser/.ssh/authorized_keys"
+  - "( [ $(tail -c1 /home/someuser/.ssh/authorized_keys | wc -l) -eq 0 ] && echo ; echo somekeydata ) >> /home/someuser/.ssh/authorized_keys"
+  - "( [ $(tail -c1 /home/someuser/.ssh/authorized_keys | wc -l) -eq 0 ] && echo ; echo someotherkeydata ) >> /home/someuser/.ssh/authorized_keys"

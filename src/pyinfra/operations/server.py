@@ -6,14 +6,22 @@ Linux/BSD.
 from __future__ import annotations
 
 import os
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from io import StringIO
 from itertools import filterfalse, tee
+from pathlib import Path
 from time import sleep
 from typing import TYPE_CHECKING
 
 from pyinfra import host, logger, state
-from pyinfra.api import FunctionCommand, OperationError, QuoteString, StringCommand, operation
+from pyinfra.api import (
+    FunctionCommand,
+    OperationError,
+    OperationValueError,
+    QuoteString,
+    StringCommand,
+    operation,
+)
 from pyinfra.api.util import try_int
 from pyinfra.connectors.util import clear_askpass_cache, remove_any_sudo_askpass_file
 from pyinfra.facts.files import Directory, FileContents, FindInFile, Link
@@ -905,7 +913,7 @@ def group(group: str, present=True, system=False, gid: int | str | None = None):
 @operation()
 def user_authorized_keys(
     user: str,
-    public_keys: str | list[str],
+    public_keys: str | Path | Sequence[str | Path],
     group: str | None = None,
     delete_keys=False,
     authorized_key_directory: str | None = None,
@@ -920,17 +928,26 @@ def user_authorized_keys(
     + delete_keys: whether to remove any keys not specified in ``public_keys``
 
     Public keys:
-        These can be provided as strings containing the public key or as a path to
-        a public key file which pyinfra will read.
+        These can be provided as strings containing the public key or as ``pathlib.Path``
+        objects pointing to local public key files which pyinfra will read. Passing a
+        file path as a string is deprecated and will be removed in v4.
 
     **Examples:**
 
     .. code:: python
 
+        from pathlib import Path
+
         server.user_authorized_keys(
             name="Ensure user has a public key",
             user="kevin",
             public_keys=["ed25519..."],
+        )
+
+        server.user_authorized_keys(
+            name="Ensure user has the public keys from a local file",
+            user="kevin",
+            public_keys=[Path("keys/kevin.pub")],
         )
     """
 
@@ -941,23 +958,30 @@ def user_authorized_keys(
     if not authorized_key_filename:
         authorized_key_filename = "authorized_keys"
 
-    if isinstance(public_keys, str):
+    if isinstance(public_keys, (str, Path)):
         public_keys = [public_keys]
 
-    def read_any_pub_key_file(key):
-        try_path = key
-        if state.cwd:
-            try_path = os.path.join(state.cwd, key)
+    def read_public_keys(key_or_path: str | Path) -> list[str]:
+        local_path = os.path.join(state.cwd, key_or_path) if state.cwd else key_or_path
 
+        if isinstance(key_or_path, Path):
+            if not os.path.isfile(local_path):
+                raise OperationValueError(f"No such public key file: {key_or_path}")
+        # TODO: deprecated, remove in v4 (strings will always be keys)
         # NOTE: os.path.exists swallows OSError (eg ENAMETOOLONG from long inline
         # keys), whereas Path.exists re-raises it on Python < 3.14.
-        if os.path.exists(try_path):
-            with open(try_path) as f:
-                return [key.strip() for key in f.readlines()]
+        elif os.path.exists(local_path):
+            logger.warning(
+                "Passing a file path as a string in `public_keys` is deprecated and will be "
+                f'removed in v4, please use: Path("{key_or_path}")',
+            )
+        else:
+            return [key_or_path.strip()]
 
-        return [key.strip()]
+        with open(local_path) as f:
+            return [line.strip() for line in f.readlines()]
 
-    public_keys = [key for key_or_file in public_keys for key in read_any_pub_key_file(key_or_file)]
+    keys = [key for key_or_path in public_keys for key in read_public_keys(key_or_path)]
 
     # Ensure .ssh directory
     # note that this always outputs commands unless the SSH user has access to the
@@ -977,7 +1001,7 @@ def user_authorized_keys(
     current_keys = host.get_fact(AuthorizedKeys, user=user, path=authorized_key_file)
 
     if delete_keys:
-        if current_keys == public_keys:
+        if current_keys == keys:
             # Still ensure the file and its ownership/mode stay correct.
             yield from files.file._inner(
                 path=authorized_key_file,
@@ -988,7 +1012,7 @@ def user_authorized_keys(
         else:
             keys_file = StringIO(
                 "{}\n".format(
-                    "\n".join(public_keys),
+                    "\n".join(keys),
                 ),
             )
             yield from files.put._inner(
@@ -1011,7 +1035,7 @@ def user_authorized_keys(
         # Only append the keys that the fact says are missing; an empty fact result
         # also covers the "file does not exist yet" case.
         current_key_set = set(current_keys)
-        for key in public_keys:
+        for key in keys:
             if key in current_key_set:
                 continue
             yield from files.line._inner(path=authorized_key_file, line=key, ensure_newline=True)
@@ -1026,7 +1050,7 @@ def user(
     group: str | None = None,
     groups: list[str] | None = None,
     append=False,
-    public_keys: str | list[str] | None = None,
+    public_keys: str | Path | Sequence[str | Path] | None = None,
     delete_keys=False,
     ensure_home=True,
     create_home=False,
@@ -1065,8 +1089,9 @@ def user(
         system's skeleton directory.
 
     Public keys:
-        These can be provided as strings containing the public key or as a path to
-        a public key file which pyinfra will read.
+        These can be provided as strings containing the public key or as ``pathlib.Path``
+        objects pointing to local public key files which pyinfra will read. Passing a
+        file path as a string is deprecated and will be removed in v4.
 
     Password lock:
         New users created without a ``password`` have a locked (Linux) or disabled
