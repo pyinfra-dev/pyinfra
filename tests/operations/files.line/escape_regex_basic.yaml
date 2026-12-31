@@ -1,0 +1,11 @@
+args:
+  - somefile
+  - "g++ (x) {2}? a|b *.[0]^$"
+kwargs:
+  escape_regex_characters: true
+facts:
+  files.FindInFile:
+    # In basic regular expressions +?(){}| are literal and must not be escaped
+    "extended_regex=False, interpolate_variables=False, path=somefile, pattern=^.*g++ (x) {2}? a|b \\*\\.\\[0]\\^\\$.*$": []
+commands:
+  - echo 'g++ (x) {2}? a|b *.[0]^$' >> somefile

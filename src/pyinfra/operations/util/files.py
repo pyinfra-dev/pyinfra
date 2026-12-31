@@ -296,14 +296,21 @@ def touch(
     return StringCommand(" ".join(args), QuoteString(target))
 
 
-def adjust_regex(line: str, escape_regex_characters: bool) -> str:
+def adjust_regex(line: str, escape_regex_characters: bool, extended_regex: bool = True) -> str:
     """
     Ensure the regex starts with '^' and ends with '$' and escape regex characters if requested
-    """
-    match_line = line
 
+    The characters to escape depend on the dialect: in basic regular expressions (``grep`` and
+    ``sed`` without ``-E``) ``+?(){}|`` are literal and escaping them makes them operators, while
+    in extended ones (also ``awk``) they are operators and have to be escaped.
+    """
     if escape_regex_characters:
-        match_line = re.sub(r"([\.\\\+\*\?\[\^\]\$\(\)\{\}\-])", r"\\\1", match_line)
+        special = r"([\\.+*?\[\]^$(){}|-])" if extended_regex else r"([\\.*\[^$])"
+        # Anything that looks like an anchor is now a literal, so always wrap
+        escaped = re.sub(special, r"\\\1", line)
+        return f"^.*{escaped}.*$"
+
+    match_line = line
 
     # Ensure we're matching a whole line, note: match may be a partial line so we
     # put any matches on either side.

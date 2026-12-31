@@ -421,7 +421,9 @@ def line(
         )
     """
 
-    match_line = adjust_regex(line, escape_regex_characters)
+    match_line = adjust_regex(line, escape_regex_characters, extended_regex)
+    # The diff preview uses Python regexes, which need the extended style of escaping
+    preview_regex = adjust_regex(line, escape_regex_characters)
     #
     # if escape_regex_characters:
     #     match_line = re.sub(r"([\.\\\+\*\?\[\^\]\$\(\)\{\}\-])", r"\\\1", match_line)
@@ -536,7 +538,7 @@ def line(
         if replace and any(line != replace for line in present_lines):
             if state.config.DIFF:
                 host.log(f"Will replace lines in {format_text(path, bold=True)}", logger.info)
-                new_lines = [re.sub(match_line, replace, line) for line in present_lines]
+                new_lines = [re.sub(preview_regex, replace, line) for line in present_lines]
                 host.log_diff("\n".join(generate_diff(present_lines, new_lines)))
             yield sed_replace_command
         else:
