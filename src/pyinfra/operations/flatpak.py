@@ -5,7 +5,7 @@ Manage flatpak packages. See https://www.flatpak.org/
 from __future__ import annotations
 
 from pyinfra import host
-from pyinfra.api import QuoteString, StringCommand, operation
+from pyinfra.api import OperationError, QuoteString, StringCommand, operation
 from pyinfra.facts.flatpak import FlatpakPackages
 
 
@@ -16,6 +16,7 @@ def packages(
     present: bool = True,
     user: bool = False,
     purge: bool = False,
+    system: bool = False,
 ):
     """
     Install/remove a flatpak package
@@ -25,6 +26,7 @@ def packages(
     + present: whether the package should be installed
     + user: use the current user's installation instead of Flatpak's default
     + purge: delete application data when removing and only applies when present=False
+    + system: use the system-wide installation. Cannot be combined with user=True.
 
     **Examples:**
 
@@ -52,6 +54,14 @@ def packages(
             user=True,
         )
 
+        # Install VLC system-wide from Flathub
+        flatpak.packages(
+            name="Install VLC system-wide",
+            packages="org.videolan.VLC",
+            remote="flathub",
+            system=True,
+        )
+
         # Install multiple flatpaks
         flatpak.packages(
             name="Install vlc and kodi",
@@ -67,13 +77,17 @@ def packages(
         )
     """
 
+    if user and system:
+        raise OperationError("user and system are mutually exclusive")
+
     if packages is None:
         return
 
     if isinstance(packages, str):
         packages = [packages]
 
-    flatpak_packages = host.get_fact(FlatpakPackages, user=user)
+    flatpak_packages = host.get_fact(FlatpakPackages, user=user, system=system)
+    scope = " --user" if user else " --system" if system else ""
 
     install_packages = []
     remove_packages = []
@@ -99,9 +113,7 @@ def packages(
                 host.noop(f"flatpak package {package} is not installed")
 
     if install_packages:
-        command: list[str | QuoteString] = [
-            f"flatpak install --noninteractive{' --user' if user else ''}"
-        ]
+        command: list[str | QuoteString] = [f"flatpak install --noninteractive{scope}"]
         if remote:
             command.append(QuoteString(remote))
         command += [QuoteString(package) for package in install_packages]
@@ -109,6 +121,6 @@ def packages(
 
     if remove_packages:
         yield StringCommand(
-            f"flatpak uninstall --noninteractive{' --user' if user else ''}{' --delete-data' if purge else ''}",
+            f"flatpak uninstall --noninteractive{scope}{' --delete-data' if purge else ''}",
             *[QuoteString(package) for package in remove_packages],
         )

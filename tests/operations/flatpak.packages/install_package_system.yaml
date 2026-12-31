@@ -1,0 +1,11 @@
+kwargs:
+  packages: org.videolan.VLC
+  remote: flathub
+  system: true
+facts:
+  flatpak.FlatpakPackages:
+    app=False, system=False, user=True:
+      - org.videolan.VLC
+    app=False, system=True, user=False: []
+commands:
+  - flatpak install --noninteractive --system flathub org.videolan.VLC

@@ -57,6 +57,7 @@ class FlatpakPackages(FlatpakBaseFact):
 
     + user: use the current user's installation instead of Flatpak's default
     + app: only show applications without runtimes
+    + system: use the system-wide installation. Cannot be combined with user=True.
 
     .. code:: python
 
@@ -72,11 +73,14 @@ class FlatpakPackages(FlatpakBaseFact):
     default = list
 
     @override
-    def command(self, user: bool = False, app: bool = False) -> str:
-        scope = "--user " if user else ""
+    def command(self, user: bool = False, app: bool = False, system: bool = False) -> str:
+        if user and system:
+            raise ValueError("user and system are mutually exclusive")
+
+        scope = "--user " if user else "--system " if system else ""
         app_value = "--app " if app else ""
         return f"flatpak list {scope}{app_value}--columns=application"
 
     @override
-    def process(self, output):
+    def process(self, output: list[str]) -> list[str]:
         return [flatpak for i, flatpak in enumerate(output) if i > 1 or flatpak != "Application ID"]

@@ -1,0 +1,10 @@
+arg: [false, false, true]
+command: flatpak list --system --columns=application
+requires_command: flatpak
+output:
+  - Application ID
+  - org.videolan.VLC
+  - tv.kodi.Kodi
+fact:
+  - org.videolan.VLC
+  - tv.kodi.Kodi
