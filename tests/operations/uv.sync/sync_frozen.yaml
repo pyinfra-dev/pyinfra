@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  frozen: true
+facts:
+  uv.UvProjectInSync:
+    "args=['--frozen'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --frozen

@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  frozen: true
+facts:
+  uv.UvProjectInSync:
+    "args=['--frozen'], directory=/opt/app": true
+commands: []
+noop_description: "project in /opt/app is in sync"

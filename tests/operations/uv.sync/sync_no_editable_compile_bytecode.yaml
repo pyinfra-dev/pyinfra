@@ -1,0 +1,10 @@
+args:
+  - /opt/app
+kwargs:
+  no_editable: true
+  compile_bytecode: true
+facts:
+  uv.UvProjectInSync:
+    "args=['--no-editable', '--compile-bytecode', '--locked'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --no-editable --compile-bytecode

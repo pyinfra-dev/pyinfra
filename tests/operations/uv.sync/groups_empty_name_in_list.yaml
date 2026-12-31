@@ -1,0 +1,8 @@
+args:
+  - /opt/app
+kwargs:
+  groups: [docs, ""]
+exception:
+  name: OperationError
+  message: "`groups` names cannot be empty"
+commands: []

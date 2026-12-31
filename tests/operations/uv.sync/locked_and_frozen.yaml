@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  locked: true
+  frozen: true
+exception:
+  name: OperationError
+  message: "`locked` and `frozen` cannot both be set"
+commands: []

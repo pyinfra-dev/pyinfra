@@ -1,0 +1,7 @@
+arg:
+  directory: /opt/app
+command: "if uv sync --check --directory /opt/app >/dev/null 2>&1; then echo in_sync; else echo out_of_sync; fi"
+requires_command: uv
+output: |
+  in_sync
+fact: true

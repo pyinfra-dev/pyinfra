@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  extras: cpu
+facts:
+  uv.UvProjectInSync:
+    "args=['--extra', 'cpu', '--locked'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --extra cpu

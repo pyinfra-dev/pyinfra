@@ -1,0 +1,9 @@
+args:
+  - /opt/app
+kwargs:
+  extras: [cpu, postgres]
+facts:
+  uv.UvProjectInSync:
+    "args=['--extra', 'cpu', '--extra', 'postgres', '--locked'], directory=/opt/app": false
+commands:
+  - uv sync --no-progress --directory /opt/app --extra cpu --extra postgres

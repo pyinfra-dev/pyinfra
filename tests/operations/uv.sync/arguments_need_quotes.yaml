@@ -1,0 +1,12 @@
+args:
+  - "/opt/my app; rm -rf /"
+kwargs:
+  extras: "cpu; id"
+  groups: ["docs $(id)"]
+  python: "/opt/my python/bin/python3"
+  extra_args: "--index=https://pypi.example.com/simple?a=1&b=2"
+facts:
+  uv.UvProjectInSync:
+    "args=['--extra', 'cpu; id', '--group', 'docs $(id)', '--python', '/opt/my python/bin/python3', '--index=https://pypi.example.com/simple?a=1&b=2', '--locked'], directory=/opt/my app; rm -rf /": false
+commands:
+  - uv sync --no-progress --directory '/opt/my app; rm -rf /' --extra 'cpu; id' --group 'docs $(id)' --python '/opt/my python/bin/python3' '--index=https://pypi.example.com/simple?a=1&b=2'

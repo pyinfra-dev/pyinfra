@@ -6,6 +6,7 @@ Present information provided by ``uv``:
     + where the installed versions of Python are stored
     + where `tools are installed`
     + version of ``uv`` available
+    + whether a project's environment matches its lockfile
 
 
 See https://docs.astral.sh/uv/ for details of ``uv``
@@ -30,6 +31,7 @@ MANAGED_PYTHON = "--managed-python"
 ONLY_INSTALLED = "--only-installed"
 UV_VERSION_MATCHER = re.compile(r"^uv\s+(?P<version>\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?)(?:\s|$)")
 UV_SUPPORTED_SHELLS = ("bash", "csh", "fish", "ksh", "zsh")
+IN_SYNC_MARKER = "in_sync"
 
 _UV_SHELL_CHECK_AWK = " ".join(
     line.strip()
@@ -607,3 +609,52 @@ class UvPythonVersion(FactBase[tuple[int, int, int] | None]):
     @override
     def process(self, output: list[str]) -> tuple[int, int, int] | None:
         return parse_python_version(output)
+
+
+class UvProjectInSync(FactBase[bool]):
+    """
+    Returns whether ``uv sync`` would leave a project as it is, as reported by
+    ``uv sync --check``.
+
+    + directory: the project directory
+    + args: the arguments of the ``uv sync`` to check, eg ``["--extra", "cpu", "--frozen"]``.
+      Default None
+
+    A check that fails for any other reason counts as out of sync too: no project or
+    interpreter, or a uv older than 0.6.10, which has no ``--check``. Without ``--locked``
+    or ``--frozen`` in ``args``, a ``uv.lock`` that is missing or would be rewritten does not
+    count as out of sync as long as the environment stays the same.
+    """
+
+    @override
+    @staticmethod
+    def default() -> bool:
+        return False
+
+    @override
+    def requires_command(self, *args, **kwargs) -> str:
+        return UV_CMD
+
+    @override
+    def command(self, directory: str, args: list[str] | None = None) -> StringCommand:
+        return StringCommand(
+            "if",
+            UV_CMD,
+            "sync",
+            "--check",
+            "--directory",
+            QuoteString(directory),
+            *(QuoteString(arg) for arg in args or []),
+            ">/dev/null 2>&1;",
+            "then",
+            f"echo {IN_SYNC_MARKER};",
+            "else",
+            "echo out_of_sync;",
+            "fi",
+        )
+
+    @override
+    def process(self, output: list[str]) -> bool:
+        if not output:
+            return self.default()
+        return output[0].strip() == IN_SYNC_MARKER
