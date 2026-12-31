@@ -18,7 +18,7 @@ from pyinfra.api import QuoteString, StringCommand, operation
 from pyinfra.facts.supervisorctl import SupervisorctlStatus, _make_supervisorctl_command
 
 
-@operation()
+@operation(_hidden_args=("password",))
 def process(
     process: str,
     running: bool | None = True,
@@ -118,7 +118,7 @@ def process(
         yield StringCommand(supervisorctl_command, QuoteString(command), QuoteString(process))
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("password",))
 def reread(
     config_file: str | None = None,
     server_url: str | None = None,
@@ -146,7 +146,7 @@ def reread(
     )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("password",))
 def update(
     groups: list[str] | None = None,
     config_file: str | None = None,
@@ -193,7 +193,7 @@ def update(
     yield StringCommand(*command_bits)
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("password",))
 def reload(
     config_file: str | None = None,
     server_url: str | None = None,
@@ -220,7 +220,7 @@ def reload(
     )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("password",))
 def add(
     group: str,
     config_file: str | None = None,
@@ -250,7 +250,7 @@ def add(
     )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("password",))
 def remove(
     group: str,
     config_file: str | None = None,
@@ -280,7 +280,7 @@ def remove(
     )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("password",))
 def clear(
     process: str,
     config_file: str | None = None,
@@ -310,7 +310,7 @@ def clear(
     )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("password",))
 def signal(
     signal: str,
     process: str,

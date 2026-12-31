@@ -820,7 +820,7 @@ def plugin(
         )
 
 
-@operation()
+@operation(_hidden_args=("password",))
 def login(
     username: str,
     password: str,

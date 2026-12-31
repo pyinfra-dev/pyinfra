@@ -1,6 +1,9 @@
 from collections import defaultdict
+from importlib import import_module
+from inspect import getclosurevars
 from io import BytesIO, RawIOBase, StringIO
 from os import makedirs, path
+from pkgutil import walk_packages
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import MagicMock, mock_open, patch
@@ -10,6 +13,7 @@ import time
 import jinja2
 
 import pyinfra
+from pyinfra import operations
 from pyinfra.api import (
     BaseStateCallback,
     Config,
@@ -43,6 +47,17 @@ class TestOperationMeta(TestCase):
     def test_operation_meta_repr_changes(self):
         op_meta = OperationMeta("hash", True)
         assert repr(op_meta) == "OperationMeta(executed=False, maybeChange=True, hash=hash)"
+
+
+class TestPasswordArguments(TestCase):
+    def test_passwords_are_not_displayed(self):
+        displayed = []
+        for module in walk_packages(operations.__path__, "pyinfra.operations."):
+            for name, op in vars(import_module(module.name)).items():
+                if hasattr(op, "_inner"):
+                    args = getclosurevars(op).nonlocals["named_parameters"]
+                    displayed += [f"{name}({arg})" for arg in args if arg.endswith("password")]
+        assert displayed == []
 
 
 class TestOperationsApi(PatchSSHTestCase):
