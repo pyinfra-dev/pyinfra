@@ -1,8 +1,9 @@
 {
-    "command": "git config --global -l || true",
+    "command": "git --no-pager config --global -l -z || true",
     "requires_command": "git",
     "output": [
-        "user.email=nick@gmail.com"
+        "user.email",
+        "nick@gmail.com\u0000"
     ],
     "fact": {
         "user.email": ["nick@gmail.com"]

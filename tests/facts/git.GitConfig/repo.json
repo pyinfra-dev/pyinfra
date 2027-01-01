@@ -1,9 +1,10 @@
 {
     "arg": "myrepo",
-    "command": "! test -d myrepo || (cd myrepo && git config --local -l)",
+    "command": "! test -d myrepo || (cd myrepo && git --no-pager config --local -l -z)",
     "requires_command": "git",
     "output": [
-        "user.email=nick@gmail.com"
+        "user.email",
+        "nick@gmail.com\u0000"
     ],
     "fact": {
         "user.email": ["nick@gmail.com"]

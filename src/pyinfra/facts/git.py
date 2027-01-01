@@ -49,22 +49,24 @@ class GitConfig(GitFactBase):
     def command(self, repo=None, system=False) -> str:
         if repo is None:
             level = "--system" if system else "--global"
-            return f"git config {level} -l || true"
+            return f"git --no-pager config {level} -l -z || true"
 
         repo = shlex.quote(repo)
-        return f"! test -d {repo} || (cd {repo} && git config --local -l)"
+        return f"! test -d {repo} || (cd {repo} && git --no-pager config --local -l -z)"
 
     @override
     def process(self, output: list[str]) -> dict[str, list[str]]:
         items: dict[str, list[str]] = {}
 
-        for line in output:
-            if "=" in line:
-                key, value = line.split("=", 1)
-            else:
-                # A valueless key is git shorthand for implicit boolean true
-                key, value = line, "true"
-            items.setdefault(key, []).append(value)
+        # Values can contain newlines, so entries are NUL separated: "key\nvalue\0"
+        for entry in "\n".join(output).split("\0"):
+            key, separator, value = entry.partition("\n")
+            # A pseudoTTY (_get_pty) turns "\n" into "\r\n"
+            key = key.removesuffix("\r")
+            if not key:
+                continue
+            # A valueless key is git shorthand for implicit boolean true
+            items.setdefault(key, []).append(value if separator else "true")
 
         return items
 
