@@ -1,0 +1,22 @@
+args:
+  - INPUT
+  - ACCEPT
+kwargs:
+  version: 6
+  protocol: tcp
+  source: 2001:db8::1
+  not_destination: 2001:db8::4
+  destination_port: 443
+facts:
+  iptables.Ip6tablesRules:
+    table=filter:
+      - chain: INPUT
+        source: 2001:db8::1/128
+        not_destination: 2001:db8::4/128
+        protocol: tcp
+        jump: ACCEPT
+        extras:
+          - ["--dport", "443"]
+          - ["-m", tcp]
+commands: []
+noop_description: iptables INPUT rule exists

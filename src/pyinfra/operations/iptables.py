@@ -227,9 +227,12 @@ def rule(
         "extras": sorted(extras_list),
     }
 
+    # iptables-save always prints a mask, also for a single host
+    host_mask = 32 if version == 4 else 128
+
     definition = {
         key: (
-            f"{value}/32"
+            f"{value}/{host_mask}"
             if (
                 key in ("source", "not_source", "destination", "not_destination")
                 and "/" not in value
