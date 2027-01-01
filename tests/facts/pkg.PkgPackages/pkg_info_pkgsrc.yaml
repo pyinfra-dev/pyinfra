@@ -1,0 +1,178 @@
+command: if command -v pkg >/dev/null 2>&1; then pkg query '%n %v %k' && echo __pyinfra_pkg_remote__ && pkg version -vURL=; else pkg_info || true; fi
+output: |
+  bootstrap-mk-files-20180901 *.mk files for the bootstrap bmake utility
+  libarchive-3.4.3    Library to read/create different archive formats
+  bzip2-1.0.8         Block-sorting file compressor
+  pkg_install-20211115 Package management and administration tools for pkgsrc
+  mozilla-rootcerts-1.0.20220614 Root CA certificates from the Mozilla Project
+  pkg_alternatives-1.7 Generic wrappers for programs with similar interfaces
+  pkgin-21.12.0nb2    Apt / yum like tool for managing pkgsrc binary packages
+  bmake-20200524nb1   Portable (autoconf) version of NetBSD 'make' utility
+  cwrappers-20220403  pkgsrc compiler wrappers
+  xz-5.2.5nb1         General-purpose data compression software
+  pkgsrc-gnupg-keys-20201014 GnuPG keys for pkgsrc infrastructure
+  openssl-1.1.1q      Secure Socket Layer and cryptographic library
+  CRF++-0.58          Yet Another CRF toolkit
+  gramofile-1.6P      Tool for ripping audio from vinyl
+  opensource-cobol-1.5.1J UTF-8 version of opensource COBOL, OpenCOBOL with Japanese extensions
+  dcdflib.c-1.1nb1    Library of C Routines for Cumulative Distribution Functions
+  hint.serial-98.06.12 Scalable benchmark for testing CPU and memory performance
+  ncurses-6.5         CRT screen handling and optimization package
+  tcl-8.6.14nb1       Tool Command Language, a dynamic language
+  readline-8.2nb2     GNU library that can recall and edit previous input
+  libltdl-2.4.7       Generic shared library support (libltdl abstraction library)
+  gmp-6.3.0           Library for arbitrary precision arithmetic
+  db4-4.8.30nb1       Berkeley DB version 4 from Oracle
+  zlib-1.3.1          General purpose data compression library
+  sqlite3-3.46.0nb1   SQL Database Engine in a C Library
+fact:
+  bootstrap-mk-files:
+    name: bootstrap-mk-files
+    installed_versions:
+      - '20180901'
+    available_version: null
+    status: installed
+  libarchive:
+    name: libarchive
+    installed_versions:
+      - 3.4.3
+    available_version: null
+    status: installed
+  bzip2:
+    name: bzip2
+    installed_versions:
+      - 1.0.8
+    available_version: null
+    status: installed
+  pkg_install:
+    name: pkg_install
+    installed_versions:
+      - '20211115'
+    available_version: null
+    status: installed
+  mozilla-rootcerts:
+    name: mozilla-rootcerts
+    installed_versions:
+      - 1.0.20220614
+    available_version: null
+    status: installed
+  pkg_alternatives:
+    name: pkg_alternatives
+    installed_versions:
+      - '1.7'
+    available_version: null
+    status: installed
+  pkgin:
+    name: pkgin
+    installed_versions:
+      - 21.12.0nb2
+    available_version: null
+    status: installed
+  bmake:
+    name: bmake
+    installed_versions:
+      - 20200524nb1
+    available_version: null
+    status: installed
+  cwrappers:
+    name: cwrappers
+    installed_versions:
+      - '20220403'
+    available_version: null
+    status: installed
+  xz:
+    name: xz
+    installed_versions:
+      - 5.2.5nb1
+    available_version: null
+    status: installed
+  pkgsrc-gnupg-keys:
+    name: pkgsrc-gnupg-keys
+    installed_versions:
+      - '20201014'
+    available_version: null
+    status: installed
+  openssl:
+    name: openssl
+    installed_versions:
+      - 1.1.1q
+    available_version: null
+    status: installed
+  CRF++:
+    name: CRF++
+    installed_versions:
+      - '0.58'
+    available_version: null
+    status: installed
+  gramofile:
+    name: gramofile
+    installed_versions:
+      - 1.6P
+    available_version: null
+    status: installed
+  opensource-cobol:
+    name: opensource-cobol
+    installed_versions:
+      - 1.5.1J
+    available_version: null
+    status: installed
+  dcdflib.c:
+    name: dcdflib.c
+    installed_versions:
+      - 1.1nb1
+    available_version: null
+    status: installed
+  hint.serial:
+    name: hint.serial
+    installed_versions:
+      - 98.06.12
+    available_version: null
+    status: installed
+  ncurses:
+    name: ncurses
+    installed_versions:
+      - '6.5'
+    available_version: null
+    status: installed
+  tcl:
+    name: tcl
+    installed_versions:
+      - 8.6.14nb1
+    available_version: null
+    status: installed
+  readline:
+    name: readline
+    installed_versions:
+      - 8.2nb2
+    available_version: null
+    status: installed
+  libltdl:
+    name: libltdl
+    installed_versions:
+      - 2.4.7
+    available_version: null
+    status: installed
+  gmp:
+    name: gmp
+    installed_versions:
+      - 6.3.0
+    available_version: null
+    status: installed
+  db4:
+    name: db4
+    installed_versions:
+      - 4.8.30nb1
+    available_version: null
+    status: installed
+  zlib:
+    name: zlib
+    installed_versions:
+      - 1.3.1
+    available_version: null
+    status: installed
+  sqlite3:
+    name: sqlite3
+    installed_versions:
+      - 3.46.0nb1
+    available_version: null
+    status: installed
