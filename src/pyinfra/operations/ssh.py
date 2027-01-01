@@ -157,7 +157,7 @@ def upload(
         connection_target = "@".join((user, hostname))
 
     if ssh_keyscan:
-        yield from keyscan._inner(hostname)
+        yield from keyscan._inner(hostname, port=port)
 
     # If we're not using sudo on the remote side, just scp the file over
     if not use_remote_sudo:
@@ -231,7 +231,7 @@ def download(
         connection_target = "@".join((user, hostname))
 
     if ssh_keyscan:
-        yield from keyscan._inner(hostname)
+        yield from keyscan._inner(hostname, port=port)
 
     # Download the file with scp
     scp_source = StringCommand(

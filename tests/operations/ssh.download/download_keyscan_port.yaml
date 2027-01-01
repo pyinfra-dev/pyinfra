@@ -1,0 +1,18 @@
+args:
+  - xm-ssh-b
+  - /root/b.txt
+kwargs:
+  port: 2222
+  ssh_keyscan: true
+facts:
+  server.Home: /root
+  files.Directory:
+    path=/root/.ssh:
+      mode: 700
+  files.File:
+    path=/root/b.txt: null
+  files.FindInFile:
+    extended_regex=False, interpolate_variables=False, path=/root/.ssh/known_hosts, pattern=xm-ssh-b: []
+commands:
+  - ssh-keyscan -p 2222 xm-ssh-b >> /root/.ssh/known_hosts
+  - scp -P 2222 xm-ssh-b:/root/b.txt /root/b.txt
