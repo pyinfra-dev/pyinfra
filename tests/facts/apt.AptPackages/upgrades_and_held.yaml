@@ -1,0 +1,28 @@
+command: LC_ALL=C apt list --installed && echo __pyinfra_apt_held__ && apt-mark showhold
+requires_command: apt
+output: |
+  Listing...
+  dpkg/now 1.21.1ubuntu2.6 amd64 [installed,upgradable to: 1.21.1ubuntu2.7]
+  libc-bin/now 2.35-0ubuntu3.19 amd64 [installed,upgradable to: 2.35-0ubuntu3.20]
+  nano/now 6.2-1 amd64 [residual-config]
+  zlib1g/jammy-updates,jammy-security,now 1:1.2.11.dfsg-2ubuntu9.2 amd64 [installed]
+  zlib1g/jammy-updates,jammy-security,now 1:1.2.11.dfsg-2ubuntu9.2 i386 [installed]
+  __pyinfra_apt_held__
+  dpkg
+  zlib1g:i386
+fact:
+  dpkg:
+    name: dpkg
+    installed_versions: ["1.21.1ubuntu2.6"]
+    available_version: "1.21.1ubuntu2.7"
+    status: held
+  libc-bin:
+    name: libc-bin
+    installed_versions: ["2.35-0ubuntu3.19"]
+    available_version: "2.35-0ubuntu3.20"
+    status: upgradeable
+  zlib1g:
+    name: zlib1g
+    installed_versions: ["1:1.2.11.dfsg-2ubuntu9.2"]
+    available_version: null
+    status: held

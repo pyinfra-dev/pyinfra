@@ -6,7 +6,10 @@ kwargs:
 facts:
   deb.DebPackages:
     git:
-      - "1:2.39.5-0+deb12u2"
+      name: git
+      installed_versions: ["1:2.39.5-0+deb12u2"]
+      available_version: "1:2.39.5-0+deb12u3"
+      status: upgradeable
   apt.AptPackageProvides: {}
 commands:
   - 'DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install git'

@@ -7,6 +7,7 @@ from __future__ import annotations
 import io
 import re
 from datetime import datetime, timedelta, UTC
+from typing import Any
 from urllib.parse import urlparse
 
 from pyinfra import host
@@ -25,12 +26,20 @@ from pyinfra.facts.apt import (
 from pyinfra.facts.deb import DebPackage, DebPackages
 from pyinfra.facts.files import File
 from pyinfra.facts.server import Date
+from pyinfra.facts.util.packages import PackageInfo, PackageStatus
 from pyinfra.operations import files, gpg
 
 from .util.packaging import ensure_packages
 
 APT_UPDATE_FILENAME = "/var/lib/apt/periodic/update-success-stamp"
 APT_KEYRING_DIRS = ["/etc/apt/trusted.gpg.d", "/etc/apt/keyrings", "/usr/share/keyrings"]
+
+
+def _get_deb_packages() -> dict[str, PackageInfo]:
+    return {
+        name: PackageInfo.from_dict(package) if isinstance(package, dict) else package
+        for name, package in host.get_fact(DebPackages).items()
+    }
 
 
 def _simulate_then_perform(command: str, wait_for_lock: bool | int = False):
@@ -431,13 +440,15 @@ def deb(src: str, present=True, force=False, wait_for_lock: bool | int = False):
 
     # Check for file .deb information (if file is present)
     info = host.get_fact(DebPackage, package=src)
-    current_packages = host.get_fact(DebPackages)
+    current_packages = _get_deb_packages()
 
     exists = False
 
     # We have deb info! Check against installed packages
-    if info and info.get("version") in current_packages.get(info.get("name"), {}):
-        exists = True
+    if info:
+        current_package = current_packages.get(info.get("name"))
+        if current_package and info.get("version") in current_package.installed_versions:
+            exists = True
 
     # Package does not exist and we want?
     if present:
@@ -610,7 +621,7 @@ def packages(
 
     + packages: list of packages to ensure
     + present: whether the packages should be installed
-    + latest: whether to upgrade packages without a specified version
+    + latest: upgrade installed packages without a specified version when an upgrade is available
     + only_upgrade: with ``present=True``, skip missing packages and upgrade installed packages
       (implies ``latest=True`` for packages without a version)
     + update: run ``apt update`` before installing packages
@@ -625,6 +636,12 @@ def packages(
     + extra_uninstall_args: additional arguments to the apt uninstall command
     + wait_for_lock: wait for the apt lock instead of failing instantly, ``True``
       waits up to 60 seconds, an integer sets the timeout in seconds
+
+    Held packages (see ``apt.hold``) are kept at their installed version, including with
+    ``latest=True``. Explicit removal is still attempted.
+
+    With ``extra_install_args``, ``latest=True`` always runs apt, as arguments like
+    ``-t <release>`` can change which upgrades are available.
 
     Versions:
         Package versions can be pinned like apt: ``<pkg>=<version>``
@@ -645,7 +662,7 @@ def packages(
             update=True,
         )
 
-        # Install the latest versions of packages (always check)
+        # Install the latest versions of packages
         apt.packages(
             name="Install latest Vim",
             packages=["vim"],
@@ -685,7 +702,7 @@ def packages(
 
     uninstall_command = " ".join(uninstall_command_args)
 
-    current_packages = host.get_fact(DebPackages)
+    current_packages = _get_deb_packages()
 
     if present and only_upgrade and packages is not None:
         requested = [packages] if isinstance(packages, str) else packages
@@ -695,7 +712,7 @@ def packages(
             base_name = re.split(r"[:/]", name, maxsplit=1)[0]
             if base_name not in current_packages:
                 host.noop(f"package {spec} is not installed")
-            elif name == base_name and version in current_packages[name]:
+            elif name == base_name and version in current_packages[name].installed_versions:
                 host.noop(f"package {name} is installed ({version})")
             else:
                 packages.append(spec)
@@ -708,11 +725,22 @@ def packages(
         # "Reverse Provides:" lists only other packages, so check the name itself too
         return [package, *host.get_fact(AptPackageProvides, package=package)]
 
+    packages_to_compare: dict[str, Any] = dict(current_packages)
+    if extra_install_args:
+        # Arguments such as ``-t <release>`` can select a version the fact does not know
+        # about. The plain version set makes ensure_packages always try the upgrade.
+        packages_to_compare = {
+            name: package
+            if package.status is PackageStatus.HELD
+            else set(package.installed_versions)
+            for name, package in current_packages.items()
+        }
+
     # Compare/ensure packages are present/not
     yield from ensure_packages(
         host,
         packages,
-        current_packages,
+        packages_to_compare,
         present,
         install_command=noninteractive_apt(
             install_command, force=force, wait_for_lock=wait_for_lock

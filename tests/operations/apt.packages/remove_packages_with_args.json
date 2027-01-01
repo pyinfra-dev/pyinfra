@@ -8,7 +8,10 @@
     },
     "facts": {
         "deb.DebPackages": {
-            "git": [""]
+            "git": {
+                "name": "git",
+                "installed_versions": []
+            }
         },
         "apt.AptPackageProvides": {
             "package=git": []

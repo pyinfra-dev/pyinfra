@@ -8,6 +8,8 @@ from unittest import TestCase, skipIf
 
 from pyinfra.api import FactProcessError
 from pyinfra.facts.apk import ApkPackages
+from pyinfra.facts.apt import AptPackages
+from pyinfra.facts.deb import DebPackages
 from pyinfra.facts.nix import NixProfilePackages, parse_store_path_version
 from pyinfra.facts.pacman import PacmanPackages
 from pyinfra.facts.pkg import PkgPackages
@@ -116,6 +118,49 @@ class TestApkPackagesCommand(TestCase):
             )
 
         assert result.returncode == 1
+
+
+class TestAptPackagesCommands(TestCase):
+    def run_fact_command(self, command: str, scripts: dict[str, str]):
+        # The YAML fact harness cannot assert shell exit statuses.
+        with TemporaryDirectory() as temp_dir:
+            for name, body in scripts.items():
+                path = Path(temp_dir, name)
+                path.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
+                path.chmod(0o755)
+
+            return subprocess.run(
+                command,
+                shell=True,
+                executable="/bin/sh",
+                env={"PATH": temp_dir},
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=10,
+            )
+
+    @skipIf(os.name == "nt", "requires a POSIX shell")
+    def test_deb_upgrade_check_failure_is_not_masked(self):
+        result = self.run_fact_command(
+            DebPackages().command(), {"dpkg": "echo 'ii  vim 9.0 amd64 editor'", "apt": "exit 100"}
+        )
+        assert result.returncode == 100
+
+    @skipIf(os.name == "nt", "requires a POSIX shell")
+    def test_deb_without_apt(self):
+        result = self.run_fact_command(
+            DebPackages().command(), {"dpkg": "echo 'ii  vim 9.0 amd64 editor'"}
+        )
+        assert result.returncode == 0
+        assert set(DebPackages().process(result.stdout.splitlines())) == {"vim"}
+
+    @skipIf(os.name == "nt", "requires a POSIX shell")
+    def test_apt_failure_is_not_masked(self):
+        result = self.run_fact_command(
+            AptPackages().command(), {"apt": "exit 100", "apt-mark": "exit 0"}
+        )
+        assert result.returncode == 100
 
 
 class TestPkgPackagesCommand(TestCase):

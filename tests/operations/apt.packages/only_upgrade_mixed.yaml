@@ -8,9 +8,13 @@ kwargs:
 facts:
   deb.DebPackages:
     vim:
-      - "9.1"
+      name: vim
+      installed_versions: ["9.1"]
+      available_version: "9.2"
+      status: upgradeable
     git:
-      - "2.47.0"
+      name: git
+      installed_versions: ["2.47.0"]
 commands:
   - DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install --only-upgrade git=2.48.0
   - DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" install --only-upgrade vim

@@ -1,0 +1,11 @@
+command: dpkg -l && echo __pyinfra_deb_upgradeable__ && if command -v apt >/dev/null 2>&1; then LC_ALL=C apt list --upgradable; fi
+requires_command: dpkg
+output: |
+  ii  wget 1.21.3-1+b2 amd64 retrieves files from the web
+  __pyinfra_deb_upgradeable__
+fact:
+  wget:
+    name: wget
+    installed_versions: ["1.21.3-1+b2"]
+    available_version: null
+    status: installed

@@ -9,8 +9,14 @@
     },
     "facts": {
         "deb.DebPackages": {
-            "git": [""],
-            "python-pip": [""]
+            "git": {
+                "name": "git",
+                "installed_versions": []
+            },
+            "python-pip": {
+                "name": "python-pip",
+                "installed_versions": []
+            }
         },
         "apt.AptPackageProvides": {
             "package=git": [],

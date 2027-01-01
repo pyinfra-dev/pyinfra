@@ -7,7 +7,8 @@ kwargs:
 facts:
   deb.DebPackages:
     nodejs:
-      - 26.13.1-1nodesource1
+      name: nodejs
+      installed_versions: [26.13.1-1nodesource1]
   apt.AptPackageProvides:
     "package=nodejs":
       - - nsolid

@@ -1,5 +1,5 @@
 {
-    "command": "dpkg -l",
+    "command": "dpkg -l && echo __pyinfra_deb_upgradeable__ && if command -v apt >/dev/null 2>&1; then LC_ALL=C apt list --upgradable; fi",
     "requires_command": "dpkg",
     "output": [
         "hi  matrix-synapse-py3 1.37.1+bionic1 amd64 Open federated Instant Messaging and VoIP server",
@@ -7,8 +7,23 @@
         "hi  wireguard 1.0.20200513-1~18.04.2 all fast, modern, secure kernel VPN tunnel (metapackage)"
     ],
     "fact": {
-        "matrix-synapse-py3": ["1.37.1+bionic1"],
-        "miniflux": ["2.0.31"],
-        "wireguard": ["1.0.20200513-1~18.04.2"]
+        "matrix-synapse-py3": {
+            "name": "matrix-synapse-py3",
+            "installed_versions": ["1.37.1+bionic1"],
+            "available_version": null,
+            "status": "held"
+        },
+        "miniflux": {
+            "name": "miniflux",
+            "installed_versions": ["2.0.31"],
+            "available_version": null,
+            "status": "held"
+        },
+        "wireguard": {
+            "name": "wireguard",
+            "installed_versions": ["1.0.20200513-1~18.04.2"],
+            "available_version": null,
+            "status": "held"
+        }
     }
 }

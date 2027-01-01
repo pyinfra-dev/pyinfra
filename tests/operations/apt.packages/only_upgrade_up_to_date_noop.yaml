@@ -1,0 +1,12 @@
+args:
+  - curl
+kwargs:
+  only_upgrade: true
+facts:
+  deb.DebPackages:
+    curl:
+      name: curl
+      installed_versions: ["7.88.1-10"]
+      status: installed
+commands: []
+noop_description: package curl is up to date (7.88.1-10)
