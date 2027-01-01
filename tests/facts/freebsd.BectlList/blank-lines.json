@@ -1,0 +1,17 @@
+{
+    "requires_command": "bectl",
+    "command": "bectl list -H",
+    "output": [
+        "",
+        "default\tNR\t/\t1.39G\t2026-12-31 17:08\r\n",
+        ""
+    ],
+    "fact": {
+        "default": {
+            "active": "NR",
+            "mountpoint": "/",
+            "space": "1.39G",
+            "created": "2026-12-31 17:08"
+        }
+    }
+}

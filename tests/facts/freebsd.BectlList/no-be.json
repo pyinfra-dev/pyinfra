@@ -1,0 +1,6 @@
+{
+    "requires_command": "bectl",
+    "command": "bectl list -H",
+    "output": [],
+    "fact": {}
+}

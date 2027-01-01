@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from typing import TypedDict
 from typing_extensions import override
 
 from pyinfra.api import FactBase
@@ -68,3 +69,48 @@ class PkgPackage(FactBase):
             )
 
         return command
+
+
+class BootEnvironment(TypedDict):
+    active: str
+    mountpoint: str
+    space: str
+    created: str
+
+
+class BectlList(FactBase):
+    default = dict
+
+    @override
+    def requires_command(self) -> str:
+        return "bectl"
+
+    @override
+    def command(self) -> str:
+        return "bectl list -H"
+
+    @override
+    def process(self, output: list[str]) -> dict[str, BootEnvironment]:
+        result: dict[str, BootEnvironment] = {}
+
+        if not output:
+            return result
+
+        for raw_line in output:
+            line = raw_line.rstrip("\r\n")
+            if not line:
+                continue
+
+            parts = line.split("\t")
+            if len(parts) != 5:
+                raise ValueError(f"Unexpected bectl output line: {raw_line!r}")
+
+            be, active, mountpoint, space, created = parts
+            result[be] = {
+                "active": active,
+                "mountpoint": mountpoint,
+                "space": space,
+                "created": created,
+            }
+
+        return result
