@@ -3,7 +3,7 @@ from __future__ import annotations
 import hashlib
 from functools import wraps
 from hashlib import md5, sha1, sha256
-from inspect import getframeinfo, stack
+from inspect import currentframe, getframeinfo, stack
 from io import BytesIO, StringIO
 import os.path
 from os import getcwd, stat
@@ -117,14 +117,20 @@ def get_caller_frameinfo(frame_offset: int = 0):
 
 
 def get_operation_order_from_stack(state: State):
-    stack_items = list(reversed(stack()))
+    # Walk the frames directly: `inspect.stack` looks up the source of every frame, and this
+    # runs for every operation on every host.
+    stack_items: list[tuple[str, int]] = []
+    frame = currentframe()
+    while frame is not None:
+        stack_items.append((frame.f_code.co_filename, frame.f_lineno))
+        frame = frame.f_back
+    stack_items.reverse()
 
     i = 0
     # Find the *first* occurrence of our deploy file in the reversed stack
     if state.current_deploy_filename:
-        for i, stack_item in enumerate(stack_items):
-            frame = getframeinfo(stack_item[0])
-            if frame.filename == state.current_deploy_filename:
+        for i, (filename, _) in enumerate(stack_items):
+            if filename == state.current_deploy_filename:
                 break
 
     # Now generate a list of line numbers *following that file*
@@ -133,15 +139,11 @@ def get_operation_order_from_stack(state: State):
     if pyinfra.is_cli:
         line_numbers.append(state.current_op_file_number)
 
-    for stack_item in stack_items[i:]:
-        frame = getframeinfo(stack_item[0])
-
-        if frame.filename.startswith(PYINFRA_INSTALL_DIR):
+    for filename, lineno in stack_items[i:]:
+        if filename.startswith(PYINFRA_INSTALL_DIR):
             continue
 
-        line_numbers.append(frame.lineno)
-
-    del stack_items
+        line_numbers.append(lineno)
 
     return line_numbers
 
