@@ -26,6 +26,7 @@ from paramiko.agent import Agent, AgentRequestHandler
 from paramiko.hostkeys import HostKeyEntry
 from paramiko.message import Message
 from paramiko.pkey import PKey, UnknownKeyType
+from paramiko.transport import Transport
 from typing_extensions import Buffer, override
 
 from pyinfra import logger
@@ -238,6 +239,24 @@ def _attach_identity_with_certificate(cfg: dict, host_config: dict) -> None:
             continue
         cfg.pop("key_filename", None)
         return
+
+
+def _set_tcp_nodelay(transport: Transport | None) -> None:
+    # Commands are many small packets, which Nagle's algorithm holds back until the server's
+    # delayed ACK arrives, around 40ms per command. OpenSSH sets this option as well.
+    sock = getattr(transport, "sock", None)
+
+    # Proxy commands and jump host channels are not TCP sockets and have no such option
+    if not isinstance(sock, socket.socket) or sock.family not in (
+        socket.AF_INET,
+        socket.AF_INET6,
+    ):
+        return
+
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    except OSError as e:
+        logger.debug("Could not set TCP_NODELAY on the SSH socket: %s", e)
 
 
 def get_missing_host_key_policy(policy):
@@ -754,6 +773,8 @@ class SSHClient(ParamikoClient):
                     os.environ["SSH_AUTH_SOCK"] = old_auth_sock
                 else:
                     os.environ.pop("SSH_AUTH_SOCK", None)
+
+        _set_tcp_nodelay(self.get_transport())
 
         if _pyinfra_ssh_forward_agent is not None:
             forward_agent = _pyinfra_ssh_forward_agent

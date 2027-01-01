@@ -3,6 +3,7 @@ import socket
 import sys
 from base64 import b64decode
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import MagicMock, mock_open, patch
 
@@ -194,6 +195,39 @@ KNOWN_HOSTS_EXAMPLE_DATA = f"""
 
 192.168.1.222 ssh-rsa {EXAMPLE_KEY_1}
 """
+
+
+class TestTcpNodelay(TestCase):
+    def _connect(self, sock):
+        def fake_connect(client, hostname, **kwargs):
+            client._transport = SimpleNamespace(sock=sock)
+
+        with (
+            patch("pyinfra.connectors.sshuserclient.client.get_ssh_config", return_value=None),
+            patch("pyinfra.connectors.sshuserclient.client.ParamikoClient.connect", fake_connect),
+        ):
+            SSHClient().connect("node1.example.lan")
+
+    def test_set_on_tcp_socket(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY) == 0
+            self._connect(sock)
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY) != 0
+
+    def test_failure_to_set_does_not_fail_the_connection(self):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.close()
+        self._connect(sock)
+
+    def test_skipped_when_not_a_tcp_socket(self):
+        # Proxy commands and jump host channels have no `setsockopt`
+        self._connect(MagicMock(spec=ProxyCommand))
+
+    @pytest.mark.skipif(not hasattr(socket, "AF_UNIX"), reason="requires unix sockets")
+    def test_skipped_on_unix_socket(self):
+        sock = MagicMock(spec=socket.socket, family=socket.AF_UNIX)
+        self._connect(sock)
+        sock.setsockopt.assert_not_called()
 
 
 class TestSSHUserConfigMissing(TestCase):
