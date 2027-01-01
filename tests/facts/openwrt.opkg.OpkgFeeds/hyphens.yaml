@@ -1,0 +1,43 @@
+command: cat /etc/opkg/distfeeds.conf; echo CUSTOM; cat /etc/opkg/customfeeds.conf
+requires_command: opkg
+output: |
+  src/gz openwrt_core https://downloads.openwrt.org/releases/23.05.5/targets/x86/geode/packages
+  src/gz openwrt_base https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/base
+  src/gz openwrt_luci https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/luci
+  src/gz openwrt_packages https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/packages
+  src/gz openwrt_routing https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/routing
+  src/gz openwrt_telephony https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/telephony
+  CUSTOM
+  # add your custom package feeds here
+  #
+  # src/gz example_feed_name http://www.example.com/path/to/files
+  src/gz openwrt-kmods https://downloads.openwrt.org/releases/23.05.5/targets/x86/64/kmods/5.15.167-1-59d1431675acc6823a33c7eb2323daeb
+fact:
+  openwrt_core:
+    - https://downloads.openwrt.org/releases/23.05.5/targets/x86/geode/packages
+    - src/gz
+    - distribution
+  openwrt_base:
+    - https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/base
+    - src/gz
+    - distribution
+  openwrt_luci:
+    - https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/luci
+    - src/gz
+    - distribution
+  openwrt_packages:
+    - https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/packages
+    - src/gz
+    - distribution
+  openwrt_routing:
+    - https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/routing
+    - src/gz
+    - distribution
+  openwrt_telephony:
+    - https://downloads.openwrt.org/releases/23.05.5/packages/i386_pentium-mmx/telephony
+    - src/gz
+    - distribution
+  openwrt-kmods:
+    - https://downloads.openwrt.org/releases/23.05.5/targets/x86/64/kmods/5.15.167-1-59d1431675acc6823a33c7eb2323daeb
+    - src/gz
+    - custom

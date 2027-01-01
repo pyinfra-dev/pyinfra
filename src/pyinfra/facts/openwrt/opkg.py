@@ -146,7 +146,7 @@ class OpkgFeeds(FactBase[OpkgFeedMap]):
     """
 
     regex = re.compile(
-        r"^(CUSTOM)|(?:\s*(?P<fmt>[\w/]+)\s+(?P<name>[\w]+)\s+(?P<url>[\w./:]+))?(?:\s*#.*)?$"
+        r"^(CUSTOM)|(?:\s*(?P<fmt>[\w/]+)\s+(?P<name>[^\s#]\S*)\s+(?P<url>[^\s#]\S*))?(?:\s*#.*)?$"
     )
 
     @override
