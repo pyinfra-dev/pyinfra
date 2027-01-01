@@ -1017,7 +1017,7 @@ def user_authorized_keys(
             yield from files.line._inner(path=authorized_key_file, line=key, ensure_newline=True)
 
 
-@operation()
+@operation(_hidden_args=("password",))
 def user(
     user: str,
     present=True,
