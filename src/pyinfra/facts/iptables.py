@@ -5,6 +5,7 @@ import shlex
 from typing_extensions import override
 
 from pyinfra.api import FactBase, QuoteString, StringCommand
+from pyinfra.api.exceptions import FactProcessError
 
 # Mapping for iptables code arguments to variable names
 IPTABLES_ARGS = {
@@ -104,6 +105,32 @@ def parse_iptables_rule(line):
     return definition
 
 
+# iptables-nft cannot translate every native nftables construct back into
+# iptables syntax. When a table contains such constructs, iptables-save prints
+# a `# Table ... incompatible ... use 'nft' tool` marker line to stdout and
+# exits 0, then either no dump at all (eg ct mark matches) or a misleading one
+# (eg base chains at a non-standard priority show the wrong policy and omit
+# rules). Parsing either would silently produce wrong fact data. See:
+# https://bugzilla.netfilter.org/show_bug.cgi?id=1659
+def check_nft_compatible(output: list[str]) -> None:
+    """
+    Raise if iptables-save warned that the table cannot be faithfully dumped
+    in iptables syntax.
+    """
+    for line in output:
+        # Only match iptables-save's own `# Table` lines: rule comments are
+        # user-controlled and printed on `-A` lines
+        if line.startswith("# Table") and "incompatible" in line and "'nft' tool" in line:
+            raise FactProcessError(
+                "iptables-save cannot faithfully dump this table: it contains native "
+                "nftables constructs that do not translate back to iptables syntax "
+                "(eg ct mark matches or base chains at a non-standard priority). "
+                "Manage those with nft directly, or keep them out of "
+                "iptables-managed tables. "
+                "See https://bugzilla.netfilter.org/show_bug.cgi?id=1659",
+            )
+
+
 class IptablesRules(FactBase):
     """
     Returns a list of iptables rules for a specific table:
@@ -130,6 +157,8 @@ class IptablesRules(FactBase):
 
     @override
     def process(self, output):
+        check_nft_compatible(output)
+
         rules = []
 
         for line in output:
@@ -185,6 +214,8 @@ class IptablesChains(FactBase):
 
     @override
     def process(self, output):
+        check_nft_compatible(output)
+
         chains = {}
 
         for line in output:
