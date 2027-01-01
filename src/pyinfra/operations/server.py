@@ -1044,7 +1044,7 @@ def user(
     + present: whether this user should exist
     + home: the user's home directory
     + shell: the user's shell
-    + group: the user's primary group
+    + group: the user's primary group, a missing group named after ``user`` is created with it
     + groups: the user's secondary groups
     + append: whether to add `user` to `groups`, w/o losing membership of other groups
     + public_keys: list of public keys to attach to this user, ``home`` must be specified
@@ -1144,6 +1144,9 @@ def user(
         # group rather than failing trying to create it.
         if not group and user in existing_groups:
             group = user
+        # A group named after the user that doesn't exist yet is created by useradd itself.
+        elif group == user and user not in existing_groups:
+            group = None
 
         # Create the user w/home/shell
         args: list[str | QuoteString | StringCommand] = []
