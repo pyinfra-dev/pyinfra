@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pyinfra import host
 from pyinfra.api import operation
-from pyinfra.facts.snap import SnapPackage, SnapPackages
+from pyinfra.facts.snap import SnapPackage, SnapPackageChannels
 
 
 @operation()
@@ -18,6 +18,10 @@ def package(
 ):
     """
     Install/remove a snap package
+
+    Installed snaps already tracking the requested channel are checked with
+    ``snap list`` alone. Other installed snaps are checked with ``snap info``
+    before changing channels.
 
     + packages: List of packages
     + channel: tracking channel
@@ -73,7 +77,7 @@ def package(
     if isinstance(packages, str):
         packages = [packages]
 
-    snap_packages = host.get_fact(SnapPackages)
+    snap_packages = host.get_fact(SnapPackageChannels)
 
     install_packages = []
     remove_packages = []
@@ -84,6 +88,10 @@ def package(
         if package in snap_packages:
             # we want the package
             if present:
+                if channel is not None and snap_packages[package] == channel:
+                    host.noop(f"snap package {package} already tracks {channel}")
+                    continue
+
                 pkg_info = host.get_fact(SnapPackage, package=package)
 
                 # the channel is different

@@ -11,16 +11,9 @@
                 "snap-id": "J60k4JY0HppjwOjW8dZdYc8obXKxujRu",
                 "channel": "latest/stable",
                 "version": "5.6-794016a"
-            },
-            "package=present": {
-                "name": "present",
-                "publisher": "Acme Corp",
-                "snap-id": "fake-snap-id",
-                "channel": "latest/edge",
-                "version": "0.0.1"
             }
         },
-        "snap.SnapPackages": ["core", "core18", "lxd", "present"]
+        "snap.SnapPackageChannels": {"lxd": "latest/stable", "present": "latest/edge"}
     },
     "commands": [
         "snap install not_present --channel=latest/edge",

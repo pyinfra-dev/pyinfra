@@ -6,12 +6,7 @@
     "classic": true
   },
   "facts": {
-    "snap.SnapPackage": {},
-    "snap.SnapPackages": [
-      "core",
-      "core18",
-      "core20"
-    ]
+    "snap.SnapPackageChannels": {"core": "latest/stable"}
   },
   "commands": [
     "snap install --classic nvim --channel=latest/stable"

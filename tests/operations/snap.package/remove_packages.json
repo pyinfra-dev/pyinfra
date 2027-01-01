@@ -4,8 +4,7 @@
         "present": false
     },
     "facts": {
-        "snap.SnapPackage": {},
-        "snap.SnapPackages": ["core", "core18", "lxd", "vlc", "present"]
+        "snap.SnapPackageChannels": {"vlc": "latest/stable", "present": "latest/stable"}
     },
     "commands": [
         "snap remove vlc present"

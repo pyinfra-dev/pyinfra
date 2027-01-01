@@ -4,8 +4,7 @@
         "channel": "4.0/stable"
     },
     "facts": {
-        "snap.SnapPackage": {},
-        "snap.SnapPackages": ["core", "snapd"]
+        "snap.SnapPackageChannels": {"core": "latest/stable"}
     },
     "commands": [
         "snap install lxd --channel=4.0/stable"
