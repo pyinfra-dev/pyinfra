@@ -1,0 +1,11 @@
+arg:
+  target: /srv/it's(/.*)?
+command: set -o pipefail && semanage fcontext -n -l | (grep '^/srv/it'"'"'s(/.*)?' || true)
+requires_command: semanage
+output:
+  - '/srv/it''s(/.*)?                                    all files          system_u:object_r:httpd_sys_content_t:s0 '
+fact:
+  user: system_u
+  role: object_r
+  type: httpd_sys_content_t
+  level: s0

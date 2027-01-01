@@ -1,0 +1,6 @@
+arg:
+  path: /srv/my data/a b
+command: stat -c %C '/srv/my data/a b' || exit 0
+output: |
+  ?
+fact: null
