@@ -1,0 +1,9 @@
+arg:
+  runlevel: my level
+command: rc-status 'my level'
+requires_command: rc-status
+output: |
+  Runlevel: my level
+   crond                                                             [  stopped  ]
+fact:
+  crond: false

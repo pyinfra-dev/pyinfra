@@ -5,7 +5,7 @@ Manage snap packages. See https://snapcraft.io/
 from __future__ import annotations
 
 from pyinfra import host
-from pyinfra.api import operation
+from pyinfra.api import QuoteString, StringCommand, operation
 from pyinfra.facts.snap import SnapPackage, SnapPackages
 
 
@@ -105,14 +105,16 @@ def package(
             else:
                 host.noop(f"snap package {package} is not installed")
 
+    channel_arg = QuoteString(f"--channel={channel}")
+
     install_cmd = ["snap", "install"]
     if classic:
         install_cmd.append("--classic")
     if install_packages:
-        yield " ".join(install_cmd + install_packages + [f"--channel={channel}"])
+        yield StringCommand(*install_cmd, *map(QuoteString, install_packages), channel_arg)
 
     if remove_packages:
-        yield " ".join(["snap", "remove"] + remove_packages)
+        yield StringCommand("snap", "remove", *map(QuoteString, remove_packages))
 
     if refresh_packages:
-        yield " ".join(["snap", "refresh"] + refresh_packages + [f"--channel={channel}"])
+        yield StringCommand("snap", "refresh", *map(QuoteString, refresh_packages), channel_arg)

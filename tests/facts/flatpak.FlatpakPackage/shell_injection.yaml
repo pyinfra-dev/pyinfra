@@ -1,0 +1,6 @@
+arg:
+  package: x; touch /tmp/pwned
+command: flatpak info 'x; touch /tmp/pwned'
+requires_command: flatpak
+output: []
+fact: {}

@@ -1,0 +1,6 @@
+arg:
+  package: x; touch /tmp/pwned
+command: snap info 'x; touch /tmp/pwned'
+requires_command: snap
+output: []
+fact: {}

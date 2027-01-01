@@ -1,0 +1,8 @@
+args:
+  - - hello-world
+kwargs:
+  channel: latest/stable; touch /tmp/pwned
+facts:
+  snap.SnapPackages: []
+commands:
+  - snap install hello-world '--channel=latest/stable; touch /tmp/pwned'

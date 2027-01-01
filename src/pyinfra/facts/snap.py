@@ -4,7 +4,7 @@ import re
 
 from typing_extensions import override
 
-from pyinfra.api import FactBase
+from pyinfra.api import FactBase, QuoteString, StringCommand
 
 
 class SnapBaseFact(FactBase):
@@ -40,8 +40,8 @@ class SnapPackage(SnapBaseFact):
     }
 
     @override
-    def command(self, package):
-        return f"snap info {package}"
+    def command(self, package: str) -> StringCommand:
+        return StringCommand("snap info", QuoteString(package))
 
     @override
     def process(self, output):
