@@ -26,7 +26,7 @@ from pyinfra.facts.mysql import (
 )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("mysql_password",))
 def sql(
     sql: str,
     database: str | None = None,
@@ -54,7 +54,7 @@ def sql(
     )
 
 
-@operation()
+@operation(_hidden_args=("password", "mysql_password"))
 def user(
     user: str,
     present: bool = True,
@@ -288,7 +288,7 @@ def user(
         )
 
 
-@operation()
+@operation(_hidden_args=("mysql_password",))
 def database(
     database: str,
     # Desired database settings
@@ -391,7 +391,7 @@ def database(
         )
 
 
-@operation()
+@operation(_hidden_args=("mysql_password",))
 def privileges(
     user: str,
     privileges: str | list[str] | set[str],
@@ -531,7 +531,7 @@ def privileges(
 _privileges = privileges  # noqa: E305 (for use where kwarg is the same)
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("mysql_password",))
 def dump(
     dest: str,
     database: str | None = None,
@@ -573,7 +573,7 @@ def dump(
     )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("mysql_password",))
 def load(
     src: str,
     database: str | None = None,

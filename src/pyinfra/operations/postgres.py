@@ -26,7 +26,7 @@ from pyinfra.facts.postgres import (
 )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("psql_password",))
 def sql(
     sql: str,
     # Details for speaking to PostgreSQL via `psql` CLI
@@ -58,6 +58,7 @@ def sql(
         "This operation will always execute commands when a password is provided, "
         "as pyinfra cannot reliably validate the current password."
     ),
+    _hidden_args=("password", "psql_password"),
 )
 def role(
     role: str,
@@ -220,7 +221,7 @@ def role(
             host.noop(f"postgresql role {role} exists and does not need updates")
 
 
-@operation()
+@operation(_hidden_args=("psql_password",))
 def database(
     database: str,
     present=True,
@@ -359,7 +360,7 @@ def database(
             host.noop(f"postgresql database {database} already exists with the same parameters")
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("psql_password",))
 def dump(
     dest: str,
     # Details for speaking to PostgreSQL via `psql` CLI
@@ -401,7 +402,7 @@ def dump(
     )
 
 
-@operation(is_idempotent=False)
+@operation(is_idempotent=False, _hidden_args=("psql_password",))
 def load(
     src: str,
     # Details for speaking to PostgreSQL via `psql` CLI
