@@ -1,0 +1,10 @@
+arg:
+  service: null
+  svdir: /root/my services
+command: '[ -d ''/root/my services'' ] && cd ''/root/my services'' && find -mindepth 1 -maxdepth 1 -type l -printf "%f\n" || true'
+output: |
+  demo
+  demo $HOME
+fact:
+  - demo
+  - demo $HOME

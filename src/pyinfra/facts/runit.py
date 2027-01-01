@@ -1,6 +1,6 @@
 from typing_extensions import override
 
-from pyinfra.api import FactBase
+from pyinfra.api import FactBase, QuoteString, StringCommand
 
 
 class RunitStatus(FactBase):
@@ -27,14 +27,15 @@ class RunitStatus(FactBase):
         return "sv"
 
     @override
-    def command(self, service=None, svdir="/var/service") -> str:
+    def command(self, service: str | None = None, svdir: str = "/var/service") -> StringCommand:
+        svdir_env = StringCommand("SVDIR=", QuoteString(svdir), _separator="")
         if service is None:
-            return (
-                f'export SVDIR="{svdir}" && '
-                'cd "$SVDIR" && find * -maxdepth 0 -exec sv status {} + 2>/dev/null'
+            return StringCommand(
+                "export",
+                svdir_env,
+                '&& cd "$SVDIR" && find * -maxdepth 0 -exec sv status {} + 2>/dev/null',
             )
-        else:
-            return f'SVDIR="{svdir}" sv status "{service}"'
+        return StringCommand(svdir_env, "sv status", QuoteString(service))
 
     @override
     def process(self, output):
@@ -66,14 +67,24 @@ class RunitManaged(FactBase):
     default = set
 
     @override
-    def command(self, service=None, svdir="/var/service"):
+    def command(self, service: str | None = None, svdir: str = "/var/service") -> StringCommand:
         if service is None:
-            return (
-                f'[ -d "{svdir}" ] && cd "{svdir}" '
-                '&& find -mindepth 1 -maxdepth 1 -type l -printf "%f\\n" || true'
+            return StringCommand(
+                "[ -d",
+                QuoteString(svdir),
+                "] && cd",
+                QuoteString(svdir),
+                '&& find -mindepth 1 -maxdepth 1 -type l -printf "%f\\n" || true',
             )
-        else:
-            return f'cd "{svdir}" && test -h "{service}" && echo "{service}" || true'
+        return StringCommand(
+            "cd",
+            QuoteString(svdir),
+            "&& test -h",
+            QuoteString(service),
+            "&& echo",
+            QuoteString(service),
+            "|| true",
+        )
 
     @override
     def process(self, output):

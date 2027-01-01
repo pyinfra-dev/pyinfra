@@ -1,0 +1,8 @@
+arg:
+  service: demo $HOME
+  svdir: /root/my services
+command: cd '/root/my services' && test -h 'demo $HOME' && echo 'demo $HOME' || true
+output: |
+  demo $HOME
+fact:
+  - demo $HOME
