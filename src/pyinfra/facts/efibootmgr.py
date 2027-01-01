@@ -91,6 +91,8 @@ class EFIBootMgr(FactBase[EFIBootMgrInfoDict | None]):
             entries = line[len("BootOrder: ") :]
             info["BootOrder"] = list(map(lambda x: int(x, 16), entries.split(",")))
             line = next(output, None)
+        elif line and line.startswith("No BootOrder is set"):
+            line = next(output, None)
 
         # 5. `show_vars`: The actual boot entries
         while line is not None and line.startswith("Boot"):
