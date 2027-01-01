@@ -1,0 +1,30 @@
+{
+    "args": ["testuser"],
+    "kwargs": {
+        "login": false,
+        "superuser": false,
+        "inherit": false,
+        "createdb": false,
+        "createrole": false,
+        "connection_limit": 0,
+        "replication": false
+    },
+    "facts": {
+        "postgres.PostgresRoles": {
+            "psql_database=None, psql_host=None, psql_password=None, psql_port=None, psql_user=None": {
+                "testuser": {
+                    "super": true,
+                    "inherit": true,
+                    "createrole": true,
+                    "createdb": true,
+                    "canlogin": true,
+                    "replication": true,
+                    "connlimit": 5
+                }
+            }
+        }
+    },
+    "commands": [
+        "psql -Ac 'ALTER ROLE \"testuser\" NOLOGIN NOSUPERUSER NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 0'"
+    ]
+}

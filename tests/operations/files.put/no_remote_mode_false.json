@@ -1,0 +1,34 @@
+{
+    "args": [
+        "somefile.txt",
+        "/home/somefile.txt"
+    ],
+    "kwargs": {
+        "user": "testuser",
+        "group": "testgroup",
+        "mode": false
+    },
+    "local_files": {
+        "files": {
+            "somefile.txt": null
+        },
+        "dirs": {}
+    },
+    "facts": {
+        "files.File": {
+            "path=/home/somefile.txt": null
+        },
+        "files.Directory": {
+            "path=/home": true,
+            "path=/home/somefile.txt": null
+        }
+    },
+    "commands": [
+        [
+            "upload",
+            "/somefile.txt",
+            "/home/somefile.txt"
+        ],
+        "chown testuser:testgroup /home/somefile.txt"
+    ]
+}

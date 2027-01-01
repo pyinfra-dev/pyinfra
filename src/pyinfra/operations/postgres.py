@@ -65,11 +65,11 @@ def role(
     present: bool = True,
     password: str | None = None,
     login: bool = True,
-    superuser: bool = False,
-    inherit: bool = False,
-    createdb: bool = False,
-    createrole: bool = False,
-    replication: bool = False,
+    superuser: bool | None = None,
+    inherit: bool | None = None,
+    createdb: bool | None = None,
+    createrole: bool | None = None,
+    replication: bool | None = None,
     connection_limit: int | None = None,
     # Details for speaking to PostgreSQL via `psql` CLI
     psql_user: str | None = None,
@@ -154,8 +154,10 @@ def role(
         ):
             if value:
                 sql_bits.append(key)
+            elif value is False and key == "INHERIT":
+                sql_bits.append("NOINHERIT")
 
-        if connection_limit:
+        if connection_limit is not None:
             sql_bits.append(f"CONNECTION LIMIT {connection_limit}")
 
         if password:
@@ -178,23 +180,19 @@ def role(
         current_role = roles[role]
         should_execute = False
         sql_bits = [f'ALTER ROLE "{role}"']
-        if login and "canlogin" in current_role and current_role["canlogin"] != login:
-            sql_bits.append("LOGIN")
-            should_execute = True
-        if superuser and "super" in current_role and current_role["super"] != superuser:
-            sql_bits.append("SUPERUSER")
-            should_execute = True
-        if inherit and "inherit" in current_role and current_role["inherit"] != inherit:
-            sql_bits.append("INHERIT")
-            should_execute = True
-        if createdb and "createdb" in current_role and current_role["createdb"] != createdb:
-            sql_bits.append("CREATEDB")
-            should_execute = True
-        if createrole and "createrole" in current_role and current_role["createrole"] != createrole:
-            sql_bits.append("CREATEROLE")
-            should_execute = True
+        for flag, value, attribute in (
+            ("LOGIN", login, "canlogin"),
+            ("SUPERUSER", superuser, "super"),
+            ("INHERIT", inherit, "inherit"),
+            ("CREATEDB", createdb, "createdb"),
+            ("CREATEROLE", createrole, "createrole"),
+            ("REPLICATION", replication, "replication"),
+        ):
+            if value is not None and attribute in current_role and current_role[attribute] != value:
+                sql_bits.append(flag if value else f"NO{flag}")
+                should_execute = True
         if (
-            connection_limit
+            connection_limit is not None
             and "connlimit" in current_role
             and current_role["connlimit"] != connection_limit
         ):

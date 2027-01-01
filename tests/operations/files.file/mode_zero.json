@@ -1,0 +1,16 @@
+{
+    "args": ["testfile"],
+    "kwargs": {
+        "mode": 0
+    },
+    "facts": {
+        "files.File": {
+            "path=testfile": {
+                "mode": 644
+            }
+        }
+    },
+    "commands": [
+        "chmod 0 testfile"
+    ]
+}
