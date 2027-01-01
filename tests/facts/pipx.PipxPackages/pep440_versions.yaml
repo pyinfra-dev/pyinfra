@@ -1,0 +1,16 @@
+command: pipx list --short
+requires_command: pipx
+output:
+  - "black 24.4.2"
+  - "mytool 0.1.dev0+g123abc"
+  - "epochtool 1!2.0"
+  - "alphatool 1.0a1.dev0"
+fact:
+  black:
+    - "24.4.2"
+  mytool:
+    - "0.1.dev0+g123abc"
+  epochtool:
+    - "1!2.0"
+  alphatool:
+    - "1.0a1.dev0"
