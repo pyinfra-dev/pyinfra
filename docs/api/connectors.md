@@ -246,6 +246,49 @@ Without proper command wrapping, shell operators and complex commands will fail.
 
 For complete examples see pyinfra's built-in connectors in `pyinfra/connectors/docker.py`, `pyinfra/connectors/chroot.py`, `pyinfra/connectors/ssh.py` and `pyinfra/connectors/local.py`, as well as the command wrapping utilities in `pyinfra/connectors/util.py`.
 
+## Making a connector chain-compatible
+
+To allow a connector to be used as an **inner** layer in a [chain](../connectors/chain.md),
+it must implement a command wrapper and declare how to resolve its runtime identifier.
+
+### Runtime identifier
+
+Set the `runtime_id_field` class attribute to the data key that holds the connector's
+runtime identifier (container name, chroot directory, etc.). The default
+`get_runtime_id()` implementation reads `self.data[self.runtime_id_field]`:
+
+```py
+class MyConnector(BaseConnector):
+    runtime_id_field = "my_container_id"
+```
+
+For more complex resolution (e.g. combining multiple data keys), override
+`get_runtime_id()` directly:
+
+```py
+class MyConnector(BaseConnector):
+    def get_runtime_id(self) -> str:
+        return f"{self.data['remote']}:{self.data['name']}"
+```
+
+`get_runtime_id()` is called *before* `connect()`, so it must work solely from data
+available at construction time.
+
+### Command wrapping
+
+```py
+def wrap_exec_command(self, command: StringCommand, container_id: str) -> StringCommand:
+    """Return a command that runs ``command`` inside this connector's target."""
+    return StringCommand("my-tool", "exec", container_id, "--", "sh", "-c", QuoteString(command))
+```
+
+The `container_id` parameter is the value returned by `get_runtime_id()`. The returned
+command will be executed in the *parent* connector's context.
+
+The wrapped command must forward stdin to the target: file uploads through a chain are
+streamed into a `cat` running in the innermost target, rather than staged as a temporary
+copy on each layer. This is why the Docker connector passes `-i` to `docker exec`.
+
 
 ## pyproject.toml
 

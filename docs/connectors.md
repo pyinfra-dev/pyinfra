@@ -12,6 +12,7 @@ All built-in connector pages are listed below. Each page contains examples and t
 
 ### Available connectors
 
+- [`@chain`](connectors/chain.md): Chain multiple connectors to reach nested targets.
 - [`@chroot`](connectors/chroot.md): Execute operations within another root.
 - [`@docker`](connectors/docker.md): Create or modify Docker containers.
 - [`@dockerssh`](connectors/dockerssh.md): Run commands in Docker containers on a remote machine.
