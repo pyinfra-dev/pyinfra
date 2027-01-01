@@ -1,0 +1,45 @@
+{
+    "command": "gpg --list-secret-keys --with-colons",
+    "requires_command": "gpg",
+    "output": [
+        "sec:u:3072:1:5652C1A1D52CBF9F:1798634722:::u:::cESCA:::+:::23::0:",
+        "fpr:::::::::A7DAA32C669689D0270532445652C1A1D52CBF9F:",
+        "grp:::::::::3ADB461E6CA3819FD4927038F73517352500AD8F:",
+        "uid:u::::1798634722::F2E723F89EE13F7007A48DDACDB395768100ABC3::Test User <test@example.com>::::::::::0:",
+        "ssb:u:3072:1:BFE1F2D4B7F99C44:1798634722::::::s:::+:::23:",
+        "fpr:::::::::D5252AC499498FBE05AE95DCBFE1F2D4B7F99C44:",
+        "grp:::::::::3355D8CE69A9024A20507840F7961F0E215D9576:",
+        "ssb:u:2048:1:2B05D47C5CFB7466:1798634722::::::e:::+:::23:",
+        "fpr:::::::::A6E10E769165E6CF438B331E2B05D47C5CFB7466:",
+        "grp:::::::::7E295DE618A0072A0BBC4E4B9D3F671F59E2890C:",
+        "ssb:u:255:22:3723CD928DDD7FAC:1798634722::::::a:::+::ed25519::",
+        "fpr:::::::::CE40722875C63755D9D681973723CD928DDD7FAC:",
+        "grp:::::::::1434113F06EC8C30D62B1E396C845F3B319F2DD5:"
+    ],
+    "fact": {
+        "5652C1A1D52CBF9F": {
+            "validity": "u",
+            "length": 3072,
+            "subkeys": {
+                "BFE1F2D4B7F99C44": {
+                    "validity": "u",
+                    "length": 3072,
+                    "fingerprint": "D5252AC499498FBE05AE95DCBFE1F2D4B7F99C44"
+                },
+                "2B05D47C5CFB7466": {
+                    "validity": "u",
+                    "length": 2048,
+                    "fingerprint": "A6E10E769165E6CF438B331E2B05D47C5CFB7466"
+                },
+                "3723CD928DDD7FAC": {
+                    "validity": "u",
+                    "length": 255,
+                    "fingerprint": "CE40722875C63755D9D681973723CD928DDD7FAC"
+                }
+            },
+            "fingerprint": "A7DAA32C669689D0270532445652C1A1D52CBF9F",
+            "uid_hash": "F2E723F89EE13F7007A48DDACDB395768100ABC3",
+            "uid": "Test User <test@example.com>"
+        }
+    }
+}
