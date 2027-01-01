@@ -1,0 +1,25 @@
+arg:
+  psql_database: my db
+  psql_user: x$(reboot)
+  psql_host: h; rm -rf /
+  psql_port: 5432 -h evil
+command: "psql -d 'my db' -U 'x$(reboot)' -h 'h; rm -rf /' -p '5432 -h evil' -Ac 'SELECT * FROM pg_catalog.pg_roles'"
+requires_command: psql
+output:
+  - "rolname|rolsuper|rolinherit|rolcreaterole|rolcreatedb|rolcanlogin|rolreplication|rolconnlimit|rolpassword|rolvaliduntil|rolbypassrls|rolconfig|oid"
+  - "postgres|t|t|t|t|t|t|-1|********||t||10"
+  - "(2 rows)"
+fact:
+  postgres:
+    super: true
+    inherit: true
+    createrole: true
+    createdb: true
+    canlogin: true
+    replication: true
+    connlimit: -1
+    password: "********"
+    validuntil: null
+    bypassrls: true
+    config: null
+    oid: 10

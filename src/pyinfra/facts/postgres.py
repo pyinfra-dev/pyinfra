@@ -30,16 +30,16 @@ def make_psql_command(
     target_bits.append(executable)
 
     if database:
-        target_bits.append(f"-d {database}")
+        target_bits.append(StringCommand("-d", QuoteString(database)))
 
     if user:
-        target_bits.append(f"-U {user}")
+        target_bits.append(StringCommand("-U", QuoteString(user)))
 
     if host:
-        target_bits.append(f"-h {host}")
+        target_bits.append(StringCommand("-h", QuoteString(host)))
 
     if port:
-        target_bits.append(f"-p {port}")
+        target_bits.append(StringCommand("-p", QuoteString(str(port))))
 
     return StringCommand(*target_bits)
 
