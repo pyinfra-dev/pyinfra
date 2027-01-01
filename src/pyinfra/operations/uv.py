@@ -346,10 +346,11 @@ def venv(
             cmd_list.append("--site-packages")
         if python:
             cmd_list.extend(["--python", QuoteString(python)])
-        cmd_list.extend(
-            QuoteString(e)
-            for e in ((extra_args or []) if not isinstance(extra_args, str) else [extra_args])
-        )
+        if isinstance(extra_args, str):
+            # Several arguments in one string, as in the other uv operations
+            cmd_list.append(extra_args)
+        else:
+            cmd_list.extend(QuoteString(e) for e in extra_args or [])
         cmd_list.append(QuoteString(path))
         yield StringCommand(*cmd_list)
     else:
