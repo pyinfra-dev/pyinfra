@@ -6,7 +6,8 @@ from pyinfra.api import FactBase
 
 from .util.packaging import parse_packages
 
-PKGIN_REGEX = r"^([a-zA-Z\-0-9]+)-([0-9\.]+\-?[a-z0-9]*)\s"
+# A pkgsrc version never contains a hyphen, so the last one ends the name
+PKGIN_REGEX = r"^(\S+)-([0-9][^\s-]*)\s"
 
 
 class PkginPackages(FactBase):
