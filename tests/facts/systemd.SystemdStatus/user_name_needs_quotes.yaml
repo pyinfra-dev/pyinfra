@@ -1,0 +1,17 @@
+arg:
+  user_mode: true
+  user_name: pc$
+  services:
+    - systemd-tmpfiles-clean.timer
+    - dbus-broker.service
+command: ( systemctl --user '--machine=pc$@.host' show --all --property Id --property SubState systemd-tmpfiles-clean.timer dbus-broker.service 2>/dev/null || true )
+requires_command: systemctl
+output: |
+  Id=systemd-tmpfiles-clean.timer
+  SubState=waiting
+
+  Id=dbus-broker.service
+  SubState=running
+fact:
+  systemd-tmpfiles-clean.timer: true
+  dbus-broker.service: true

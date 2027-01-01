@@ -153,7 +153,7 @@ def service(
     if unmasking:
         yield unmask_command
 
-    yield from handle_service_control(
+    for control_command in handle_service_control(
         host,
         service,
         host.get_fact(
@@ -163,12 +163,13 @@ def service(
             user_name=user_name,
             services=[service],
         ),
-        " ".join([systemctl_cmd.get_raw_value(), "{1}", "{0}"]),
+        "{1} {0}",
         running,
         restarted,
         reloaded,
         command,
-    )
+    ):
+        yield StringCommand(systemctl_cmd, control_command)
 
     if mask_state is not None and masked is True and enabled is False:
         # Masking keeps the links that enabling created, and systemctl ignores disable
