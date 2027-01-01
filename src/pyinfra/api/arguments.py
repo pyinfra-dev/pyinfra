@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from functools import cache
 from io import TextIOBase
 from typing import (
     IO,
@@ -309,9 +310,14 @@ class AllArguments(ConnectorArguments, MetaArguments, ExecutionArguments):
     pass
 
 
+@cache
+def _get_global_argument_types() -> tuple[tuple[str, type], ...]:
+    return tuple(get_type_hints(AllArguments).items())
+
+
 def all_global_arguments() -> list[tuple[str, type]]:
     """Return all global arguments and their types."""
-    return list(get_type_hints(AllArguments).items())
+    return list(_get_global_argument_types())
 
 
 # Create a dictionary for retry arguments
