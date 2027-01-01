@@ -19,7 +19,7 @@ from pyinfra.api.command import QuoteString, StringCommand
 from pyinfra.api.exceptions import ConnectError, PyinfraError
 from pyinfra.api.util import get_file_io, memoize
 
-from .base import BaseConnector, DataMeta
+from .base import BaseConnector, DataMeta, default_sentinel
 from .scp import SCPClient
 from .ssh_util import (
     _patch_paramiko_dss_key_value_error,
@@ -60,6 +60,7 @@ class ConnectorData(TypedDict):
     ssh_config_file: str
     ssh_known_hosts_file: str
     ssh_strict_host_key_checking: str
+    ssh_use_ssh_config_strict_host_key_checking: bool
 
     ssh_paramiko_connect_kwargs: dict
 
@@ -93,6 +94,10 @@ connector_data_meta: dict[str, DataMeta] = {
     "ssh_strict_host_key_checking": DataMeta(
         "SSH strict host key checking",
         "accept-new",
+    ),
+    "ssh_use_ssh_config_strict_host_key_checking": DataMeta(
+        "Use StrictHostKeyChecking from ssh_config (or OpenSSH default when unset) instead of accept-new when ssh_strict_host_key_checking is not explicitly set",
+        False,
     ),
     "ssh_paramiko_connect_kwargs": DataMeta(
         "Override keyword arguments passed into Paramiko's ``SSHClient.connect``"
@@ -181,6 +186,13 @@ class SSHConnector(BaseConnector):
     def make_names_data(name):
         yield f"@ssh/{name}", {"ssh_hostname": name}, []
 
+    def _strict_host_key_checking(self) -> str | None:
+        if self.data["ssh_use_ssh_config_strict_host_key_checking"] and (
+            self.host.data.get("ssh_strict_host_key_checking", default_sentinel) is default_sentinel
+        ):
+            return None
+        return self.data["ssh_strict_host_key_checking"]
+
     def make_paramiko_kwargs(self) -> dict[str, Any]:
         kwargs = {
             "allow_agent": False,
@@ -190,7 +202,7 @@ class SSHConnector(BaseConnector):
             "_pyinfra_ssh_forward_agent": self.data["ssh_forward_agent"],
             "_pyinfra_ssh_config_file": self.data["ssh_config_file"],
             "_pyinfra_ssh_known_hosts_file": self.data["ssh_known_hosts_file"],
-            "_pyinfra_ssh_strict_host_key_checking": self.data["ssh_strict_host_key_checking"],
+            "_pyinfra_ssh_strict_host_key_checking": self._strict_host_key_checking(),
             "_pyinfra_ssh_paramiko_connect_kwargs": self.data["ssh_paramiko_connect_kwargs"],
         }
 
@@ -741,7 +753,7 @@ class SSHConnector(BaseConnector):
                 ).get_raw_value()
             )  # never trust users
 
-        strict_host_key_checking = self.data["ssh_strict_host_key_checking"]
+        strict_host_key_checking = self._strict_host_key_checking()
         if strict_host_key_checking:
             ssh_flags.append(
                 StringCommand(

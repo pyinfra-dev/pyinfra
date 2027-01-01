@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, mock, skipUnless
 
 import paramiko
+import pytest
 from paramiko import AuthenticationException, PasswordRequiredException, SSHException
 from paramiko.auth_handler import AuthHandler
 
@@ -20,11 +21,17 @@ from pyinfra.connectors.ssh_util import (
 )
 from pyinfra.connectors.sshuserclient.client import (
     SSHClient as SSHUserClient,
+    AcceptNewPolicy,
+    AskPolicy,
     HostKeyAliasHostKeys,
     HostKeyAliasPolicy,
+    StrictPolicy,
     _add_cert_authority,
     _copy_new_host_keys,
+    get_host_keys,
+    get_ssh_config,
 )
+from pyinfra.connectors.util import CommandOutput
 from pyinfra.context import ctx_state
 
 from ..util import make_inventory
@@ -2220,3 +2227,287 @@ def test_host_certificate_wrong_principal_rejected_with_alias_ca(ssh_ca_keypair)
         assert "No host key for rhost-alias" in str(e)
     else:
         raise AssertionError("certificate without the alias principal was accepted")
+
+
+def connect_with_ssh_config_file(client, config_file, connect_name, server_key):
+    with mock.patch("paramiko.client.SSHClient._auth", return_value=None):
+        client.connect(
+            connect_name,
+            _pyinfra_ssh_config_file=str(config_file),
+            sock=FakeSocketWithKey(server_key),
+            transport_factory=FakeTransport,
+        )
+
+
+def test_reconnect_rejects_changed_key_after_accept_new(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking accept-new\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+    first_key = paramiko.RSAKey.generate(1024)
+    changed_key = paramiko.RSAKey.generate(1024)
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", first_key)
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", first_key)
+
+    with pytest.raises(paramiko.BadHostKeyException):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", changed_key)
+
+    assert known_hosts.read_text().splitlines() == [f"10.0.0.2 ssh-rsa {first_key.get_base64()}"]
+
+
+def test_connect_uses_system_known_hosts_from_ssh_config(tmp_path):
+    user_known_hosts = tmp_path / "user_known_hosts"
+    global_known_hosts = tmp_path / "ssh_known_hosts"
+    key = paramiko.RSAKey.generate(1024)
+    global_known_hosts.write_text(f"10.0.0.2 ssh-rsa {key.get_base64()}\n")
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {user_known_hosts.as_posix()}\n"
+        f"  GlobalKnownHostsFile {global_known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking yes\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
+
+    assert not user_known_hosts.exists()
+
+
+def test_connect_rejects_revoked_known_host_key(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    key = paramiko.RSAKey.generate(1024)
+    known_hosts.write_text(
+        f"10.0.0.2 ssh-rsa {key.get_base64()}\n@revoked * ssh-rsa {key.get_base64()}\n"
+    )
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking yes\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+
+    with pytest.raises(SSHException, match="revoked"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
+
+
+def test_connect_rejects_revoked_known_host_key_with_alias(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    key = paramiko.RSAKey.generate(1024)
+    known_hosts.write_text(f"@revoked rhost-alias ssh-rsa {key.get_base64()}\n")
+    get_host_keys.cache = {}
+    host_keys = get_host_keys((str(known_hosts),))
+    config_text = (
+        "Host rhost\n  HostName 10.0.0.2\n  HostKeyAlias rhost-alias\n  StrictHostKeyChecking yes\n"
+    )
+
+    with pytest.raises(SSHException, match="revoked"):
+        connect_with_ssh_config(config_text, "rhost", host_keys, key)
+
+
+def test_connect_fails_closed_on_unreadable_known_hosts(tmp_path):
+    known_hosts = tmp_path / "known_hosts"
+    known_hosts.mkdir()
+    key = paramiko.RSAKey.generate(1024)
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {known_hosts.as_posix()}\n"
+        "  StrictHostKeyChecking accept-new\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+
+    with pytest.raises(SSHException, match="Failed to read known hosts file"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
+
+
+def _write_known_hosts_config(tmp_path, user, global_=None, policy="accept-new"):
+    user_file = tmp_path / "user_known_hosts"
+    global_file = tmp_path / "global_known_hosts"
+    user_file.write_text(user)
+    if global_ is not None:
+        global_file.write_text(global_)
+    config_file = tmp_path / "ssh_config"
+    config_file.write_text(
+        "Host myhost\n"
+        "  HostName 10.0.0.2\n"
+        f"  UserKnownHostsFile {user_file.as_posix()}\n"
+        f"  GlobalKnownHostsFile {global_file.as_posix()}\n"
+        f"  StrictHostKeyChecking {policy}\n"
+    )
+    get_host_keys.cache = {}
+    get_ssh_config.cache = {}
+    return config_file, user_file
+
+
+def _known_hosts_line(key, hostname="10.0.0.2", marker=""):
+    return f"{marker}{hostname} ssh-rsa {key.get_base64()}\n"
+
+
+@pytest.mark.parametrize("policy", ["accept-new", "ask", "no", "yes"])
+@pytest.mark.parametrize("hashed", [False, True])
+def test_connect_rejects_new_key_when_known_key_is_revoked(tmp_path, policy, hashed):
+    revoked_key, other_key = (paramiko.RSAKey.generate(1024) for _ in range(2))
+    hostname = paramiko.HostKeys.hash_host("10.0.0.2") if hashed else "10.0.0.2"
+    config_file, user_file = _write_known_hosts_config(
+        tmp_path,
+        user=_known_hosts_line(revoked_key, hostname),
+        global_=_known_hosts_line(revoked_key, "*", "@revoked "),
+        policy=policy,
+    )
+    before = user_file.read_text()
+
+    with pytest.raises(paramiko.BadHostKeyException) as e:
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", other_key)
+    assert e.value.hostname == "10.0.0.2"
+
+    with pytest.raises(SSHException, match="revoked"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", revoked_key)
+    assert user_file.read_text() == before
+
+
+@pytest.mark.parametrize("hashed", [False, True])
+@pytest.mark.parametrize("revoked_first", [False, True])
+def test_connect_accepts_valid_key_next_to_revoked_key(tmp_path, hashed, revoked_first):
+    revoked_key, valid_key = (paramiko.RSAKey.generate(1024) for _ in range(2))
+    keys = [revoked_key, valid_key] if revoked_first else [valid_key, revoked_key]
+    lines = [
+        _known_hosts_line(key, paramiko.HostKeys.hash_host("10.0.0.2") if hashed else "10.0.0.2")
+        for key in keys
+    ]
+    config_file, _ = _write_known_hosts_config(
+        tmp_path,
+        user="".join(lines) + _known_hosts_line(revoked_key, "*", "@revoked "),
+        policy="yes",
+    )
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", valid_key)
+    with pytest.raises(SSHException):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", revoked_key)
+
+
+def test_connect_accepts_key_from_any_known_hosts_file(tmp_path):
+    user_key, global_key, unknown_key = (paramiko.RSAKey.generate(1024) for _ in range(3))
+    config_file, user_file = _write_known_hosts_config(
+        tmp_path,
+        user=_known_hosts_line(user_key),
+        global_=_known_hosts_line(global_key),
+    )
+
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", user_key)
+    connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", global_key)
+    with pytest.raises(paramiko.BadHostKeyException):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", unknown_key)
+    assert user_file.read_text() == _known_hosts_line(user_key)
+
+
+def test_connect_skips_unreadable_global_known_hosts(tmp_path, caplog):
+    key = paramiko.RSAKey.generate(1024)
+    config_file, _ = _write_known_hosts_config(tmp_path, user=_known_hosts_line(key), policy="yes")
+    (tmp_path / "global_known_hosts").mkdir()
+
+    with caplog.at_level("WARNING", logger="pyinfra"):
+        connect_with_ssh_config_file(SSHUserClient(), config_file, "myhost", key)
+    assert "Skipping global known hosts file" in caplog.text
+
+
+def _make_ssh_connector(data=None):
+    inventory = make_inventory(hosts=(("somehost", data or {}),))
+    state = State(inventory, Config())
+    host = inventory.get_host("somehost")
+    return ssh.SSHConnector(state, host)
+
+
+def _run_connector_rsync(connector):
+    captured = {}
+
+    def fake_run_local(cmd, **kwargs):
+        captured["cmd"] = cmd
+        return 0, CommandOutput([])
+
+    with (
+        mock.patch("pyinfra.connectors.ssh.run_local_process", side_effect=fake_run_local),
+        mock.patch(
+            "pyinfra.connectors.ssh.execute_command_with_sudo_retry",
+            side_effect=lambda host, sudo_args, fn, **kw: fn(),
+        ),
+    ):
+        connector.rsync("src", "dest", flags=["-ax"])
+    return captured["cmd"]
+
+
+def test_strict_host_key_checking_default_remains_accept_new(tmp_path):
+    connector = _make_ssh_connector()
+    kwargs = connector.make_paramiko_kwargs()
+    assert kwargs["_pyinfra_ssh_strict_host_key_checking"] == "accept-new"
+
+    cfg = tmp_path / "ssh_config"
+    cfg.write_text("Host somehost\n  StrictHostKeyChecking yes\n")
+    get_ssh_config.cache = {}
+    parsed = SSHUserClient().parse_config(
+        "somehost",
+        {},
+        ssh_config_file=str(cfg),
+        strict_host_key_checking=kwargs["_pyinfra_ssh_strict_host_key_checking"],
+    )
+    assert isinstance(parsed[3], AcceptNewPolicy)
+    assert "StrictHostKeyChecking=accept-new" in _run_connector_rsync(connector)
+
+
+def test_strict_host_key_checking_flag_honors_ssh_config_and_openssh_default(tmp_path):
+    connector = _make_ssh_connector({"ssh_use_ssh_config_strict_host_key_checking": True})
+    kwargs = connector.make_paramiko_kwargs()
+    assert kwargs["_pyinfra_ssh_strict_host_key_checking"] is None
+
+    cfg = tmp_path / "ssh_config"
+    cfg.write_text("Host somehost\n  StrictHostKeyChecking yes\n")
+    get_ssh_config.cache = {}
+    parsed = SSHUserClient().parse_config(
+        "somehost",
+        {},
+        ssh_config_file=str(cfg),
+        strict_host_key_checking=kwargs["_pyinfra_ssh_strict_host_key_checking"],
+    )
+    assert isinstance(parsed[3], StrictPolicy)
+
+    cfg_no_policy = tmp_path / "ssh_config_no_policy"
+    cfg_no_policy.write_text("Host somehost\n  User someuser\n")
+    get_ssh_config.cache = {}
+    parsed_default = SSHUserClient().parse_config(
+        "somehost",
+        {},
+        ssh_config_file=str(cfg_no_policy),
+        strict_host_key_checking=kwargs["_pyinfra_ssh_strict_host_key_checking"],
+    )
+    assert isinstance(parsed_default[3], AskPolicy)
+
+    assert "StrictHostKeyChecking=" not in _run_connector_rsync(connector)
+
+
+def test_strict_host_key_checking_explicit_option_wins_over_flag():
+    connector = _make_ssh_connector(
+        {
+            "ssh_use_ssh_config_strict_host_key_checking": True,
+            "ssh_strict_host_key_checking": "yes",
+        }
+    )
+    assert connector.make_paramiko_kwargs()["_pyinfra_ssh_strict_host_key_checking"] == "yes"
+    assert "StrictHostKeyChecking=yes" in _run_connector_rsync(connector)
+
+    connector_no = _make_ssh_connector({"ssh_strict_host_key_checking": "no"})
+    assert connector_no.make_paramiko_kwargs()["_pyinfra_ssh_strict_host_key_checking"] == "no"
+    assert "StrictHostKeyChecking=no" in _run_connector_rsync(connector_no)

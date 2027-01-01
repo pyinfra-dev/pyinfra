@@ -11,10 +11,12 @@ from collections.abc import Iterator
 from fnmatch import fnmatchcase
 from pathlib import Path
 from time import time
+from typing import Any
 
 from gevent.lock import BoundedSemaphore
 from gevent.socket import wait_write
 from paramiko import (
+    BadHostKeyException,
     HostKeys,
     MissingHostKeyPolicy,
     ProxyCommand,
@@ -41,7 +43,20 @@ from .config import SSHConfig
 
 HOST_KEYS_LOCK = BoundedSemaphore()
 
+DEFAULT_USER_KNOWN_HOSTS_FILES = ("~/.ssh/known_hosts", "~/.ssh/known_hosts2")
+DEFAULT_GLOBAL_KNOWN_HOSTS_FILES = ("/etc/ssh/ssh_known_hosts", "/etc/ssh/ssh_known_hosts2")
+
 CertAuthority = tuple[tuple[str, ...], PKey]
+RevokedKey = tuple[tuple[str, ...], PKey]
+
+
+def _expand_known_hosts_files(value: str) -> tuple[str, ...]:
+    filenames = value.split()
+    if len(filenames) == 1 and filenames[0].lower() == "none":
+        return ()
+    return tuple(
+        os.path.expanduser(filename) for filename in filenames if filename.lower() != "none"
+    )
 
 
 class _ProxyCommand(ProxyCommand):
@@ -78,42 +93,50 @@ class _ProxyCommand(ProxyCommand):
 class StrictPolicy(MissingHostKeyPolicy):
     @override
     def missing_host_key(self, client, hostname, key):
+        _raise_if_host_key_revoked(client, hostname, key)
         if _host_certificate_is_trusted(client, hostname, key):
             return
+        _raise_if_host_key_changed(client, hostname, key)
 
         logger.error("No host key for %s found in known_hosts", hostname)
         raise SSHException(f"StrictPolicy: No host key for {hostname} found in known_hosts")
 
 
-def append_hostkey(client, hostname, key):
-    """Append hostname to the clients host_keys_file"""
-
-    if client._host_keys_filename is None:
-        logger.warning("No host keys filename, not saving key for: %s", hostname)
-        return
-
+def append_hostkey(client, hostname: str, key: PKey) -> None:
+    """Append hostname to the client's host_keys_file and pin it in memory."""
     with HOST_KEYS_LOCK:
-        # The paramiko client saves host keys incorrectly whereas the host keys object does
-        # this correctly, so use that with the client filename variable.
-        # See: https://github.com/paramiko/paramiko/pull/1989
-        host_key_entry = HostKeyEntry([hostname], key)
-        if host_key_entry is None:
-            raise SSHException(
-                f"Append Hostkey: Failed to parse host {hostname}, could not append to hostfile",
-            )
-        with open(client._host_keys_filename, "a") as host_keys_file:
+        if client._host_keys_filename is None:
+            logger.warning("No host keys filename, not saving key for: %s", hostname)
+        else:
+            # The paramiko client saves host keys incorrectly whereas the host keys object does
+            # this correctly, so use that with the client filename variable.
+            # See: https://github.com/paramiko/paramiko/pull/1989
+            host_key_entry = HostKeyEntry([hostname], key)
             hk_entry = host_key_entry.to_line()
             if hk_entry is None:
                 raise SSHException(f"Append Hostkey: Failed to append hostkey ({host_key_entry})")
 
-            host_keys_file.write(hk_entry)
+            with open(client._host_keys_filename, "a") as host_keys_file:
+                host_keys_file.write(hk_entry)
+
+            # Drop memoized stores so the next connection reloads known_hosts from
+            # disk, including this key and any external edits.
+            cache = getattr(get_host_keys, "cache", None)
+            if cache is not None:
+                cache.clear()
+
+        host_keys = getattr(client, "_host_keys", None)
+        if host_keys is not None:
+            host_keys.add(hostname, key.get_name(), key)
 
 
 class AcceptNewPolicy(MissingHostKeyPolicy):
     @override
     def missing_host_key(self, client, hostname, key):
+        _raise_if_host_key_revoked(client, hostname, key)
         if _host_certificate_is_trusted(client, hostname, key):
             return
+        _raise_if_host_key_changed(client, hostname, key)
 
         logger.warning(
             (
@@ -129,8 +152,10 @@ class AcceptNewPolicy(MissingHostKeyPolicy):
 class AskPolicy(MissingHostKeyPolicy):
     @override
     def missing_host_key(self, client, hostname, key):
+        _raise_if_host_key_revoked(client, hostname, key)
         if _host_certificate_is_trusted(client, hostname, key):
             return
+        _raise_if_host_key_changed(client, hostname, key)
 
         should_continue = input(
             f"No host key for {hostname} found in known_hosts, do you want to continue [y/n] ",
@@ -147,6 +172,8 @@ class AskPolicy(MissingHostKeyPolicy):
 class WarningPolicy(MissingHostKeyPolicy):
     @override
     def missing_host_key(self, client, hostname, key):
+        _raise_if_host_key_revoked(client, hostname, key)
+        _raise_if_host_key_changed(client, hostname, key)
         logger.warning("No host key for %s found in known_hosts", hostname)
 
 
@@ -270,13 +297,39 @@ def _get_cert_authorities(host_keys: HostKeys) -> list[CertAuthority]:
     return getattr(host_keys, "_pyinfra_cert_authorities", [])
 
 
+def _validate_host_patterns(host_patterns: str) -> tuple[str, ...]:
+    patterns = tuple(host_patterns.split(","))
+    for pattern in patterns:
+        hashed_pattern = pattern.removeprefix("!")
+        if not hashed_pattern.startswith("|1|"):
+            continue
+        try:
+            # Paramiko does not validate hashed patterns when loading known_hosts,
+            # so a bad salt would only raise later during a hostname lookup.
+            HostKeys.hash_host("example.com", hashed_pattern)
+        except (BinasciiError, ValueError, AssertionError) as e:
+            raise ValueError(f"invalid hashed host pattern {hashed_pattern!r}") from e
+    return patterns
+
+
 def _add_cert_authority(
     host_keys: HostKeys, host_patterns: str, key_type: str, key_data: str
 ) -> None:
     key = PKey.from_type_string(key_type, b64decode(key_data))
     cert_authorities = _get_cert_authorities(host_keys)
-    cert_authorities.append((tuple(host_patterns.split(",")), key))
+    cert_authorities.append((_validate_host_patterns(host_patterns), key))
     setattr(host_keys, "_pyinfra_cert_authorities", cert_authorities)
+
+
+def _get_revoked_keys(host_keys: HostKeys) -> list[RevokedKey]:
+    return getattr(host_keys, "_pyinfra_revoked_keys", [])
+
+
+def _add_revoked_key(host_keys: HostKeys, host_patterns: str, key_type: str, key_data: str) -> None:
+    key = PKey.from_type_string(key_type, b64decode(key_data))
+    revoked_keys = _get_revoked_keys(host_keys)
+    revoked_keys.append((_validate_host_patterns(host_patterns), key))
+    setattr(host_keys, "_pyinfra_revoked_keys", revoked_keys)
 
 
 def _hostname_matches(patterns: tuple[str, ...], *hostnames: str) -> bool:
@@ -287,9 +340,16 @@ def _hostname_matches(patterns: tuple[str, ...], *hostnames: str) -> bool:
         if negated:
             pattern = pattern[1:]
 
-        # OpenSSH patterns use square brackets literally, unlike ``fnmatch``.
-        pattern = pattern.replace("[", "[[]")
-        if any(fnmatchcase(hostname, pattern) for hostname in hostnames):
+        if pattern.startswith("|1|"):
+            matches = any(
+                HostKeys.hash_host(hostname, pattern) == pattern for hostname in hostnames
+            )
+        else:
+            # OpenSSH patterns use square brackets literally, unlike ``fnmatch``.
+            escaped_pattern = pattern.replace("[", "[[]")
+            matches = any(fnmatchcase(hostname, escaped_pattern) for hostname in hostnames)
+
+        if matches:
             if negated:
                 return False
             matched = True
@@ -327,6 +387,90 @@ def _consume_certificate_key(message: Message, key_type: str) -> bool:
         return True
 
     return False
+
+
+def _certificate_signature_key_bytes(key: PKey) -> bytes | None:
+    public_blob = getattr(key, "public_blob", None)
+    if public_blob is None or not public_blob.key_type.endswith("-cert-v01@openssh.com"):
+        return None
+
+    try:
+        message = Message(public_blob.key_blob)
+        cert_key_type = message.get_text()
+        message.get_string()  # nonce
+        if not _consume_certificate_key(message, cert_key_type):
+            return None
+        message.get_int64()  # serial
+        message.get_int()  # certificate type
+        message.get_text()  # key id
+        message.get_string()  # principals
+        message.get_int64()  # valid after
+        message.get_int64()  # valid before
+        message.get_string()  # critical options
+        message.get_string()  # extensions
+        message.get_string()  # reserved
+        return message.get_string()  # signature key
+    except SSHException:
+        return None
+
+
+def _key_matches_revoked(revoked_keys: list[RevokedKey], hostname: str, key: PKey) -> bool:
+    if not revoked_keys:
+        return False
+
+    hostnames = (hostname, _hostname_without_port(hostname))
+    key_blob = key.asbytes()
+    signature_key_blob = _certificate_signature_key_bytes(key)
+
+    for patterns, revoked_key in revoked_keys:
+        if not _hostname_matches(patterns, *hostnames):
+            continue
+        revoked_blob = revoked_key.asbytes()
+        if key_blob == revoked_blob:
+            return True
+        if signature_key_blob is not None and signature_key_blob == revoked_blob:
+            return True
+
+    return False
+
+
+def _client_host_key_is_revoked(client, hostname: str, key: PKey) -> bool:
+    for host_keys in (
+        getattr(client, "_host_keys", None),
+        getattr(client, "_system_host_keys", None),
+    ):
+        if host_keys is not None and _key_matches_revoked(
+            _get_revoked_keys(host_keys), hostname, key
+        ):
+            return True
+    return False
+
+
+def _raise_if_host_key_revoked(client, hostname: str, key: PKey) -> None:
+    if _client_host_key_is_revoked(client, hostname, key):
+        logger.error("Host key for %s has been revoked", hostname)
+        raise SSHException(f"Host key for {hostname} has been revoked")
+
+
+def _raise_if_host_key_changed(client, hostname: str, key: PKey) -> None:
+    """
+    Reject a new key for a host whose known keys are all revoked.
+
+    ``PyinfraHostKeys.lookup`` hides revoked keys, so Paramiko treats such a host
+    as unknown and calls the missing host key policy. Without this check, revoking
+    a key would let ``accept-new`` trust any other key for that host.
+    """
+    for host_keys in (
+        getattr(client, "_host_keys", None),
+        getattr(client, "_system_host_keys", None),
+    ):
+        if host_keys is None:
+            continue
+        known_keys = HostKeys.lookup(host_keys, hostname)
+        if known_keys:
+            raise BadHostKeyException(
+                _hostname_without_port(hostname), key, next(iter(known_keys.values()))
+            )
 
 
 def _host_certificate_is_trusted(client, hostname: str, key: PKey) -> bool:
@@ -396,29 +540,107 @@ def _iter_certificate_principals(principals: Message) -> Iterator[str]:
         yield principals.get_text()
 
 
+class _KnownHostKeys(dict[str, PKey]):
+    # Paramiko indexes our_server_keys.keys()[0], so keys() must be a list.
+    @override
+    def keys(self) -> list[str]:  # type: ignore[override]
+        return list(super().keys())
+
+
+class _AnyHostKey(PKey):
+    """
+    Several known keys of one type for a single host, equal to any of them.
+
+    Paramiko compares the server key with one known key per type, but OpenSSH
+    accepts a match from any known_hosts line.
+    """
+
+    def __init__(self, keys: list[PKey]):
+        self._keys = keys
+
+    @property
+    def _fields(self) -> Any:
+        return self._keys[0]._fields  # type: ignore[attr-defined]
+
+    @override
+    def __eq__(self, other: object) -> bool:
+        return any(key == other for key in self._keys)
+
+    @override
+    def __hash__(self) -> int:
+        return hash(self._keys[0])
+
+    @override
+    def get_name(self) -> str:
+        return self._keys[0].get_name()
+
+    @override
+    def asbytes(self) -> bytes:
+        return self._keys[0].asbytes()
+
+
+class PyinfraHostKeys(HostKeys):
+    """
+    HostKeys that knows every key stored for a hostname, not just one per type,
+    and never returns a key marked ``@revoked`` for it.
+    """
+
+    @override
+    def lookup(self, hostname: str) -> Any:
+        revoked_keys = _get_revoked_keys(self)
+        found: dict[str, list[PKey]] = {}
+        for entry in self._entries:  # type: ignore[attr-defined]
+            if entry.key is None or not self._hostname_matches(  # type: ignore[attr-defined]
+                hostname, entry
+            ):
+                continue
+            if not _key_matches_revoked(revoked_keys, hostname, entry.key):
+                found.setdefault(entry.key.get_name(), []).append(entry.key)
+
+        if not found:
+            return None
+        return _KnownHostKeys(
+            {
+                key_type: keys[0] if len(keys) == 1 else _AnyHostKey(keys)
+                for key_type, keys in found.items()
+            }
+        )
+
+    @override
+    def check(self, hostname: str, key: PKey) -> bool:
+        known_keys = self.lookup(hostname)
+        return known_keys is not None and known_keys.get(key.get_name()) == key
+
+
 def _load_host_keys_file(host_keys: HostKeys, filename: str) -> None:
     """
     Load a single known_hosts file, skipping any line paramiko cannot parse.
 
     ``HostKeys.load`` only ignores lines that raise ``SSHException``, so a line
-    it fails on for any other reason (``@cert-authority``/``@revoked`` markers,
-    a truncated key) aborts the whole file and drops every valid key in it. That
-    makes pyinfra treat known hosts as unknown and append them again (issue
-    #1339). See: https://github.com/paramiko/paramiko/pull/1990
+    it fails on for any other reason (a truncated key, an unknown marker or key
+    type) aborts the whole file and drops every valid key in it. That makes
+    pyinfra treat known hosts as unknown and append them again (issue #1339).
+    See: https://github.com/paramiko/paramiko/pull/1990
     """
 
-    with open(filename) as f:
+    # Comments can hold any bytes, they must not make the whole file unusable.
+    with open(filename, encoding="utf-8", errors="backslashreplace") as f:
         for lineno, line in enumerate(f, 1):
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
 
-            if line.startswith("@cert-authority "):
+            if line.startswith("@"):
                 try:
-                    _, host_patterns, key_type, key_data, *_ = line.split(None, 4)
-                    _add_cert_authority(host_keys, host_patterns, key_type, key_data)
+                    marker, host_patterns, key_type, key_data, *_ = line.split(None, 4)
+                    if marker == "@cert-authority":
+                        _add_cert_authority(host_keys, host_patterns, key_type, key_data)
+                    elif marker == "@revoked":
+                        _add_revoked_key(host_keys, host_patterns, key_type, key_data)
+                    else:
+                        raise ValueError(f"unsupported marker {marker}")
                 except (BinasciiError, SSHException, UnknownKeyType, ValueError) as e:
-                    logger.warning("Skipping bad host CA line %s:%i: %s", filename, lineno, e)
+                    logger.warning("Skipping bad host keys line %s:%i: %s", filename, lineno, e)
                 continue
 
             try:
@@ -433,33 +655,51 @@ def _load_host_keys_file(host_keys: HostKeys, filename: str) -> None:
                 continue
 
             for hostname in entry.hostnames:
-                host_keys.add(hostname, entry.key.get_name(), entry.key)
+                # ``HostKeys.add`` would replace a key of the same type loaded from
+                # an earlier line or file, so append instead.
+                host_keys._entries.append(  # type: ignore[attr-defined]
+                    HostKeyEntry([hostname], entry.key)
+                )
 
 
 @memoize
-def get_host_keys(filenames):
+def get_host_keys(
+    filenames: tuple[str, ...], global_filenames: tuple[str, ...] = ()
+) -> PyinfraHostKeys:
     """
-    Load host keys from one or more files.
+    Load host keys from one or more files. A match in any of them is trusted.
 
     Args:
-        filenames: A tuple of filenames to load host keys from.
+        filenames: User known_hosts files. A file that cannot be read is an error.
+        global_filenames: System known_hosts files. A file that cannot be read is
+            skipped with a warning, so it cannot block every connection.
     """
     with HOST_KEYS_LOCK:
-        host_keys = HostKeys()
+        host_keys = PyinfraHostKeys()
 
-        for filename in filenames:
+        for filename in dict.fromkeys((*filenames, *global_filenames)):
             try:
                 _load_host_keys_file(host_keys, filename)
-            # A missing or unreadable known_hosts file is not fatal, the keys
-            # from any other files should still be used.
+            except FileNotFoundError:
+                # A missing known_hosts file is normal, eg before the first
+                # connection. Anything else is a failure to build the trust
+                # store and must not silently continue with an empty one.
+                logger.debug("Known hosts file does not exist: %s", filename)
+            except OSError as e:
+                if filename not in filenames:
+                    logger.warning("Skipping global known hosts file %s: %s", filename, e)
+                    continue
+                logger.error("Failed to read known hosts file %s: %s", filename, e)
+                raise SSHException(f"Failed to read known hosts file {filename}: {e}") from e
             except Exception as e:
-                logger.warning("Failed to load host keys from %s: %s", filename, e)
+                logger.error("Failed to parse known hosts file %s: %s", filename, e)
+                raise SSHException(f"Failed to parse known hosts file {filename}: {e}") from e
 
         return host_keys
 
 
-def _copy_host_keys(host_keys: HostKeys) -> HostKeys:
-    copied_host_keys = HostKeys()
+def _copy_host_keys(host_keys: HostKeys) -> PyinfraHostKeys:
+    copied_host_keys = PyinfraHostKeys()
     # Copy Paramiko's private entries directly to preserve their order and keep
     # distinct plain and hashed records that a hostname lookup may combine.
     copied_host_keys._entries = [  # type: ignore[attr-defined]
@@ -470,6 +710,10 @@ def _copy_host_keys(host_keys: HostKeys) -> HostKeys:
     cert_authorities = _get_cert_authorities(host_keys)
     if cert_authorities:
         setattr(copied_host_keys, "_pyinfra_cert_authorities", list(cert_authorities))
+
+    revoked_keys = _get_revoked_keys(host_keys)
+    if revoked_keys:
+        setattr(copied_host_keys, "_pyinfra_revoked_keys", list(revoked_keys))
 
     return copied_host_keys
 
@@ -500,7 +744,7 @@ def _copy_new_host_keys(source_host_keys: HostKeys, target_host_keys: HostKeys) 
             )
 
 
-class HostKeyAliasHostKeys(HostKeys):
+class HostKeyAliasHostKeys(PyinfraHostKeys):
     _host_keys: HostKeys
     _entries: list[HostKeyEntry]
     _pyinfra_copied_host_key_entry_ids: set[int]
@@ -515,6 +759,9 @@ class HostKeyAliasHostKeys(HostKeys):
         cert_authorities = _get_cert_authorities(copied_host_keys)
         if cert_authorities:
             setattr(self, "_pyinfra_cert_authorities", cert_authorities)
+        revoked_keys = _get_revoked_keys(copied_host_keys)
+        if revoked_keys:
+            setattr(self, "_pyinfra_revoked_keys", revoked_keys)
 
     @override
     def lookup(self, hostname):
@@ -585,6 +832,7 @@ class SSHClient(ParamikoClient):
     _system_host_keys: HostKeys
     _host_keys: HostKeys
     _host_keys_filename: str | None
+    _global_host_keys_files: tuple[str, ...]
 
     @override
     def connect(  # type: ignore[override]
@@ -614,6 +862,7 @@ class SSHClient(ParamikoClient):
             ssh_config_file=_pyinfra_ssh_config_file,
             strict_host_key_checking=_pyinfra_ssh_strict_host_key_checking,
         )
+        global_host_keys_files = self._global_host_keys_files
         host_key_alias = config.pop("_pyinfra_ssh_host_key_alias", None)
         self.set_missing_host_key_policy(missing_host_key_policy)
         proxyjump_sock = config.get("sock")
@@ -625,11 +874,10 @@ class SSHClient(ParamikoClient):
             host_keys_files = (os.path.expanduser(_pyinfra_ssh_known_hosts_file),)
 
         # Overwrite paramiko empty defaults with @memoize-d host keys object
-        self._host_keys = get_host_keys(host_keys_files)
+        self._host_keys = get_host_keys(host_keys_files, global_host_keys_files)
 
-        # Use the first file for writing new host keys
-        if len(host_keys_files) > 0:
-            self._host_keys_filename = host_keys_files[0]
+        # Use the first user file for writing new host keys
+        self._host_keys_filename = host_keys_files[0] if len(host_keys_files) > 0 else None
 
         if _pyinfra_ssh_paramiko_connect_kwargs:
             config.update(_pyinfra_ssh_paramiko_connect_kwargs)
@@ -793,10 +1041,16 @@ class SSHClient(ParamikoClient):
         forward_agent = False
         identity_agent = None
         missing_host_key_policy = get_missing_host_key_policy(strict_host_key_checking)
-        host_keys_files: tuple[str, ...] = (os.path.expanduser("~/.ssh/known_hosts"),)
+        host_keys_files: tuple[str, ...] = tuple(
+            os.path.expanduser(filename) for filename in DEFAULT_USER_KNOWN_HOSTS_FILES
+        )
+        global_host_keys_files: tuple[str, ...] = tuple(
+            os.path.expanduser(filename) for filename in DEFAULT_GLOBAL_KNOWN_HOSTS_FILES
+        )
 
         ssh_config = get_ssh_config(ssh_config_file)
         if not ssh_config:
+            self._global_host_keys_files = global_host_keys_files
             return (
                 hostname,
                 cfg,
@@ -820,8 +1074,11 @@ class SSHClient(ParamikoClient):
 
         if "userknownhostsfile" in host_config:
             # OpenSSH supports multiple space-separated known hosts files
-            host_keys_files = tuple(
-                os.path.expanduser(f) for f in host_config["userknownhostsfile"].split()
+            host_keys_files = _expand_known_hosts_files(host_config["userknownhostsfile"])
+
+        if "globalknownhostsfile" in host_config:
+            global_host_keys_files = _expand_known_hosts_files(
+                host_config["globalknownhostsfile"],
             )
 
         if "hostname" in host_config:
@@ -905,6 +1162,7 @@ class SSHClient(ParamikoClient):
                 )
             cfg["sock"] = sock
 
+        self._global_host_keys_files = global_host_keys_files
         return (
             hostname,
             cfg,
