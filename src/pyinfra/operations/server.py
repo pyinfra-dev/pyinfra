@@ -50,7 +50,6 @@ from . import (
     runit,
     systemd,
     sysvinit,
-    upstart,
     xbps,
     yum,
     zypper,
@@ -727,9 +726,6 @@ def service(
     elif host.get_fact(Which, command="rc-service"):
         service_operation = openrc.service
 
-    elif host.get_fact(Which, command="initctl"):
-        service_operation = upstart.service
-
     elif host.get_fact(Which, command="sv"):
         service_operation = runit.service
 
@@ -753,7 +749,7 @@ def service(
 
     else:
         raise OperationError(
-            ("No init system found (no systemctl, initctl, /etc/init.d or /etc/rc.d found)"),
+            ("No init system found (no systemctl, /etc/init.d or /etc/rc.d found)"),
         )
 
     yield from service_operation._inner(

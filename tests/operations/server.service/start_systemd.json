@@ -7,8 +7,7 @@
             }
         },
         "server.Which": {
-            "command=systemctl": true,
-            "command=initctl": false
+            "command=systemctl": true
         },
         "files.Directory": {
             "path=/etc/init.d": false,
