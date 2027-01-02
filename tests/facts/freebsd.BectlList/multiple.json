@@ -1,0 +1,29 @@
+{
+    "requires_command": "bectl",
+    "command": "bectl list -H",
+    "output": [
+        "default\tNR\t/\t1.39G\t2026-12-31 17:08",
+        "15.2-RELEASE-p1\t-\t-\t512M\t2026-11-15 09:30",
+        "15.1-staging\tR\t/mnt/be\t2.10G\t2026-12-20 14:12"
+    ],
+    "fact": {
+        "default": {
+            "active": "NR",
+            "mountpoint": "/",
+            "space": "1.39G",
+            "created": "2026-12-31 17:08"
+        },
+        "15.2-RELEASE-p1": {
+            "active": "-",
+            "mountpoint": "-",
+            "space": "512M",
+            "created": "2026-11-15 09:30"
+        },
+        "15.1-staging": {
+            "active": "R",
+            "mountpoint": "/mnt/be",
+            "space": "2.10G",
+            "created": "2026-12-20 14:12"
+        }
+    }
+}

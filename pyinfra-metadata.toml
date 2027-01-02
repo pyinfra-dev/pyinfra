@@ -79,7 +79,7 @@ tags = ["package-manager", "system"]
 name = "freebsd"
 path = "src/pyinfra/facts/freebsd.py"
 type = "fact"
-tags = ["package-manager"]
+tags = ["package-manager", "system"]
 
 [pyinfra.plugins."freebsd-ops"]
 name = "freebsd"
