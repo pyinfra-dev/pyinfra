@@ -1,0 +1,22 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+  user: deploy
+facts:
+  git.GitConfig:
+    repo=/home/myrepo, system=False:
+      remote.origin.url:
+      - myrepo
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git:
+      mode: 0
+  git.GitBranch:
+    repo=/home/myrepo: master
+  git.GitLocalCommit:
+    ref=1a2b3c4d5e6f7890abcdef1234567890abcdef12^{commit}, repo=/home/myrepo: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+commands:
+- cd /home/myrepo && git -c safe.directory=/home/myrepo checkout 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+- chown -R deploy /home/myrepo

@@ -4,6 +4,7 @@ Local integration tests - mostly checking for idempotency on file operations.
 
 import gzip
 import os
+import re
 import shlex
 import subprocess
 from io import StringIO
@@ -583,6 +584,398 @@ def test_int_local_git_repo_shallow_change_src_tag_switch(
         cwd=tmp_path,
     )
     assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "v-new", cwd=git_new_upstream)
+
+
+def _git_file_commit(message, cwd):
+    (cwd / "file").write_text(message)
+    _git("add", "file", cwd=cwd)
+    _git("commit", "-q", "--no-gpg-sign", "-m", message, cwd=cwd)
+    return _git("rev-parse", "HEAD", cwd=cwd)
+
+
+@pytest.fixture()
+def git_pin_upstream(tmp_path):
+    # main: one -> two -> three; feature: one -> side. `file` holds the commit message.
+    upstream = tmp_path / "upstream"
+    upstream.mkdir()
+    _git("init", "-q", "-b", "main", cwd=upstream)
+    # protocol v0 only serves a commit by SHA when told to, v2 always does
+    _git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=upstream)
+    for message in ("one", "two", "three"):
+        _git_file_commit(message, cwd=upstream)
+    _git("checkout", "-q", "-b", "feature", "main~2", cwd=upstream)
+    _git_file_commit("side", cwd=upstream)
+    _git("checkout", "-q", "main", cwd=upstream)
+    return upstream
+
+
+# (revision in `git_pin_upstream`, content of `file` at that revision)
+GIT_PIN_TARGETS = [
+    pytest.param("main", "three", id="default-branch-tip"),
+    pytest.param("main~1", "two", id="default-branch-ancestor"),
+    pytest.param("main~2", "one", id="root-commit"),
+    pytest.param("feature", "side", id="other-branch-tip"),
+]
+
+
+def _pin_commit(helpers, cwd, src, commit, expected, extra_args=""):
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone commit={commit} {extra_args}",
+        expected_lines=[rf"@local\s+{expected}"],
+        cwd=cwd,
+    )
+
+
+def _assert_pinned(clone, commit, content):
+    assert _git("rev-parse", "HEAD", cwd=clone) == commit
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "HEAD"
+    assert (clone / "file").read_text() == content
+    assert _git("status", "--porcelain", cwd=clone) == ""
+
+
+def _write_git_repo_deploy(tmp_path, **kwargs):
+    args = ", ".join(f"{key}={value!r}" for key, value in kwargs.items())
+    (tmp_path / "deploy.py").write_text(
+        f"from pyinfra.operations import git\ngit.repo(dest='clone', {args})\n",
+    )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize(("revision", "content"), GIT_PIN_TARGETS)
+def test_int_local_git_repo_commit_clone(helpers, tmp_path, git_pin_upstream, revision, content):
+    src = f"file://{git_pin_upstream}"
+    commit = _git("rev-parse", revision, cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+
+    _pin_commit(helpers, tmp_path, src, commit, "Success")
+    _assert_pinned(clone, commit, content)
+    assert _git("rev-parse", "--is-shallow-repository", cwd=clone) == "false"
+
+    _pin_commit(helpers, tmp_path, src, commit, "No changes")
+    _assert_pinned(clone, commit, content)
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize(("revision", "content"), GIT_PIN_TARGETS)
+def test_int_local_git_repo_commit_clone_shallow(
+    helpers, tmp_path, git_pin_upstream, revision, content
+):
+    src = f"file://{git_pin_upstream}"
+    commit = _git("rev-parse", revision, cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+
+    _pin_commit(helpers, tmp_path, src, commit, "Success", "depth=1")
+    _assert_pinned(clone, commit, content)
+    assert _git("rev-parse", "--is-shallow-repository", cwd=clone) == "true"
+    assert _git("rev-list", "--count", "HEAD", cwd=clone) == "1"
+
+    _pin_commit(helpers, tmp_path, src, commit, "No changes", "depth=1")
+    _assert_pinned(clone, commit, content)
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_clone_uppercase(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    commit = _git("rev-parse", "main~1", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+
+    _pin_commit(helpers, tmp_path, src, commit.upper(), "Success")
+    _assert_pinned(clone, commit, "two")
+    _pin_commit(helpers, tmp_path, src, commit.upper(), "No changes")
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_clone_abbreviated(helpers, tmp_path, git_pin_upstream):
+    commit = _git("rev-parse", "feature", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    # a deploy file, as the CLI reads an all-digit abbreviation as a number
+    _write_git_repo_deploy(tmp_path, src=f"file://{git_pin_upstream}", commit=commit[:8])
+    cmd = "pyinfra -y -v @local deploy.py"
+
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+Success"], cwd=tmp_path)
+    _assert_pinned(clone, commit, "side")
+    helpers.run_check_output(cmd, expected_lines=[r"@local\s+No changes"], cwd=tmp_path)
+    _assert_pinned(clone, commit, "side")
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize("extra_args", ["", "depth=1"], ids=["full", "shallow"])
+def test_int_local_git_repo_commit_stays_pinned(helpers, tmp_path, git_pin_upstream, extra_args):
+    src = f"file://{git_pin_upstream}"
+    commit = _git("rev-parse", "main", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    _pin_commit(helpers, tmp_path, src, commit, "Success", extra_args)
+
+    # new upstream commits on the very branch the commit sits on are never pulled
+    _git_file_commit("four", cwd=git_pin_upstream)
+    _pin_commit(helpers, tmp_path, src, commit, "No changes", f"{extra_args} pull=true")
+    _assert_pinned(clone, commit, "three")
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_move_pin(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    two = _git("rev-parse", "main~1", cwd=git_pin_upstream)
+    side = _git("rev-parse", "feature", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    _pin_commit(helpers, tmp_path, src, two, "Success")
+
+    # forward, sideways and back between commits the clone already holds
+    for commit, content in ((side, "side"), (two, "two"), (side, "side")):
+        _pin_commit(helpers, tmp_path, src, commit, "Success")
+        _assert_pinned(clone, commit, content)
+        _pin_commit(helpers, tmp_path, src, commit, "No changes")
+
+    # a commit made after the clone has to be fetched first
+    four = _git_file_commit("four", cwd=git_pin_upstream)
+    _pin_commit(helpers, tmp_path, src, four, "Success")
+    _assert_pinned(clone, four, "four")
+    _pin_commit(helpers, tmp_path, src, four, "No changes")
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_shallow_move_pin(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    one = _git("rev-parse", "main~2", cwd=git_pin_upstream)
+    three = _git("rev-parse", "main", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    _pin_commit(helpers, tmp_path, src, three, "Success", "depth=1")
+
+    # a new commit on a branch the shallow clone does not follow
+    _git("checkout", "-q", "feature", cwd=git_pin_upstream)
+    side_two = _git_file_commit("side-two", cwd=git_pin_upstream)
+    _git("checkout", "-q", "main", cwd=git_pin_upstream)
+    _pin_commit(helpers, tmp_path, src, side_two, "Success", "depth=1")
+    _assert_pinned(clone, side_two, "side-two")
+    _pin_commit(helpers, tmp_path, src, side_two, "No changes", "depth=1")
+
+    # roll back to a commit behind the shallow boundary
+    _pin_commit(helpers, tmp_path, src, one, "Success", "depth=1")
+    _assert_pinned(clone, one, "one")
+    _pin_commit(helpers, tmp_path, src, one, "No changes", "depth=1")
+    assert _git("config", "--get-all", "remote.origin.fetch", cwd=clone) == (
+        "+refs/heads/main:refs/remotes/origin/main"
+    )
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_detaches_branch_at_commit(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    commit = _git("rev-parse", "main", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "main"
+    assert _git("rev-parse", "HEAD", cwd=clone) == commit
+
+    _pin_commit(helpers, tmp_path, src, commit, "Success")
+    _assert_pinned(clone, commit, "three")
+    _pin_commit(helpers, tmp_path, src, commit, "No changes")
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_back_to_branch(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    two = _git("rev-parse", "main~1", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    _pin_commit(helpers, tmp_path, src, two, "Success")
+
+    _git_file_commit("four", cwd=git_pin_upstream)
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch=main",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "main"
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "main", cwd=git_pin_upstream)
+    assert (clone / "file").read_text() == "four"
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_shallow_back_to_branch(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    three = _git("rev-parse", "main", cwd=git_pin_upstream)
+    clone = _shallow_clone(helpers, src, tmp_path)
+
+    # pin a commit ahead of the local branch, then go back to pulling that branch
+    _git_file_commit("four", cwd=git_pin_upstream)
+    five = _git_file_commit("five", cwd=git_pin_upstream)
+    _pin_commit(helpers, tmp_path, src, five, "Success", "depth=1")
+    _assert_pinned(clone, five, "five")
+
+    _git_file_commit("six", cwd=git_pin_upstream)
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch=main depth=1",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "main"
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "main", cwd=git_pin_upstream)
+    assert (clone / "file").read_text() == "six"
+    assert _git("rev-parse", "--is-shallow-repository", cwd=clone) == "true"
+    # a fast-forward: the pin fetched the history between the branch and the commit
+    assert _git("rev-list", "--count", f"{three}..HEAD", cwd=clone) == "3"
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_shallow_clone_back_to_branch(
+    helpers, tmp_path, git_pin_upstream
+):
+    src = f"file://{git_pin_upstream}"
+    two = _git("rev-parse", "main~1", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    _pin_commit(helpers, tmp_path, src, two, "Success", "depth=1")
+
+    _git_file_commit("four", cwd=git_pin_upstream)
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone branch=main depth=1",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    assert _git("rev-parse", "--abbrev-ref", "HEAD", cwd=clone) == "main"
+    assert _git("rev-parse", "HEAD", cwd=clone) == _git("rev-parse", "main", cwd=git_pin_upstream)
+    assert (clone / "file").read_text() == "four"
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_local_needs_no_remote(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    two = _git("rev-parse", "main~1", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+
+    rmtree(git_pin_upstream)
+    _pin_commit(helpers, tmp_path, src, two, "Success")
+    _assert_pinned(clone, two, "two")
+    _pin_commit(helpers, tmp_path, src, two, "No changes")
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_local_only(helpers, tmp_path, git_pin_upstream):
+    src = f"file://{git_pin_upstream}"
+    clone = tmp_path / "clone"
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone",
+        expected_lines=[r"@local\s+Success"],
+        cwd=tmp_path,
+    )
+    _git("checkout", "-q", "--detach", cwd=clone)
+    commit = _git_file_commit("local-only", cwd=clone)
+
+    _pin_commit(helpers, tmp_path, src, commit, "No changes")
+    _assert_pinned(clone, commit, "local-only")
+
+    _git("checkout", "-q", "main", cwd=clone)
+    _pin_commit(helpers, tmp_path, src, commit, "Success")
+    _assert_pinned(clone, commit, "local-only")
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize("extra_args", ["", "depth=1"], ids=["full", "shallow"])
+def test_int_local_git_repo_commit_unknown_checks_out_nothing(
+    helpers, tmp_path, git_pin_upstream, extra_args
+):
+    src = f"file://{git_pin_upstream}"
+    commit = _git("rev-parse", "main~1", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone commit={'0123456789abcdef' * 2}01234567 "
+        f"{extra_args}",
+        expected_lines=[r"@local\s+Error"],
+        cwd=tmp_path,
+        expected_exit_code=1,
+    )
+    assert _dir_names(clone) == [".git"]
+
+    _pin_commit(helpers, tmp_path, src, commit, "Success", extra_args)
+    _assert_pinned(clone, commit, "two")
+    _pin_commit(helpers, tmp_path, src, commit, "No changes", extra_args)
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+def test_int_local_git_repo_commit_unknown_keeps_existing_checkout(
+    helpers, tmp_path, git_pin_upstream
+):
+    src = f"file://{git_pin_upstream}"
+    commit = _git("rev-parse", "main~1", cwd=git_pin_upstream)
+    clone = tmp_path / "clone"
+    _pin_commit(helpers, tmp_path, src, commit, "Success")
+
+    helpers.run_check_output(
+        f"pyinfra -y -v @local git.repo {src} clone commit={'0123456789abcdef' * 2}01234567",
+        expected_lines=[r"@local\s+Error"],
+        cwd=tmp_path,
+        expected_exit_code=1,
+    )
+    _assert_pinned(clone, commit, "two")
+
+
+# (git.repo arguments next to `src`, the error they are rejected with)
+GIT_COMMIT_INVALID = [
+    pytest.param(
+        {"branch": "main", "commit": "0123456789abcdef0123456789abcdef01234567"},
+        "`branch` and `commit` cannot be used together",
+        id="with-branch",
+    ),
+    pytest.param(
+        {"commit": "main"},
+        "`commit` must be a commit SHA, not: 'main'",
+        id="branch-name",
+    ),
+    pytest.param(
+        {"commit": "--orphan=pwned"},
+        "`commit` must be a commit SHA, not: '--orphan=pwned'",
+        id="option",
+    ),
+    pytest.param(
+        {"commit": 1234567},
+        "`commit` must be a commit SHA, not: 1234567",
+        id="integer",
+    ),
+    pytest.param(
+        {"commit": "01234567", "depth": 1},
+        "`commit` must be a full commit SHA when `depth` is set, not: '01234567'",
+        id="abbreviated-with-depth",
+    ),
+]
+
+
+@pytest.mark.end_to_end
+@pytest.mark.end_to_end_local
+@pytest.mark.parametrize(("kwargs", "error"), GIT_COMMIT_INVALID)
+def test_int_local_git_repo_commit_invalid(helpers, tmp_path, git_pin_upstream, kwargs, error):
+    _write_git_repo_deploy(tmp_path, src=f"file://{git_pin_upstream}", **kwargs)
+
+    helpers.run_check_output(
+        "pyinfra -y -v @local deploy.py",
+        expected_lines=[re.escape(error)],
+        cwd=tmp_path,
+        expected_exit_code=1,
+    )
+    assert not (tmp_path / "clone").exists()
 
 
 GZ_CONTENT = b"content from the archive\n"

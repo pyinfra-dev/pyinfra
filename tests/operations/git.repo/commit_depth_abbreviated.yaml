@@ -1,0 +1,13 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: 1a2b3c4
+  depth: 1
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+exception:
+  name: OperationError
+  message: "`commit` must be a full commit SHA when `depth` is set, not: '1a2b3c4'"

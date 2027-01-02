@@ -1,0 +1,12 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: 1A2B3C4D5E6F7890ABCDEF1234567890ABCDEF12
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+commands:
+- cd /home/myrepo && git clone myrepo --no-checkout .
+- cd /home/myrepo && git checkout 1A2B3C4D5E6F7890ABCDEF1234567890ABCDEF12

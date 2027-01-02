@@ -1,0 +1,12 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: "1a2b3c4^{commit}"
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+exception:
+  name: OperationError
+  message: "`commit` must be a commit SHA, not: '1a2b3c4^{commit}'"
