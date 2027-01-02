@@ -1,0 +1,8 @@
+arg:
+  repo: myrepo
+  ref: "1a2b3c4^{commit}"
+command: "! test -d myrepo || (cd myrepo && git rev-parse '1a2b3c4^{commit}' 2>/dev/null) || true"
+requires_command: git
+output:
+  - 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+fact: 1a2b3c4d5e6f7890abcdef1234567890abcdef12

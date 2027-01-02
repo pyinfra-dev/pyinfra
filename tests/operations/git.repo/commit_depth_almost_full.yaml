@@ -1,0 +1,14 @@
+# one character short of a full SHA-1
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: 1a2b3c4d5e6f7890abcdef1234567890abcdef1
+  depth: 1
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+exception:
+  name: OperationError
+  message: "`commit` must be a full commit SHA when `depth` is set, not: '1a2b3c4d5e6f7890abcdef1234567890abcdef1'"

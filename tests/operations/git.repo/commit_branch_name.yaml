@@ -1,0 +1,12 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: main
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+exception:
+  name: OperationError
+  message: "`commit` must be a commit SHA, not: 'main'"

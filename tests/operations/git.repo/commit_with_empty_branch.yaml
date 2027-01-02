@@ -1,0 +1,14 @@
+# an empty branch is still a branch argument
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  branch: ""
+  commit: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+exception:
+  name: OperationError
+  message: "`branch` and `commit` cannot be used together"

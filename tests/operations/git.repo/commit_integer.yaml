@@ -1,0 +1,13 @@
+# what the CLI passes for an unquoted all-digit abbreviation
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: 1234567
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+exception:
+  name: OperationError
+  message: "`commit` must be a commit SHA, not: 1234567"

@@ -1,0 +1,14 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+  depth: 1
+facts:
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+commands:
+- cd /home/myrepo && git clone myrepo --depth 1 --no-checkout .
+- cd /home/myrepo && git fetch --depth 1 origin 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+- cd /home/myrepo && git checkout 1a2b3c4d5e6f7890abcdef1234567890abcdef12
