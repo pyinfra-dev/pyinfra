@@ -21,7 +21,9 @@ def parse_environment(output):
     return environment_variables
 
 
-PIPX_REGEX = r"^([a-zA-Z0-9_\-\+\.]+)\s+([0-9\.]+[a-z0-9\-]*)$"
+# Versions are PEP 440 and may contain epoch, pre/dev and local segments
+# (eg 1!2.0, 1.0a1.dev0, 0.1.dev0+g123abc), so take the whole token.
+PIPX_REGEX = r"^([a-zA-Z0-9_\-\+\.]+)\s+((?:[0-9]+!)?[0-9]\S*)$"
 
 
 class PipxPackages(FactBase):
