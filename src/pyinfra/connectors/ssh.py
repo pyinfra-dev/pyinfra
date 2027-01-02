@@ -764,6 +764,12 @@ class SSHConnector(BaseConnector):
         if ssh_key:
             ssh_flags.append(f"-i {ssh_key}")
 
+        if not self.data["ssh_allow_agent"]:
+            ssh_flags.append("-o IdentityAgent=none")
+
+        if not self.data["ssh_look_for_keys"]:
+            ssh_flags.append("-o IdentityFile=none")
+
         def run_rsync() -> tuple[int, CommandOutput]:
             remote_rsync_command = StringCommand("rsync")
             if _sudo:

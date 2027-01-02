@@ -979,6 +979,36 @@ class TestOperationsApi(PatchSSHTestCase):
             print_prefix=inventory.get_host("somehost").print_prefix,
         )
 
+    @patch("pyinfra.connectors.ssh.SSHConnector.check_can_rsync", lambda _: True)
+    @patch("pyinfra.connectors.ssh.get_private_key", lambda *args, **kwargs: None)
+    def test_rsync_op_with_agent_or_default_keys_disabled(self):
+        for data, expected_flags in (
+            ({"ssh_allow_agent": False}, "-o IdentityAgent=none"),
+            ({"ssh_look_for_keys": False}, "-o IdentityFile=none"),
+            (
+                {"ssh_allow_agent": False, "ssh_look_for_keys": False, "ssh_key": "testkey"},
+                "-i testkey -o IdentityAgent=none -o IdentityFile=none",
+            ),
+        ):
+            with self.subTest(data=data):
+                inventory = make_inventory(hosts=(("somehost", data),))
+                state = State(inventory, Config())
+                state.current_stage = StateStage.Prepare
+                connect_all(state)
+
+                add_op(state, files.rsync, "src", "dest")
+
+                with patch("pyinfra.connectors.ssh.run_local_process") as fake_run_local_process:
+                    fake_run_local_process.return_value = 0, []
+                    run_ops(state)
+
+                assert fake_run_local_process.call_args.args[0] == (
+                    "rsync -ax --delete --rsh "
+                    '"ssh -o BatchMode=yes -o \\"StrictHostKeyChecking=accept-new\\" '
+                    f'{expected_flags}"'
+                    " --rsync-path rsync src vagrant@somehost:dest"
+                )
+
     def test_rsync_op_failure(self):
         inventory = make_inventory(hosts=("somehost",))
         state = State(inventory, Config())
