@@ -7,7 +7,9 @@ from pyinfra.api import FactBase, QuoteString, StringCommand
 from .util.packaging import parse_packages
 from .util.python import parse_python_version
 
-PIP_REGEX = r"^([a-zA-Z0-9_\-\+\.]+)==([0-9\.]+[a-z0-9\-]*(?:\+[a-zA-Z0-9\.\-_]+)?)$"
+# Versions are PEP 440 and may contain epoch, pre/post/dev and local segments
+# (eg 1!2.0, 1.0a1.dev0, 1.0.post1), so take the whole token after ==.
+PIP_REGEX = r"^([a-zA-Z0-9_\-\+\.]+)==((?:[0-9]+!)?[0-9]\S*)$"
 
 
 class PipPackages(FactBase):
