@@ -1,0 +1,10 @@
+args: ["echo $HOME"]
+kwargs: {cron_name: home_echo, special_time: "@daily", interpolate_variables: true}
+facts:
+  crontab.Crontab:
+    user=None:
+      echo $OLD: {special_time: "@weekly", comments: ["# pyinfra-name=home_echo"]}
+commands:
+  - crontab -l > _tempfile_
+  - "awk 'function nf(x){return (x~/^[0-9]+$/)?(x+0)\"\":x} function nl(v){if(substr(v,1,1)==\"@\"){if(match(v,/^[^ \\t]+[ \\t]+/))return $1\" \"substr(v,RLENGTH+1);return \"\"} if(match(v,/^[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+/))return nf($1)\" \"nf($2)\" \"nf($3)\" \"nf($4)\" \"nf($5)\" \"substr(v,RLENGTH+1);return \"\"} BEGIN{c=ARGV[2];l=ARGV[3];r=ARGV[4];ARGV[2]=ARGV[3]=ARGV[4]=\"\";a=0} {s=$0;gsub(/^[ \\t]+|[ \\t]+$/,\"\",s)} c!=\"\"&&s==c{a=1;print;next} a&&(s==\"\"||substr(s,1,1)==\"#\"){print;next} a{a=0;if(nl(s)==l){print r;next}print;next} c==\"\"&&s!=\"\"&&substr(s,1,1)!=\"#\"&&nl(s)==l{print r;next} {print}' _tempfile_ '# pyinfra-name=home_echo' '@weekly echo $OLD' \"@daily echo $HOME\" > _tempfile_.pyinfra-new && mv _tempfile_.pyinfra-new _tempfile_"
+  - crontab _tempfile_

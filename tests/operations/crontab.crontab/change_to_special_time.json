@@ -16,7 +16,7 @@
     },
     "commands": [
         "crontab -l > _tempfile_",
-        "sed -i.a-timestamp 's/.*this_is_a_command.*/@reboot this_is_a_command/' _tempfile_ && rm -f _tempfile_.a-timestamp",
+        "awk 'function nf(x){return (x~/^[0-9]+$/)?(x+0)\"\":x} function nl(v){if(substr(v,1,1)==\"@\"){if(match(v,/^[^ \\t]+[ \\t]+/))return $1\" \"substr(v,RLENGTH+1);return \"\"} if(match(v,/^[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+[^ \\t]+[ \\t]+/))return nf($1)\" \"nf($2)\" \"nf($3)\" \"nf($4)\" \"nf($5)\" \"substr(v,RLENGTH+1);return \"\"} BEGIN{c=ARGV[2];l=ARGV[3];r=ARGV[4];ARGV[2]=ARGV[3]=ARGV[4]=\"\";a=0} {s=$0;gsub(/^[ \\t]+|[ \\t]+$/,\"\",s)} c!=\"\"&&s==c{a=1;print;next} a&&(s==\"\"||substr(s,1,1)==\"#\"){print;next} a{a=0;if(nl(s)==l){print r;next}print;next} c==\"\"&&s!=\"\"&&substr(s,1,1)!=\"#\"&&nl(s)==l{print r;next} {print}' _tempfile_ '' '5 1 * * * this_is_a_command' '@reboot this_is_a_command' > _tempfile_.pyinfra-new && mv _tempfile_.pyinfra-new _tempfile_",
         "crontab _tempfile_"
     ]
 }
