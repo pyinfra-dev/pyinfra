@@ -185,6 +185,26 @@ def _parse_keyscan_source(src: str) -> tuple[str, int]:
     return hostname, 22
 
 
+# Any abbreviation git accepts (4 characters at least), up to a full SHA-1 or SHA-256
+_COMMIT_RE = re.compile(r"[0-9a-fA-F]{4,64}")
+_FULL_COMMIT_RE = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")
+
+
+def _validate_commit(commit: str, branch: str | None, depth: int | None) -> None:
+    if branch is not None:
+        raise OperationError("`branch` and `commit` cannot be used together")
+
+    # The CLI passes an unquoted all-digit abbreviation as an int
+    if not isinstance(commit, str) or not _COMMIT_RE.fullmatch(commit):
+        raise OperationError(f"`commit` must be a commit SHA, not: {commit!r}")
+
+    # A remote only resolves full object names, and a shallow clone has to ask it
+    if depth is not None and not _FULL_COMMIT_RE.fullmatch(commit):
+        raise OperationError(
+            f"`commit` must be a full commit SHA when `depth` is set, not: {commit!r}",
+        )
+
+
 @operation()
 def repo(
     src: str,
@@ -201,6 +221,7 @@ def repo(
     *,
     fetch_tags: bool = False,
     force: bool = False,
+    commit: str | None = None,
 ):
     """
     Clone/pull git repositories.
@@ -208,7 +229,8 @@ def repo(
     + src: the git source URL
     + dest: directory to clone to
     + branch: branch to pull/checkout
-    + pull: pull any changes for the branch; skipped when ``branch`` is a tag or commit
+    + pull: pull any changes for the branch; skipped when ``commit`` is set or ``branch``
+      is a tag or commit
     + rebase: when pulling, use ``--rebase``
     + user: chown files to this user after
     + group: chown files to this group after
@@ -222,6 +244,9 @@ def repo(
     + fetch_tags: Whether all tags should be fetched prior to attempting to
       check out the specified revision.
     + force: Execute ``fetch``, ``pull`` and ``checkout`` commands with ``--force``.
+    + commit: commit SHA to pin the repository to, checked out as a detached ``HEAD`` and
+      never pulled; cannot be used together with ``branch``. With ``depth`` this must be the
+      full SHA, and the remote must allow fetching a commit by its SHA.
 
     **Examples:**
 
@@ -239,9 +264,20 @@ def repo(
             dest="/usr/local/src/repo",
             ssh_keyscan=True,
         )
+
+        git.repo(
+            name="Clone repo pinned to a commit",
+            src="https://github.com/pyinfra-dev/pyinfra.git",
+            dest="/usr/local/src/pyinfra",
+            commit="33ca64af7b37f67217a0ca06ad7fa55f39af1796",
+        )
     """
 
+    if commit is not None:
+        _validate_commit(commit, branch, depth)
+
     force_flag_list = ["--force"] if force else []
+    tags_flag_list = ["--tags"] if fetch_tags else []
 
     # Ensure our target directory exists
     yield from files.directory._inner(dest)
@@ -268,8 +304,26 @@ def repo(
         clone_options.extend(depth_options)
         if branch:
             clone_options.extend(["--branch", QuoteString(branch)])
+        if commit is not None:
+            # Never leave another revision checked out, even if the commit is unknown
+            clone_options.append("--no-checkout")
 
         git_commands.append(StringCommand("clone", QuoteString(src), *clone_options, "."))
+
+        if commit is not None:
+            # A shallow clone only holds the default branch tip
+            if depth is not None:
+                git_commands.append(
+                    StringCommand(
+                        "fetch",
+                        *depth_options,
+                        *tags_flag_list,
+                        *force_flag_list,
+                        "origin",
+                        QuoteString(commit),
+                    ),
+                )
+            git_commands.append(StringCommand("checkout", QuoteString(commit), *force_flag_list))
 
     # Ensuring existing repo
     else:
@@ -298,6 +352,38 @@ def repo(
             repo=dest,
             **safe_directory_fact_kwargs,
         )
+        if commit is not None:
+            is_detached_target = True
+            target_commit = host.get_fact(
+                GitLocalCommit,
+                repo=dest,
+                ref=f"{commit}^{{commit}}",
+                **safe_directory_fact_kwargs,
+            )
+            if target_commit is not None and current_branch is None:
+                head_commit = host.get_fact(
+                    GitLocalCommit,
+                    repo=dest,
+                    ref="HEAD",
+                    **safe_directory_fact_kwargs,
+                )
+                already_at_target = head_commit == target_commit
+
+            if already_at_target:
+                host.noop(f"git repository {dest} is already at commit {commit}")
+            else:
+                if target_commit is None:
+                    # A shallow clone may not follow the commit's branch: fetch it by SHA.
+                    # No `--depth`, which would break a later pull into a branch behind it.
+                    fetch_source: list[str | QuoteString] = []
+                    if depth is not None:
+                        fetch_source.extend(["origin", QuoteString(commit)])
+                    git_commands.append(
+                        StringCommand("fetch", *tags_flag_list, *force_flag_list, *fetch_source),
+                    )
+                git_commands.append(
+                    StringCommand("checkout", QuoteString(commit), *force_flag_list),
+                )
         if branch is not None and current_branch != branch:
             # Probe the new source when the remote URL changes, since `origin`
             # still points to the old one when facts are gathered.

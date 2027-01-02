@@ -1,0 +1,22 @@
+args:
+- myrepo
+- /home/myrepo
+kwargs:
+  commit: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+  user: deploy
+facts:
+  git.GitConfig:
+    repo=/home/myrepo, system=False:
+      remote.origin.url:
+      - myrepo
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git:
+      mode: 0
+  git.GitBranch:
+    repo=/home/myrepo: null
+  git.GitLocalCommit:
+    ref=HEAD, repo=/home/myrepo: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+    ref=1a2b3c4d5e6f7890abcdef1234567890abcdef12^{commit}, repo=/home/myrepo: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+commands: []
+noop_description: git repository /home/myrepo is already at commit 1a2b3c4d5e6f7890abcdef1234567890abcdef12

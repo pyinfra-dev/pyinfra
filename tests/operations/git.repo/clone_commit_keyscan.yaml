@@ -1,0 +1,19 @@
+args:
+- git@github.com:Fizzadar/pyinfra
+- /home/myrepo
+kwargs:
+  commit: 1a2b3c4d5e6f7890abcdef1234567890abcdef12
+  ssh_keyscan: true
+facts:
+  server.Home: /home/pyinfra
+  files.Directory:
+    path=/home/myrepo: {}
+    path=/home/myrepo/.git: null
+    path=/home/pyinfra/.ssh:
+      mode: 700
+  files.FindInFile:
+    extended_regex=False, interpolate_variables=False, path=/home/pyinfra/.ssh/known_hosts, pattern=github.com: []
+commands:
+- ssh-keyscan -p 22 github.com >> /home/pyinfra/.ssh/known_hosts
+- cd /home/myrepo && git clone git@github.com:Fizzadar/pyinfra --no-checkout .
+- cd /home/myrepo && git checkout 1a2b3c4d5e6f7890abcdef1234567890abcdef12

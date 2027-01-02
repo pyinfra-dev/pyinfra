@@ -330,7 +330,7 @@ def prune(all: bool = False, volumes: bool = False, filter: str = ""):
     )
 
 
-@operation()
+@operation(_hidden_args=("password",))
 def login(username: str, password: str, server: str | None = None, force: bool = False):
     """
     Log in to a Podman registry.
