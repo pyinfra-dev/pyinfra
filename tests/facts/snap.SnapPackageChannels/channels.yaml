@@ -1,0 +1,15 @@
+command: snap list
+requires_command: snap
+output: |
+  Name         Version       Rev    Tracking         Publisher     Notes
+  audacity     1.1           22     latest/stable    publisher     -
+  firefox      162.0.1-1     9372   latest/stable/…  mozilla✓      -
+  lxd          4.0.9         22753  4.0/stable/…     canonical✓    -
+  sideloaded   1.0           x1     -                -             devmode
+  legacy       1.5           210
+fact:
+  audacity: latest/stable
+  firefox: latest/stable
+  lxd: 4.0/stable
+  sideloaded: null
+  legacy: null

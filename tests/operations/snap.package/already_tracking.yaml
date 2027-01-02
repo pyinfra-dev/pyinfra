@@ -1,0 +1,10 @@
+kwargs:
+  packages: [audacity, firefox, localsend, thunderbird]
+facts:
+  snap.SnapPackageChannels:
+    audacity: latest/stable
+    firefox: latest/stable
+    localsend: latest/stable
+    thunderbird: latest/stable
+commands: []
+noop_description: snap package thunderbird already tracks latest/stable

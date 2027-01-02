@@ -86,3 +86,34 @@ class SnapPackages(SnapBaseFact):
         #    lxd               4.0.9          22753  4.0/stable/…     canonical✓    -
         #
         return [snap.split()[0] for snap in output[1:]]
+
+
+class SnapPackageChannels(SnapBaseFact):
+    """
+    Returns the tracking channel of each installed snap from ``snap list``.
+
+    Like ``SnapPackage``, this reports only the track and risk. A branch can
+    be abbreviated in the listing. An unavailable channel is returned as ``None``.
+
+    .. code:: python
+
+        {"core": "latest/stable", "lxd": "4.0/stable", "local": None}
+    """
+
+    default = dict
+
+    @override
+    def command(self) -> str:
+        return "snap list"
+
+    @override
+    def process(self, output: list[str]) -> dict[str, str | None]:
+        channels: dict[str, str | None] = {}
+        for row in output[1:]:
+            columns = row.split()
+            if not columns:
+                continue
+            tracking = columns[3] if len(columns) >= 4 else ""
+            match = re.fullmatch(r"([\w.-]+/[\w.-]+)(?:/.*)?", tracking)
+            channels[columns[0]] = match.group(1) if match else None
+        return channels
