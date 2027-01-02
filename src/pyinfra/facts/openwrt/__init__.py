@@ -9,6 +9,7 @@ __ALL__ = {
     "OpenWrtFeature": "features.OpenWrtFeature",
     "OpenWrtHasFeature": "features.OpenWrtHasFeature",
     "opkg": "opkg",
+    "ubus": "ubus",
 }
 
 __all__ = list(__ALL__.keys())
