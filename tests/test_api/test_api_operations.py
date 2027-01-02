@@ -968,11 +968,11 @@ class TestOperationsApi(PatchSSHTestCase):
     @patch("pyinfra.connectors.ssh.get_private_key", lambda *args, **kwargs: None)
     def test_rsync_op_with_agent_or_default_keys_disabled(self):
         for data, expected_flags in (
-            ({"ssh_allow_agent": False}, "-o IdentitiesOnly=yes"),
+            ({"ssh_allow_agent": False}, "-o IdentityAgent=none"),
             ({"ssh_look_for_keys": False}, "-o IdentityFile=none"),
             (
                 {"ssh_allow_agent": False, "ssh_look_for_keys": False, "ssh_key": "testkey"},
-                "-i testkey -o IdentitiesOnly=yes -o IdentityFile=none",
+                "-i testkey -o IdentityAgent=none -o IdentityFile=none",
             ),
         ):
             with self.subTest(data=data):

@@ -765,8 +765,7 @@ class SSHConnector(BaseConnector):
             ssh_flags.append(f"-i {ssh_key}")
 
         if not self.data["ssh_allow_agent"]:
-            # IdentityAgent=none would break a configured key that only the agent can unlock
-            ssh_flags.append("-o IdentitiesOnly=yes")
+            ssh_flags.append("-o IdentityAgent=none")
 
         if not self.data["ssh_look_for_keys"]:
             ssh_flags.append("-o IdentityFile=none")
