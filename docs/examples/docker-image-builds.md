@@ -65,6 +65,9 @@ The connector uses `podman tag` instead of `docker tag`.
 
 ## Existing containers
 
-When you target an existing running container, pyinfra leaves it running and does not commit a new image. `docker_tag` is rejected in this mode because there is no new image to tag.
+When you target an existing container, pyinfra does not commit a new image:
 
-Only use `docker_tag` when starting from a base image and building a new image.
+- Existing running container: pyinfra executes operations against it and leaves it running.
+- Existing stopped container: pyinfra starts it for the deploy, executes operations against it, and stops it again on disconnect without removing it.
+
+`docker_tag` is rejected for any existing container (running or stopped) because there is no new image to tag. Only use `docker_tag` when starting from a base image and building a new image.

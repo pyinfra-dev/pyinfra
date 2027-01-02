@@ -140,6 +140,95 @@ class TestContainerConnector(TestCase):
         with self.assertRaisesRegex(ConnectError, "existing container"):
             host.connect(raise_exceptions=True)
 
+    def test_tag_rejected_for_existing_stopped_container(self):
+        inventory = make_inventory(
+            hosts=(f"@{self.connector_name}/existing-stopped",),
+            override_data={"docker_tag": "app:latest"},
+        )
+        State(inventory, Config())
+        host = inventory.get_host(f"@{self.connector_name}/existing-stopped")
+
+        with patch("pyinfra.connectors.docker.local.shell", wraps=self._fake_shell()) as fake_shell:
+            with self.assertRaisesRegex(ConnectError, "existing container"):
+                host.connect(raise_exceptions=True)
+
+        commands = [call.args[0] for call in fake_shell.call_args_list]
+        assert commands == [f"{self.cli_cmd} container inspect existing-stopped"]
+
+    def test_existing_running_container_left_running(self):
+        inventory = make_inventory(hosts=(f"@{self.connector_name}/existing",))
+        State(inventory, Config())
+        host = inventory.get_host(f"@{self.connector_name}/existing")
+
+        with patch("pyinfra.connectors.docker.local.shell", wraps=self._fake_shell()) as fake_shell:
+            host.connect()
+            host.disconnect()
+
+        commands = [call.args[0] for call in fake_shell.call_args_list]
+        assert commands == [f"{self.cli_cmd} container inspect existing"]
+
+    def test_existing_stopped_container_not_removed(self):
+        inventory = make_inventory(hosts=(f"@{self.connector_name}/existing-stopped",))
+        State(inventory, Config())
+        host = inventory.get_host(f"@{self.connector_name}/existing-stopped")
+
+        with patch("pyinfra.connectors.docker.local.shell", wraps=self._fake_shell()) as fake_shell:
+            host.connect()
+            host.disconnect()
+
+        commands = [call.args[0] for call in fake_shell.call_args_list]
+        assert commands == [
+            f"{self.cli_cmd} container inspect existing-stopped",
+            f"{self.cli_cmd} container start existing-stopped",
+            f"{self.cli_cmd} stop existing-stopped",
+        ]
+
+    def test_reconnect_resets_container_state(self):
+        inventory = make_inventory(hosts=(f"@{self.connector_name}/existing",))
+        State(inventory, Config())
+        host = inventory.get_host(f"@{self.connector_name}/existing")
+
+        host.connect()
+        host.disconnect()
+
+        def stopped_shell(command, splitlines=None):
+            if command == f"{self.cli_cmd} container inspect existing":
+                return '[{"State": {"Running": false}}]'
+            if command in (
+                f"{self.cli_cmd} container start existing",
+                f"{self.cli_cmd} stop existing",
+            ):
+                return []
+            return self._fake_shell()(command, splitlines=splitlines)
+
+        with patch("pyinfra.connectors.docker.local.shell", wraps=stopped_shell) as fake_shell:
+            host.connect()
+            host.disconnect()
+
+        assert [call.args[0] for call in fake_shell.call_args_list] == [
+            f"{self.cli_cmd} container inspect existing",
+            f"{self.cli_cmd} container start existing",
+            f"{self.cli_cmd} stop existing",
+        ]
+
+        def image_shell(command, splitlines=None):
+            if command == f"{self.cli_cmd} run -d existing tail -f /dev/null":
+                return ["containerid"]
+            if command == f"{self.cli_cmd} container inspect existing":
+                raise PyinfraError("No such container")
+            return self._fake_shell()(command, splitlines=splitlines)
+
+        with patch("pyinfra.connectors.docker.local.shell", wraps=image_shell) as fake_shell:
+            host.connect()
+            host.disconnect()
+
+        assert [call.args[0] for call in fake_shell.call_args_list] == [
+            f"{self.cli_cmd} container inspect existing",
+            f"{self.cli_cmd} run -d existing tail -f /dev/null",
+            f"{self.cli_cmd} commit containerid",
+            f"{self.cli_cmd} rm -f containerid",
+        ]
+
     def test_run_shell_command(self):
         inventory = make_inventory(hosts=(f"@{self.connector_name}/not-an-image",))
         State(inventory, Config())
@@ -335,6 +424,15 @@ def fake_docker_shell(command, splitlines=None):
     if command == "docker container inspect existing":
         return '[{"State": {"Running": true}}]'
 
+    if command == "docker container inspect existing-stopped":
+        return '[{"State": {"Running": false}}]'
+
+    if command == "docker container start existing-stopped":
+        return []
+
+    if command == "docker stop existing-stopped":
+        return []
+
     if command == "docker run -d not-an-image tail -f /dev/null":
         return ["containerid"]
 
@@ -373,6 +471,15 @@ class TestDocker2Connector(TestContainerConnector):
 def fake_podman_shell(command, splitlines=None):
     if command == "podman container inspect existing":
         return '[{"State": {"Running": true}}]'
+
+    if command == "podman container inspect existing-stopped":
+        return '[{"State": {"Running": false}}]'
+
+    if command == "podman container start existing-stopped":
+        return []
+
+    if command == "podman stop existing-stopped":
+        return []
 
     if command == "podman run -d not-an-image tail -f /dev/null":
         return ["containerid"]
